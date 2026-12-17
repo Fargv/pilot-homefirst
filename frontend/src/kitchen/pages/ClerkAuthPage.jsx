@@ -53,11 +53,11 @@ export default function ClerkAuthPage({ mode = "sign-in" }) {
     return (
       <AuthShell
         kicker="Acceso"
-        title="Acceso no configurado"
-        subtitle="No pudimos abrir Clerk en este entorno."
+        title="Acceso temporalmente no disponible"
+        subtitle="No hemos podido abrir el inicio de sesión."
       >
         <div className="kitchen-alert error">
-          Falta configurar `VITE_CLERK_PUBLISHABLE_KEY`.
+          {import.meta.env.DEV ? "Falta configurar VITE_CLERK_PUBLISHABLE_KEY." : "Inténtalo más tarde. Si el problema continúa, contacta con soporte."}
         </div>
         {fallbackUrl ? (
           <div className="kitchen-actions">

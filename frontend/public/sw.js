@@ -37,7 +37,10 @@ function resolveNotificationUrl(data = {}) {
 
   if (safeUrl) {
     try {
-      return new URL(safeUrl, self.location.origin).toString();
+      const url = new URL(safeUrl, self.location.origin);
+      if (url.origin === self.location.origin && /^https?:$/.test(url.protocol) && !url.username && !url.password) {
+        return url.href;
+      }
     } catch {
       // Continuar con la URL por defecto.
     }

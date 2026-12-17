@@ -14,7 +14,7 @@ export default function AdminLoginPage() {
     const raw = new URLSearchParams(location.search).get("next") || "/admin";
     return raw.startsWith("/admin") ? raw : "/admin";
   })();
-  const [email, setEmail] = useState("admin@admin.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -27,6 +27,7 @@ export default function AdminLoginPage() {
 
   const onSubmit = async (event) => {
     event.preventDefault();
+    if (submitting) return;
     setError("");
     setSubmitting(true);
     try {
@@ -63,13 +64,14 @@ export default function AdminLoginPage() {
           <p className="kitchen-auth-kicker">Admin</p>
           <h2 className="kitchen-login-title">Acceso administrador</h2>
           <p className="kitchen-login-subtitle">
-            Acceso directo sin Clerk para gestión del sistema.
+            Inicia sesión con tu cuenta de administración.
           </p>
-          {error ? <div className="kitchen-alert error">{error}</div> : null}
+          {error ? <div role="alert" className="kitchen-alert error">{error}</div> : null}
           <form onSubmit={onSubmit} className="kitchen-form">
             <Input
+              autoFocus
               id="admin-email"
-              label="Email"
+              label="Correo electrónico"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -83,12 +85,11 @@ export default function AdminLoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              autoFocus
               autoComplete="current-password"
             />
             <div className="kitchen-actions">
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Entrando..." : "Entrar como admin"}
+                {submitting ? "Entrando..." : "Entrar"}
               </Button>
             </div>
             <div style={{ textAlign: "center", marginTop: 12 }}>

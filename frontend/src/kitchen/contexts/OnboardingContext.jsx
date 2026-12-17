@@ -5,7 +5,9 @@ import { useAuth } from "../auth.jsx";
 const OnboardingContext = createContext(null);
 
 export function OnboardingProvider({ children }) {
-  const { user } = useAuth();
+  const { user: account } = useAuth();
+  const user = account?.globalRole === "diod" ? (account.activeHouseholdId ? account : null)
+    : (account?.householdId ? account : null);
   const [state, setState] = useState(null);
   const [rewardEvent, setRewardEvent] = useState(null);
   // Fired when onboarding fully completes. Requires explicit user dismissal — no auto-close.
@@ -23,6 +25,11 @@ export function OnboardingProvider({ children }) {
       || ["basic", "free"].includes(String(user.subscriptionPlan || "").toLowerCase())
     )
   );
+
+  useEffect(() => () => {
+    triggerQueueRef.current = [];
+    stateReadyRef.current = false;
+  }, []);
 
   const _processTriggerQueue = useCallback(async () => {
     if (triggeringRef.current || triggerQueueRef.current.length === 0) return;
@@ -68,7 +75,10 @@ export function OnboardingProvider({ children }) {
         setState(null);
         stateReadyRef.current = true;
       }
-    } catch (_) {}
+    } catch (error) {
+      loadedRef.current = false;
+      console.warn("No se pudo cargar la guía de inicio.", error.status);
+    }
   }, [user, _processTriggerQueue]);
 
   useEffect(() => {

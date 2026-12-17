@@ -84,7 +84,7 @@ function HomeRoute() {
     return (
       <AppLoadingScreen
         title="Cargando Lunchfy"
-        subtitle="Estamos preparando tu acceso y recuperando tu programacion."
+        subtitle="Estamos preparando tu acceso y recuperando tu planificación."
       />
     );
   }
@@ -123,9 +123,14 @@ function BootstrapRedirect() {
 }
 
 function AppRoutes() {
+  const { user } = useAuth();
+  const scope = [user?.id, user?.householdId, user?.activeHouseholdId].join("/");
+  React.useLayoutEffect(() => {
+    queryClient.clear();
+  }, [scope]);
   return (
     <QueryClientProvider client={queryClient}>
-    <ActiveWeekProvider>
+    <ActiveWeekProvider key={scope}>
       <OnboardingProvider>
       <WeeklyChallengeProvider>
       <GuidedTourProvider>
@@ -139,6 +144,7 @@ function AppRoutes() {
         <Route path="/bootstrap" element={<BootstrapPage />} />
         <Route path="/sign-in/*" element={<ClerkAuthPage mode="sign-in" />} />
         <Route path="/signin/*" element={<ClerkAuthPage mode="sign-in" />} />
+        <Route path="/kitchen/login" element={<ClerkAuthPage mode="sign-in" />} />
         <Route path="/login/*" element={<ClerkAuthPage mode="sign-in" />} />
         <Route path="/signup/*" element={<ClerkAuthPage mode="sign-up" />} />
         <Route path="/sign-up/*" element={<ClerkAuthPage mode="sign-up" />} />
@@ -262,7 +268,7 @@ function AppRoutes() {
           element={(
             <RequireAuth>
               <KitchenLayout>
-                <div className="kitchen-card">Selecciona una seccion.</div>
+                <div className="kitchen-card">Selecciona una sección.</div>
               </KitchenLayout>
             </RequireAuth>
           )}

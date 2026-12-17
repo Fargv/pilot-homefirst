@@ -1,4 +1,6 @@
 {
+  "lang": "es-ES",
+  "description": "Menú semanal, recetas y lista de la compra en familia.",
   "name": "Lunchfy",
   "short_name": "Lunchfy",
   "display": "standalone",

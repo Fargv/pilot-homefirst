@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { ClerkProvider } from "@clerk/react";
+import "./font.css";
 import App from "./App.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 
@@ -192,8 +193,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(app);
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Evita romper la app si el SW no se puede registrar.
+    navigator.serviceWorker.register("/sw.js").catch((error) => {
+      console.warn("No se pudieron activar las notificaciones.", error.name);
     });
   });
 }

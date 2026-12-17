@@ -67,7 +67,7 @@ export default function RequireAuth({
   if (loading) {
     return (
       <AppLoadingScreen
-        title="Cargando sesion"
+        title="Cargando sesión"
         subtitle="Estamos restaurando tu acceso y preparando la vista principal."
       />
     );
@@ -77,7 +77,7 @@ export default function RequireAuth({
     return (
       <AppLoadingScreen
         title="Preparando Lunchfy"
-        subtitle="Estamos abriendo tu cocina con tu sesion segura."
+        subtitle="Estamos abriendo tu cocina con tu sesión segura."
       />
     );
   }
