@@ -85,6 +85,5 @@ const HouseholdOnboardingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-HouseholdOnboardingSchema.index({ householdId: 1 }, { unique: true });
 
 export const HouseholdOnboarding = mongoose.model("HouseholdOnboarding", HouseholdOnboardingSchema);

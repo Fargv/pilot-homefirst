@@ -20,13 +20,13 @@ function normalizeRoleForAuthorization(role) {
   return role;
 }
 
-function buildAuthUser(user, payload = {}) {
+export function buildAuthUser(user) {
   return {
     id: user._id.toString(),
     role: user.role,
-    householdId: user.householdId ? user.householdId.toString() : payload.householdId ?? null,
-    globalRole: user.globalRole ?? payload.globalRole ?? null,
-    activeHouseholdId: user.activeHouseholdId ? user.activeHouseholdId.toString() : payload.activeHouseholdId ?? null,
+    householdId: user.householdId ? user.householdId.toString() : null,
+    globalRole: user.globalRole ?? null,
+    activeHouseholdId: user.activeHouseholdId ? user.activeHouseholdId.toString() : null,
     clerkId: user.clerkId ?? null
   };
 }
@@ -73,7 +73,7 @@ export async function requireAuth(req, res, next) {
         path: req.originalUrl || req.url,
         method: req.method
       });
-      return res.status(401).json({ ok: false, code: "AUTH_TOKEN_MISSING", error: "No hay sesion activa." });
+      return res.status(401).json({ ok: false, code: "AUTH_TOKEN_MISSING", error: "No hay sesión activa." });
     }
 
     const legacyAuth = await authenticateLegacyToken(token);
@@ -84,7 +84,7 @@ export async function requireAuth(req, res, next) {
       });
       req.authType = legacyAuth.authType;
       req.kitchenUser = legacyAuth.kitchenUser;
-      req.user = buildAuthUser(legacyAuth.kitchenUser, legacyAuth.payload);
+      req.user = buildAuthUser(legacyAuth.kitchenUser);
       return next();
     }
 
@@ -103,14 +103,14 @@ export async function requireAuth(req, res, next) {
       req.clerkClaims = clerkAuth.clerkClaims;
       req.clerkUser = clerkAuth.clerkUser;
       req.kitchenUser = clerkAuth.kitchenUser;
-      req.user = buildAuthUser(clerkAuth.kitchenUser, clerkAuth.clerkClaims);
+      req.user = buildAuthUser(clerkAuth.kitchenUser);
       return next();
     }
 
-    return res.status(401).json({ ok: false, error: "No se pudo validar la sesion." });
+    return res.status(401).json({ ok: false, error: "No se pudo validar la sesión." });
   } catch (error) {
     const status = Number(error?.status || 401);
-    const message = error?.message || "No se pudo validar la sesion.";
+    const message = error?.message || "No se pudo validar la sesión.";
     logAuthDev("Authentication failed", {
       path: req.originalUrl || req.url,
       status,
@@ -128,22 +128,22 @@ export async function requireAuth(req, res, next) {
 
 export function requireRole(...roles) {
   return (req, res, next) => {
-    if (!req.kitchenUser) return res.status(401).json({ ok: false, error: "No hay sesion activa." });
+    if (!req.kitchenUser) return res.status(401).json({ ok: false, error: "No hay sesión activa." });
     if (req.kitchenUser.globalRole === "diod") return next();
 
     const normalizedRoles = roles.map((role) => normalizeRoleForAuthorization(role));
     const userRole = normalizeRoleForAuthorization(req.kitchenUser.role);
     if (!normalizedRoles.includes(userRole)) {
-      return res.status(403).json({ ok: false, error: "No tienes permisos para esta accion." });
+      return res.status(403).json({ ok: false, error: "No tienes permisos para esta acción." });
     }
     return next();
   };
 }
 
 export function requireDiod(req, res, next) {
-  if (!req.kitchenUser) return res.status(401).json({ ok: false, error: "No hay sesion activa." });
+  if (!req.kitchenUser) return res.status(401).json({ ok: false, error: "No hay sesión activa." });
   if (req.kitchenUser.globalRole !== "diod") {
-    return res.status(403).json({ ok: false, error: "No tienes permisos para esta accion." });
+    return res.status(403).json({ ok: false, error: "No tienes permisos para esta acción." });
   }
   return next();
 }
