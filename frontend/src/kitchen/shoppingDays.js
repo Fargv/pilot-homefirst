@@ -130,3 +130,26 @@ export function getDayCoverage(items, dayKey, weekStart) {
     total: byCanonical.size
   };
 }
+
+const quantityFormat = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
+
+export function shoppingQuantity(item) {
+  return Number.isFinite(item.quantity) && item.quantity > 0 && item.unit
+    ? `${quantityFormat.format(item.quantity)} ${item.unit}` : "";
+}
+
+export function getShoppingSourceDetails(item) {
+  if (isManualShoppingItem(item)) return [];
+  const details = new Map();
+  for (const source of item.sources || []) {
+    const day = getSourceDay(source);
+    if (!day || !source.dishName) continue;
+    const date = new Date(day + "T00:00:00Z");
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) continue;
+    const meal = { lunch: "comida", dinner: "cena" }[source.mealType] || "";
+    const key = [source.dishId || source.dishName, day, meal].join("|");
+    const weekday = SHOPPING_DAYS[(date.getUTCDay() + 6) % 7].label;
+    details.set(key, { key, label: [weekday, meal, source.dishName].filter(Boolean).join(" · ") });
+  }
+  return [...details.values()];
+}

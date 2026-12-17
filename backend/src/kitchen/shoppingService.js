@@ -394,7 +394,8 @@ export async function repairShoppingListItems(list, effectiveHouseholdId, option
   const { valid, filteredCount } = filterValidShoppingItems(normalizedItems, options.context || "repairShoppingListItems");
 
   const changedByCount = valid.length !== (list.items || []).length;
-  const changed = resolved.changed || filteredCount > 0 || changedByCount;
+  const generatedIds = list.items.some(item => item.$isDefault?.("itemId"));
+  const changed = generatedIds || resolved.changed || filteredCount > 0 || changedByCount;
   if (changed) {
     await KitchenShoppingList.findOneAndUpdate(
       buildScopedFilter(effectiveHouseholdId, { weekStart: list.weekStart }),

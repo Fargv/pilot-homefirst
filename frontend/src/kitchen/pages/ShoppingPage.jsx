@@ -31,7 +31,7 @@ import {
   getShoppingItemKey,
   reconcileShoppingPayloadWithPendingMutations
 } from "../shoppingOptimisticState.js";
-import { filterShoppingItems, getShoppingDaysWithDishes, getShoppingRecipeReferences, getVisiblePendingGroups, hasReliableShoppingDays, isManualShoppingItem, toggleShoppingDay } from "../shoppingDays.js";
+import { filterShoppingItems, getShoppingDaysWithDishes, getShoppingSourceDetails, shoppingQuantity, getVisiblePendingGroups, hasReliableShoppingDays, isManualShoppingItem, toggleShoppingDay } from "../shoppingDays.js";
 
 function RefreshIcon(props) {
   return (
@@ -179,29 +179,6 @@ function formatTripDate(value) {
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return "Sin fecha";
   return date.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
-
-const SHOPPING_DAY_INITIALS = ["L", "M", "X", "J", "V", "S", "D"];
-
-function formatShoppingSourceDay(source) {
-  const raw = source?.day || source?.date;
-  const date = raw instanceof Date ? raw : new Date(raw);
-  if (Number.isNaN(date.getTime())) return "—";
-  return SHOPPING_DAY_INITIALS[(date.getUTCDay() + 6) % 7];
-}
-
-function getCompactShoppingRecipeReferences(references) {
-  const recipes = new Map();
-  for (const reference of references || []) {
-    const key = reference?.key?.split("|")[0] || reference?.dishName || "recipe";
-    const recipe = recipes.get(key) || { name: reference?.dishName || "Plato", days: new Set() };
-    recipe.days.add(formatShoppingSourceDay({ day: reference?.date }));
-    recipes.set(key, recipe);
-  }
-  return [...recipes.values()].map((recipe) => ({
-    ...recipe,
-    label: `${recipe.name} · ${[...recipe.days].join("/")}`
-  }));
 }
 
 function slugColor(slug = "") {
@@ -740,30 +717,6 @@ export default function ShoppingPage() {
     openPurchaseSessionRef.current = openPurchaseSession;
   }, [openPurchaseSession]);
 
-  const markCategoryPurchased = async (group) => {
-    if (isDiodGlobalMode || !group?.items?.length) return;
-    try {
-      let lastData;
-      for (const item of group.items) {
-        // eslint-disable-next-line no-await-in-loop
-        lastData = await apiSync(`/api/kitchen/shopping/${weekStart}/item`, {
-          method: "PUT",
-          body: JSON.stringify({
-            canonicalName: item.canonicalName,
-            ingredientId: item.ingredientId,
-            status: "purchased",
-            storeId: selectedStoreRef.current || null
-          })
-        });
-      }
-      if (lastData) applyPayload(lastData);
-      notifyWeekly("item_purchased", { itemKey: "batch" });
-    } catch (err) {
-      logShoppingApiError("markCategoryPurchased", `/api/kitchen/shopping/${weekStart}/item`, err);
-      pushToast({ type: "error", message: err.message || "No se pudo marcar la categoría." });
-    }
-  };
-
   const openPurchaseConfirmModal = (session) => {
     if (!session?.id) return;
     setPurchaseConfirmTarget(session);
@@ -970,6 +923,7 @@ export default function ShoppingPage() {
       const data = await shoppingWrites(() => apiRequest(`/api/kitchen/shopping/${weekStart}/item`, {
         method: "PUT",
         body: JSON.stringify({
+          itemId: item.itemId,
           canonicalName: item.canonicalName,
           ingredientId: item.ingredientId,
           status,
@@ -1019,7 +973,7 @@ export default function ShoppingPage() {
     try {
       const data = await apiSync(`/api/kitchen/shopping/${weekStart}/item/store`, {
         method: "PUT",
-        body: JSON.stringify({ canonicalName: item.canonicalName, ingredientId: item.ingredientId, storeId: storeId || null })
+        body: JSON.stringify({ itemId: item.itemId, canonicalName: item.canonicalName, ingredientId: item.ingredientId, storeId: storeId || null })
       });
       applyPayload(data);
     } catch (err) {
@@ -1499,7 +1453,7 @@ export default function ShoppingPage() {
                 </div>
               ) : (
                 <>
-                  {selectedDays.size ? <p className="shopping-day-quantity-note">Las cantidades de ocurrencias se muestran en «Toda la semana».</p> : null}
+                  {selectedDays.size ? <p className="shopping-day-quantity-note">Selecciona «Todos» para ver las cantidades semanales.</p> : null}
                   <div className="shopping-global-actions-row">
                     <button
                       type="button"
@@ -1525,8 +1479,8 @@ export default function ShoppingPage() {
                           <div className="shopping-items-flat-list">
                             {group.items.map((item) => {
                               const key = itemKey(item);
-                              const recipeReferences = getCompactShoppingRecipeReferences(getShoppingRecipeReferences(item));
-                              const hasMultipleRecipes = recipeReferences.length > 1;
+                              const recipeReferences = getShoppingSourceDetails(item);
+                              const hasSources = recipeReferences.length > 0;
                               return (
                                 <div className={`shopping-item-flat ${transitioningItemKey === key ? "is-leaving" : ""}`} key={key}>
                                   <div className="shopping-item-main">
@@ -1540,19 +1494,19 @@ export default function ShoppingPage() {
                                       <span className="shopping-check-dot"><Check size={12} aria-hidden="true" /></span>
                                     </button>
                                     <div className="shopping-item-name-col">
-                                      <span className="shopping-item-text">{item.displayName}</span>
+                                      <span className="shopping-item-text">{item.displayName}{!selectedDays.size && shoppingQuantity(item) && <strong className="shopping-measure"> · {shoppingQuantity(item)}</strong>}</span>
                                       {isManualShoppingItem(item) ? (
                                         <span className="shopping-source-summary">Añadido manualmente</span>
-                                      ) : hasMultipleRecipes ? (
+                                      ) : hasSources ? (
                                         <button
                                           type="button"
                                           className="shopping-source-toggle"
                                           aria-expanded={ingredientDetailOpenId === key}
                                           aria-controls={`shopping-source-${key}`}
                                           onClick={() => setIngredientDetailOpenId((current) => current === key ? null : key)}
-                                        >{recipeReferences.length} recetas <ChevronSmallIcon className="shopping-source-chevron" /></button>
+                                        >{recipeReferences.length === 1 ? "Ver origen" : `Ver orígenes (${recipeReferences.length})`} <ChevronSmallIcon className="shopping-source-chevron" /></button>
                                       ) : (
-                                        <span className="shopping-source-summary">{recipeReferences[0]?.label || "Plato · —"}</span>
+                                        <span className="shopping-source-summary">Sin día asignado</span>
                                       )}
                                     </div>
                                     {!selectedDays.size ? <div className="shopping-item-controls">
@@ -1575,8 +1529,8 @@ export default function ShoppingPage() {
                                     </button>
                                     </div> : null}
                                   </div>
-                                  {hasMultipleRecipes ? <div className="shopping-source-details" id={`shopping-source-${key}`} hidden={ingredientDetailOpenId !== key}>
-                                    {recipeReferences.map((recipe) => <span key={recipe.name}>{recipe.label}</span>)}
+                                  {hasSources ? <div className="shopping-source-details" id={`shopping-source-${key}`} hidden={ingredientDetailOpenId !== key}>
+                                    {recipeReferences.map((recipe) => <span key={recipe.key}>{recipe.label}</span>)}
                                   </div> : null}
                                 </div>
                               );
@@ -1606,7 +1560,7 @@ export default function ShoppingPage() {
                   className="kitchen-button secondary shopping-unmark-all-btn"
                   onClick={() => setUnmarkAllOpen(true)}
                 >
-                  Descomprar todo
+                  Pasar todo a pendiente
                 </button>
               </div>
               {visiblePurchasedGroups.map((group) => (
@@ -1688,7 +1642,7 @@ export default function ShoppingPage() {
                       return (
                         <div className={`shopping-item purchased ${transitioningItemKey === key ? "is-leaving" : ""} ${recentlyMovedItemKey === key ? "is-entering" : ""}`} key={key}>
                           <button className="shopping-check is-checked" aria-label={`Volver a marcar ${item.displayName} como pendiente`} type="button" onClick={() => setItemStatus(item, "pending")}><span className="shopping-check-dot"><Check size={12} aria-hidden="true" /></span></button>
-                          <span className="shopping-item-text">{item.displayName}</span>
+                          <span className="shopping-item-text">{item.displayName}{!selectedDays.size && shoppingQuantity(item) && <strong className="shopping-measure"> · {shoppingQuantity(item)}</strong>}</span>
                           {isManualShoppingItem(item) ? <span className="shopping-day-item-note">Añadidos manualmente</span> : null}
                           {!isManualShoppingItem(item) && selectedDays.size && !hasReliableShoppingDays(item) ? <span className="shopping-day-item-note">Sin día asignado</span> : null}
                           {!selectedDays.size && item.occurrences > 1 ? <span className="shopping-item-amount">x{item.occurrences}</span> : null}
@@ -1872,7 +1826,7 @@ export default function ShoppingPage() {
       </ModalSheet>
       <ModalSheet
         open={unmarkAllOpen}
-        title="Descomprar todo"
+        title="Pasar todo a pendiente"
         onClose={() => setUnmarkAllOpen(false)}
         actions={(
           <>

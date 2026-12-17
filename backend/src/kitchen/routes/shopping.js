@@ -1,3 +1,4 @@
+import { findShoppingItem } from "../shoppingItemSelection.js";
 import express from "express";
 import { Category } from "../models/Category.js";
 import { Store } from "../models/Store.js";
@@ -128,7 +129,7 @@ function buildBudgetFeatureUnavailablePayload() {
   return {
     ok: false,
     code: "BUDGET_FEATURE_NOT_AVAILABLE",
-    message: "Budget feature is available only for Pro and Premium households."
+    message: "El presupuesto está disponible en los planes Pro y Premium."
   };
 }
 
@@ -610,10 +611,7 @@ router.put("/:weekStart/item", requireAuth, async (req, res) => {
       context: "update-item"
     });
 
-    const item = list.items.find((current) => {
-      if (ingredientId && current.ingredientId) return String(current.ingredientId) === String(ingredientId);
-      return current.canonicalName === canonicalName;
-    });
+    const item = findShoppingItem(list.items, req.body);
 
     if (!item) return res.status(404).json({ ok: false, error: "Ingrediente no encontrado en la lista." });
 
@@ -672,10 +670,7 @@ router.put("/:weekStart/item/store", requireAuth, async (req, res) => {
       context: "update-item-store"
     });
 
-    const item = list.items.find((current) => {
-      if (ingredientId && current.ingredientId) return String(current.ingredientId) === String(ingredientId);
-      return current.canonicalName === canonicalName;
-    });
+    const item = findShoppingItem(list.items, req.body);
 
     if (!item || item.status !== "purchased") {
       return res.status(404).json({ ok: false, error: "Ingrediente comprado no encontrado." });

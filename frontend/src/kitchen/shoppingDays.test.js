@@ -186,16 +186,27 @@ test("selector anuncia estados exclusivos y mantiene objetivos táctiles accesib
   assert.match(styles, /\.shopping-day-options \{\s*display: flex;[\s\S]*overflow-x: auto;/);
 });
 
-test("referencias de compra usan abreviaturas españolas sin romper la fila principal", () => {
+test("el detalle desplegable conserva día y comida sin recargar la fila principal", () => {
   const component = readFileSync(new URL("./pages/ShoppingPage.jsx", import.meta.url), "utf8");
   const styles = readFileSync(new URL("./kitchen.css", import.meta.url), "utf8");
-  assert.match(component, /SHOPPING_DAY_INITIALS\s*=\s*\[\"L\",\s*\"M\",\s*\"X\",\s*\"J\",\s*\"V\",\s*\"S\",\s*\"D\"\]/);
-  assert.match(component, /formatShoppingSourceDay\(source\)/);
-  assert.match(component, /getCompactShoppingRecipeReferences\(getShoppingRecipeReferences\(item\)\)/);
-  assert.match(component, /\{recipeReferences\.length\} recetas/);
-  assert.match(component, /label: `\$\{recipe\.name\} ·/);
+  assert.match(component, /getShoppingSourceDetails\(item\)/);
+  assert.match(component, /aria-expanded=\{ingredientDetailOpenId === key\}/);
+  assert.match(component, /recipeReferences.map/);
+  assert.match(component, /recipe.label/);
+  assert.match(component, /shoppingQuantity\(item\)/);
   assert.doesNotMatch(component, /roleLabel.*amountLabel/);
   assert.match(component, /shopping-source-details.*hidden=\{ingredientDetailOpenId !== key\}/s);
   assert.match(styles, /\.shopping-item-main\s*\{/);
   assert.match(styles, /\.shopping-source-details\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/s);
+});
+
+import { getShoppingSourceDetails, shoppingQuantity } from "./shoppingDays.js";
+
+test("origins retain both meals on a shared day and quantities never invent units", () => {
+  const source = { dishName: "Sopa", day: week };
+  const sources = ["lunch", "lunch", "dinner"].map(mealType => ({ ...source, mealType }));
+  const rows = getShoppingSourceDetails({ source: "plan", sources });
+  assert.deepEqual(rows.map(row => row.label), ["Lunes · comida · Sopa", "Lunes · cena · Sopa"]);
+  assert.equal(shoppingQuantity({ quantity: 1.5, unit: "kg" }), "1,5 kg");
+  assert.equal(shoppingQuantity({ quantity: 1 }), "");
 });
