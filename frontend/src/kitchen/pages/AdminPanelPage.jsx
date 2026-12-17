@@ -5436,7 +5436,7 @@ function IngredientCategoriesSection() {
 
 // ─── Admin: Onboarding section ────────────────────────────────────────────────
 
-const ONBOARDING_ECONOMY_TARGET = 105; // welcome(20) + challenges(85) = 105
+
 
 function OnboardingSection({ householdContext, onClearHouseholdContext }) {
   const [challenges, setChallenges] = useState([]);
@@ -5593,7 +5593,7 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
   const totalChallengeBites = activeChallenges.reduce((s, c) => s + (c.rewardBites || 0), 0);
   const welcomeBites = analytics?.welcomeBites ?? 20;
   const grandTotal = totalChallengeBites + welcomeBites;
-  const economyOk = grandTotal === ONBOARDING_ECONOMY_TARGET;
+  const defaultTotal = analytics?.defaultBitesAvailable;
 
   const filteredSuggestions = suggestions.filter((s) => s.type === suggTab);
 
@@ -5611,18 +5611,17 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
             <span style={{ fontSize: 12, color: "#6b7280" }}>Retos: <strong>+{totalChallengeBites}</strong></span>
             <span style={{
               display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700,
-              background: economyOk ? "#dcfce7" : "#fee2e2",
-              color: economyOk ? "#15803d" : "#b42318"
+              background: "var(--hf-surface-soft)",
+              color: "var(--text-primary)"
             }}>
-              {economyOk ? "✓" : "⚠"} Total: {grandTotal} / {ONBOARDING_ECONOMY_TARGET} bites
+              Total activo · {grandTotal} Bites
             </span>
           </div>
         </div>
-        {!economyOk && (
-          <div style={{ marginTop: 10, padding: "8px 12px", background: "#fef9c3", borderRadius: 7, fontSize: 12, color: "#713f12" }}>
-            El total de bites ({grandTotal}) no coincide con el objetivo ({ONBOARDING_ECONOMY_TARGET}).
-            El pack de bienvenida cuesta 80 bites → usuario debe quedar con 25 bites al finalizar.
-          </div>
+        {Number.isFinite(defaultTotal) && defaultTotal !== grandTotal && (
+          <p className="kitchen-muted">
+            La configuración inicial suma {defaultTotal} Bites. Los retos activos y sus recompensas actuales suman {grandTotal} Bites con la bienvenida.
+          </p>
         )}
       </Card>
 
@@ -7506,11 +7505,11 @@ export default function AdminPanelPage() {
         <Card style={{ maxWidth: 440, textAlign: "center" }}>
           <h1 style={{ margin: "0 0 8px", fontSize: 20 }}>Acceso admin no autorizado</h1>
           <p className="kitchen-muted" style={{ marginBottom: 18 }}>
-            Esta sesion no tiene permisos DIOD/admin para abrir el panel.
+            Esta cuenta no tiene permisos de administración global.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" style={ABT.edit} onClick={() => navigate("/admin/login", { replace: true })}>Ir al login admin</button>
-            <button type="button" style={ABT.cancel} onClick={onLogout}>Cerrar sesion</button>
+            <button type="button" style={ABT.edit} onClick={() => navigate("/admin/login", { replace: true })}>Acceder con otra cuenta</button>
+            <button type="button" style={ABT.cancel} onClick={onLogout}>Cerrar sesión</button>
           </div>
         </Card>
       </div>

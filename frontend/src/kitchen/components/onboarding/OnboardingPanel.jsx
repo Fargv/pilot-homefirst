@@ -176,7 +176,7 @@ export default function OnboardingPanel({ onClose }) {
           <div className="onboarding-panel-bites">
             <BitesIcon size={14} />
             <span>
-              <strong>{(state.totalBitesEarned || 0) + 20}</strong>
+              <strong>{(state.totalBitesEarned || 0) + (state.welcomeBitesGranted ? (state.welcomeBites ?? 20) : 0)}</strong>
               <span> / {state.totalBitesAvailable} bites ganados</span>
             </span>
           </div>

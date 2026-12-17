@@ -2,12 +2,14 @@ import express from "express";
 import visualOnboardingRoutes from "./visualOnboarding.js";
 import mongoose from "mongoose";
 import { requireAuth, requireDiod } from "../middleware.js";
-import { getEffectiveHouseholdId } from "../householdScope.js";
+import { getEffectiveHouseholdId, handleHouseholdError } from "../householdScope.js";
 import { OnboardingChallenge } from "../models/OnboardingChallenge.js";
 import { OnboardingSuggestion } from "../models/OnboardingSuggestion.js";
 import { HouseholdOnboarding } from "../models/HouseholdOnboarding.js";
 import {
   getOnboardingState,
+  WELCOME_BITES,
+  onboardingTotals,
   triggerOnboarding,
   resetOnboarding,
   assignOnboarding,
@@ -41,7 +43,9 @@ router.get("/state", requireAuth, async (req, res) => {
     const state = await getOnboardingState(householdId);
     return res.json({ ok: true, onboarding: state });
   } catch (err) {
-    return res.status(500).json({ ok: false, error: err.message });
+    if (handleHouseholdError(res, err)) return;
+    console.error("[onboarding] state", err.name, err.code);
+    return res.status(500).json({ ok: false, error: "No se pudo cargar la guía de inicio." });
   }
 });
 
@@ -414,7 +418,7 @@ router.get("/admin/analytics", requireAuth, requireDiod, async (req, res) => {
     ]);
 
     const challenges = await OnboardingChallenge.find({ active: true }).sort({ order: 1 }).lean();
-    const totalRewardBites = challenges.reduce((s, c) => s + (c.rewardBites || 0), 0);
+    const { totalRewardBites, totalBitesAvailable } = onboardingTotals(challenges);
 
     return res.json({
       ok: true,
@@ -425,7 +429,9 @@ router.get("/admin/analytics", requireAuth, requireDiod, async (req, res) => {
         maxBitesEarned: avgBites[0]?.max ?? 0,
         challengeCompletions: challengeCounts,
         totalRewardBites,
-        welcomeBites: 20
+        totalBitesAvailable,
+        defaultBitesAvailable: onboardingTotals().totalBitesAvailable,
+        welcomeBites: WELCOME_BITES
       }
     });
   } catch (err) {

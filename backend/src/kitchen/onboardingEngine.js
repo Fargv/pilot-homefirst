@@ -11,14 +11,13 @@ import { getSubscriptionsEnabled } from "./monetizationConfigService.js";
 // runtime (hoisted function declaration), never during module init.
 import { getGuidedTourConfig, isGuidedTourEnabled, normalizeGuidedTour } from "./guidedTourService.js";
 
-const WELCOME_BITES = 20;
+export const WELCOME_BITES = 20;
 
 // Screens required for explore_app challenge (in trigger-event format)
 const EXPLORE_REQUIRED = ["visit_week", "visit_shopping", "visit_dishes", "visit_catalog", "visit_settings"];
 
 // ─── Default challenge definitions ───────────────────────────────────────────
-// Total challenge reward: 85 bites. Welcome: +20. Grand total: 105.
-// Onboarding pack costs 80 bites → user ends with 25 bites remaining.
+// Seed rewards are defaults. Administrators may adjust or disable challenges.
 
 const DEFAULT_CHALLENGES = [
   {
@@ -118,6 +117,18 @@ const DEFAULT_CHALLENGES = [
     triggerType: "install_pack", triggerCount: 1
   }
 ];
+
+export function onboardingTotals(challenges = DEFAULT_CHALLENGES, completedKeys = new Set()) {
+  const active = challenges.filter(challenge => challenge.active !== false);
+  const completedCount = active.filter(challenge => completedKeys.has(challenge.key)).length;
+  const totalRewardBites = active.reduce((sum, challenge) => sum + (challenge.rewardBites || 0), 0);
+  return {
+    completedCount,
+    progressPercent: active.length ? Math.round(completedCount * 100 / active.length) : 0,
+    totalRewardBites,
+    totalBitesAvailable: WELCOME_BITES + totalRewardBites
+  };
+}
 
 const DEFAULT_INGREDIENT_SUGGESTIONS = [
   "Burrata", "Kimchi", "Tahini", "Halloumi", "Panko", "Edamame",
@@ -362,8 +373,7 @@ export async function getOnboardingState(householdId) {
     };
   });
 
-  const totalBitesAvailable = WELCOME_BITES + challenges.reduce((s, c) => s + (c.rewardBites || 0), 0);
-  const progressPercent = challenges.length > 0 ? Math.round((completedKeys.size / challenges.length) * 100) : 0;
+  const { completedCount, totalBitesAvailable, progressPercent } = onboardingTotals(challenges, completedKeys);
   const nextChallenge = enriched.find((c) => !c.completed) ?? null;
 
   const screensVisited = onboarding.screensVisited || [];
@@ -378,7 +388,8 @@ export async function getOnboardingState(householdId) {
     subscriptionsEnabled: await getSubscriptionsEnabled(),
     status: onboarding.status,
     welcomeBitesGranted: onboarding.welcomeBitesGranted,
-    completedCount: completedKeys.size,
+    welcomeBites: WELCOME_BITES,
+    completedCount,
     totalCount: challenges.length,
     progressPercent,
     totalBitesEarned: onboarding.totalBitesEarned ?? 0,
