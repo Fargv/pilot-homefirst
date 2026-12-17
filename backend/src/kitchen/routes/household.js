@@ -215,7 +215,7 @@ export async function patchWeeklySchedule(req, res) {
     const updated = await Household.findOneAndUpdate(
       { _id: effectiveHouseholdId, ownerUserId: req.kitchenUser._id },
       buildWeeklyScheduleAtomicUpdate(patch),
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     )
       .select("_id ownerUserId weeklySchedule")
       .lean();
@@ -376,7 +376,7 @@ router.patch("/name", requireAuth, requireRole("owner"), async (req, res) => {
     const household = await Household.findByIdAndUpdate(
       effectiveHouseholdId,
       { $set: { name: nextName } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!household) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
@@ -546,7 +546,7 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
           randomizationDefaultDietPackIds: nextDietDefaultPackIds
         }
       },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).lean();
     if (!updated) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });

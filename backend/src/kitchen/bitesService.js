@@ -46,7 +46,7 @@ async function ensureOperationTransaction({ household, claim, type, reason, meta
           metadata: transactionMetadata
         }
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
   } catch (error) {
     if (Number(error?.code) !== 11000) throw error;
@@ -185,7 +185,7 @@ export async function grantMonthlyBites(householdId, adminUserId = null) {
       },
       { $unset: ["__currentFree", "__currentPurchased", "__actualGranted"] }
     ],
-    { new: true, lean: true }
+    { returnDocument: "after", lean: true }
   );
 
   if (!updated) {
@@ -287,7 +287,7 @@ export async function spendBites(householdId, amount, reason, metadata = {}) {
       },
       { $unset: ["__freeBefore", "__purchasedBefore", "__freeToSpend", "__purchasedToSpend"] }
     ],
-    { new: true, lean: true }
+    { returnDocument: "after", lean: true }
   );
 
   if (!updated) {
@@ -385,7 +385,7 @@ export async function grantPurchasedBites(householdId, amount, reason, metadata 
       },
       { $unset: ["__freeBefore", "__purchasedBefore"] }
     ],
-    { new: true, lean: true }
+    { returnDocument: "after", lean: true }
   );
   if (!updated) {
     const current = await Household.findById(householdId).lean();

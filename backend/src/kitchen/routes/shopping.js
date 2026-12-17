@@ -987,7 +987,7 @@ router.post("/stores", requireAuth, async (req, res) => {
     const store = await Store.findOneAndUpdate(
       { scope: "household", householdId: effectiveHouseholdId, canonicalName },
       { $setOnInsert: { scope: "household", householdId: effectiveHouseholdId, name, canonicalName } },
-      { new: true, upsert: true }
+      { returnDocument: "after", upsert: true }
     );
 
     return res.status(201).json({ ok: true, store });
@@ -1023,7 +1023,7 @@ router.post("/stores/master", requireAuth, requireDiod, async (req, res) => {
         householdId: null
       }
     },
-    { new: true, upsert: true }
+    { returnDocument: "after", upsert: true }
   );
   return res.status(201).json({ ok: true, store });
 });

@@ -138,7 +138,7 @@ router.put("/:id", requireAuth, async (req, res) => {
           scope: CATALOG_SCOPES.OVERRIDE,
           isArchived: false
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       );
 
       await clearHiddenMasterForHousehold({ householdId: effectiveHouseholdId, type: "category", masterId: target._id });

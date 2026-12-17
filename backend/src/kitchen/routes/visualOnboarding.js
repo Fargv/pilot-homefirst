@@ -98,7 +98,7 @@ export function createVisualOnboardingRouter({
               flowVersion: VISUAL_ONBOARDING_FLOW_VERSION
             }
           },
-          { new: true, upsert: patch.expectedRevision === 0, runValidators: true, setDefaultsOnInsert: false }
+          { returnDocument: "after", upsert: patch.expectedRevision === 0, runValidators: true, setDefaultsOnInsert: false }
         ).lean();
       } catch (error) {
         if (error?.code === 11000) return sendConflict(res);
@@ -135,7 +135,7 @@ export function createVisualOnboardingRouter({
               currentStep: 0
             }
           },
-          { new: true, upsert: expectedRevision === 0, runValidators: true, setDefaultsOnInsert: false }
+          { returnDocument: "after", upsert: expectedRevision === 0, runValidators: true, setDefaultsOnInsert: false }
         ).lean();
       } catch (error) {
         if (error?.code === 11000) return sendConflict(res);

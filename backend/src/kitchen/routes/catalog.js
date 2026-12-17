@@ -664,7 +664,7 @@ router.post("/packs/:packId/unlock", requireAuth, async (req, res) => {
             pricePaid: bitesCost
           }
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       )
     });
 

@@ -95,7 +95,7 @@ async function ensureRewardTransaction({
           metadata: transactionMetadata
         }
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
   } catch (error) {
     // A concurrent retry can win the unique idempotency index between the

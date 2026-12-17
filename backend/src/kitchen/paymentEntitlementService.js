@@ -96,7 +96,7 @@ export async function applyPackEntitlementFromAttempt(attempt, session = {}) {
         status: "active"
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
 
   // Upsert HouseholdCatalogPack as purchased

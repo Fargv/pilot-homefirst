@@ -43,7 +43,7 @@ export function createMonetizationConfigStore({
           $setOnInsert: { key: MONETIZATION_CONFIG_KEY }
         },
         {
-          new: true,
+          returnDocument: "after",
           upsert: true,
           runValidators: true,
           setDefaultsOnInsert: true

@@ -708,7 +708,7 @@ export async function getOrCreateCycleConfig() {
   const config = await WeeklyCycleConfig.findOneAndUpdate(
     { key: "default" },
     { $setOnInsert: { key: "default", cycleStartDate: new Date("2025-05-19"), paused: false, bonusBites: 5, totalCycleWeeks: 4 } },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   return config;
 }
@@ -787,7 +787,7 @@ export async function getOrCreateProgress(householdId, weekStart, cycleWeekIndex
         bonusGranted: false
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   return doc;
 }
@@ -1693,7 +1693,7 @@ export async function adminUpdateChallengeDef(id, data) {
   for (const field of allowed) {
     if (data[field] !== undefined) update[field] = data[field];
   }
-  return WeeklyChallengeDef.findByIdAndUpdate(id, { $set: update }, { new: true });
+  return WeeklyChallengeDef.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after" });
 }
 
 export async function adminDeleteChallengeDef(id) {
@@ -1713,7 +1713,7 @@ export async function adminUpdateCycleConfig(data) {
   return WeeklyCycleConfig.findOneAndUpdate(
     { key: "default" },
     { $set: update },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
 }
 

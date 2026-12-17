@@ -398,7 +398,7 @@ router.put("/:id", requireAuth, async (req, res) => {
           $set: overrideSetData,
           $setOnInsert: { recipe: dish.recipe || null }
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       );
       await clearHiddenMasterForHousehold({
         householdId: requiredHouseholdId,

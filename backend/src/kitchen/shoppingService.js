@@ -61,7 +61,7 @@ export async function ensureShoppingList(weekStartDate, effectiveHouseholdId) {
         items: []
       }
     },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   );
 }
 
@@ -374,7 +374,7 @@ export async function rebuildShoppingList(weekStartDate, effectiveHouseholdId) {
         householdId: effectiveHouseholdId
       }
     },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   );
 
   return updatedList || list;
@@ -400,7 +400,7 @@ export async function repairShoppingListItems(list, effectiveHouseholdId, option
     await KitchenShoppingList.findOneAndUpdate(
       buildScopedFilter(effectiveHouseholdId, { weekStart: list.weekStart }),
       { $set: { items: valid } },
-      { new: true }
+      { returnDocument: "after" }
     );
     list.items = valid;
   }

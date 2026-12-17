@@ -310,7 +310,7 @@ router.put("/:id", requireAuth, async (req, res) => {
           masterId: target._id,
           isArchived: false
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       ).populate("categoryId", "name slug colorBg colorText");
 
       await syncIngredientReferences({ ingredientId: ingredient._id, name: trimmedName, canonicalName, householdId: requiredHouseholdId });

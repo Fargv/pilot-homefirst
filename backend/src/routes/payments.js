@@ -1054,7 +1054,7 @@ async function handleCheckoutCompleted(session) {
       const updated = await Household.findByIdAndUpdate(
         attempt.householdId,
         { $set: { stripeCustomerId: attempt.stripeCustomerId } },
-        { new: false }
+        { returnDocument: "before" }
       );
       if (updated) {
         console.log("[payments][webhook] stripeCustomerId stored on household (pre-entitlement)", {

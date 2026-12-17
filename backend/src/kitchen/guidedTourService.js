@@ -93,7 +93,7 @@ export async function updateGuidedTourConfig({ enabled, version }, adminUserId =
   return GuidedTourConfig.findOneAndUpdate(
     { key: "default" },
     { $set: update },
-    { new: true, upsert: true }
+    { returnDocument: "after", upsert: true }
   ).lean();
 }
 
