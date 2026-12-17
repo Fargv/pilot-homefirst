@@ -1,3 +1,4 @@
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useEffect, useState } from "react";
 import RecipeEditor from "./RecipeEditor.jsx";
 import { useCookingSession } from "../contexts/CookingSessionContext.jsx";
@@ -25,6 +26,7 @@ export default function RecipeModal({ dish, targetServings = null, onClose }) {
     emitOnboardingEvent(ONBOARDING_EVENTS.SERVINGS_CHANGED);
   };
 
+  const dialogRef = useDialogFocus(Boolean(dish), onClose);
   if (!dish) return null;
 
   const recipeIngredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
@@ -115,6 +117,8 @@ export default function RecipeModal({ dish, targetServings = null, onClose }) {
     >
       <div
         className="kitchen-modal recipe-modal"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={`Detalle de ${dish.name || "plato"}`}

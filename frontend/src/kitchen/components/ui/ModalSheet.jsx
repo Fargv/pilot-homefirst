@@ -1,3 +1,4 @@
+import { useDialogFocus } from "../../hooks/useDialogFocus.js";
 import React from "react";
 
 function CloseIcon() {
@@ -10,11 +11,14 @@ function CloseIcon() {
 }
 
 export default function ModalSheet({ open, title, children, actions, onClose }) {
+  const dialogRef = useDialogFocus(open, onClose);
   if (!open) return null;
   return (
     <div className="kitchen-ui-sheet-backdrop" role="presentation">
       <div
         className="kitchen-ui-sheet"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}

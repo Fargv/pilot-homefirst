@@ -1171,7 +1171,7 @@ export default function DishesPage() {
               if (catalogOnly) chips.push({ key: "catalog", label: "Solo catálogo", onRemove: () => setCatalogOnly(false) });
               if (selectedCatalogOption) chips.push({ key: "catalog-pack", label: selectedCatalogOption.label, onRemove: () => setSelectedCatalogPackId("") });
               if (dinnerOnly) chips.push({ key: "dinner", label: "Solo cenas", onRemove: () => setDinnerOnly(false) });
-              if (randomIncludedOnly) chips.push({ key: "randomization", label: "Incluidos en randomización", onRemove: () => setRandomIncludedOnly(false) });
+              if (randomIncludedOnly) chips.push({ key: "randomization", label: "Incluidos en sugerencias", onRemove: () => setRandomIncludedOnly(false) });
               if (selectedDishCategoryId) {
                 const cat = dishCategoryMap.get(String(selectedDishCategoryId));
                 if (cat) chips.push({ key: "cat", label: cat.name, onRemove: () => setSelectedDishCategoryId("") });
@@ -1370,7 +1370,7 @@ export default function DishesPage() {
                   {/* randomization toggle */}
                   <label
                     className={`dfc-random${toggleDisabled ? " is-loading" : ""}${dish.special ? " is-special" : ""}`}
-                    title={dish.special ? "Plato especial — excluido del plan automático" : (randomEnabled ? "Excluir de randomización" : "Incluir en randomización")}
+                    title={dish.special ? "Plato especial — excluido del plan automático" : (randomEnabled ? "Excluir de sugerencias" : "Incluir en sugerencias")}
                   >
                     <input
                       type="checkbox"
@@ -1378,7 +1378,7 @@ export default function DishesPage() {
                       disabled={toggleDisabled || Boolean(dish.special)}
                       onChange={() => toggleDishAllowRandom(dish, !randomEnabled)}
                     />
-                    <span>Incluir en randomización</span>
+                    <span>Incluir en sugerencias</span>
                   </label>
 
                   {/* footer: main actions + kebab */}
@@ -1426,7 +1426,7 @@ export default function DishesPage() {
                           </button>
                           <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenDishMenuId(null); toggleDishAllowRandom(dish, !randomEnabled); }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m18 2 4 4-4 4"/><path d="M2 6h4a8 8 0 0 1 8 8 8 8 0 0 0 8 8"/><path d="M2 18h4a8 8 0 0 0 6-3"/></svg>
-                            {randomEnabled ? "Excluir de randomización" : "Incluir en randomización"}
+                            {randomEnabled ? "Excluir de sugerencias" : "Incluir en sugerencias"}
                           </button>
                           {dishOrigin.canRevert ? (
                             <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenDishMenuId(null); askRevertDish(dish); }}>
@@ -1883,13 +1883,13 @@ export default function DishesPage() {
                       />
                     </label>
                     <label className="fsh-toggle-row">
-                      <span className="fsh-toggle-label">Incluidos en randomización</span>
+                      <span className="fsh-toggle-label">Incluidos en sugerencias</span>
                       <button
                         type="button"
                         role="switch"
                         className="fsh-switch"
                         aria-checked={randomIncludedOnly ? "true" : "false"}
-                        aria-label="Incluidos en randomización"
+                        aria-label="Incluidos en sugerencias"
                         onClick={() => setRandomIncludedOnly((v) => !v)}
                       />
                     </label>

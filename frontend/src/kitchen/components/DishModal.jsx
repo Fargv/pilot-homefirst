@@ -1,3 +1,4 @@
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api.js";
@@ -63,6 +64,7 @@ export default function DishModal({
   const navigate = useNavigate();
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
+  const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [isCreatingIngredient, setIsCreatingIngredient] = useState(false);
@@ -329,6 +331,8 @@ export default function DishModal({
   };
 
   const saveDishAndRecipe = async ({ closeAfterSave = false, requireRecipeSave = false } = {}) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setError("");
     setRecipeError("");
     setRecipeSaved(false);
@@ -351,6 +355,7 @@ export default function DishModal({
       setError(message);
       setRecipeError(message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
       setRecipeSaving(false);
     }
@@ -392,12 +397,15 @@ export default function DishModal({
     await saveDishAndRecipe({ requireRecipeSave: true });
   };
 
+  const dialogRef = useDialogFocus(isOpen, saving ? null : resetAndClose);
   if (!isOpen) return null;
 
   return (
     <div className="kitchen-modal-backdrop" role="presentation">
       <div
         className="kitchen-modal"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={editingId ? "Editar plato" : "Crear plato"}
@@ -411,7 +419,7 @@ export default function DishModal({
               {editingId ? "Modifica los datos, ingredientes o receta." : "Añade nombre, categoría e ingredientes."}
             </p>
           </div>
-          <button className="kitchen-icon-button" type="button" onClick={resetAndClose} aria-label="Cerrar">
+          <button className="kitchen-icon-button" type="button" disabled={saving} onClick={resetAndClose} aria-label="Cerrar">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 6l12 12M18 6l-12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
@@ -669,8 +677,8 @@ export default function DishModal({
             {/* allowRandom */}
             <div className="dish-modal-flag-row">
               <div className="dish-modal-flag-main">
-                <span className="dish-modal-flag-title">Incluir en randomización</span>
-                <span className="dish-modal-flag-hint">Si lo desactivas, este plato no entrará en randomización</span>
+                <span className="dish-modal-flag-title">Incluir en sugerencias</span>
+                <span className="dish-modal-flag-hint">Permite que Lunchfy proponga este plato al elegir al azar</span>
               </div>
               <label className="kitchen-toggle" htmlFor="dish-randomswitch">
                 <input
@@ -695,7 +703,7 @@ export default function DishModal({
                 {saving ? "Guardando..." : "Guardar"}
               </button>
             )}
-            <button className="kitchen-button ghost" type="button" onClick={resetAndClose}>Cancelar</button>
+            <button className="kitchen-button ghost" type="button" disabled={saving} onClick={resetAndClose}>Cancelar</button>
           </div>
         </form>
       </div>

@@ -61,20 +61,30 @@ function RecipeIngredientInput({ item, index, onUpdateFields }) {
   const [isLinked, setIsLinked] = useState(Boolean(item.ingredientId));
   const containerRef = useRef(null);
   const timeoutRef = useRef(null);
+  const request = useRef(null);
+  const cancelSearch = () => {
+    clearTimeout(timeoutRef.current);
+    request.current?.abort();
+  };
+  useEffect(() => cancelSearch, []);
 
   useEffect(() => {
-    if (item.name !== query && !isLinked) setQuery(item.name || "");
-  }, [item.name]);
+    setQuery(item.name || "");
+    setIsLinked(Boolean(item.ingredientId));
+  }, [item.name, item.ingredientId]);
 
   const search = (q) => {
-    clearTimeout(timeoutRef.current);
+    cancelSearch();
     if (!q || q.length < 2) { setSuggestions([]); setShowDropdown(false); return; }
+    const controller = new AbortController();
+    request.current = controller;
     timeoutRef.current = setTimeout(async () => {
       try {
-        const data = await apiRequest(`/api/kitchenIngredients?q=${encodeURIComponent(q)}`);
+        const data = await apiRequest(`/api/kitchenIngredients?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         setSuggestions(data.ingredients || []);
         setShowDropdown(true);
-      } catch { setSuggestions([]); }
+      } catch { if (!controller.signal.aborted) setSuggestions([]); }
     }, 250);
   };
 
@@ -87,6 +97,7 @@ function RecipeIngredientInput({ item, index, onUpdateFields }) {
   };
 
   const handleSelect = (ingredient) => {
+    cancelSearch();
     const name = ingredient.displayName || ingredient.canonicalName;
     setQuery(name);
     setIsLinked(true);
@@ -110,7 +121,7 @@ function RecipeIngredientInput({ item, index, onUpdateFields }) {
         value={query}
         onChange={handleChange}
         onFocus={() => query.length >= 2 && suggestions.length > 0 && setShowDropdown(true)}
-        placeholder="Ingrediente"
+        aria-label="Nombre del ingrediente" placeholder="Ingrediente"
       />
       {isLinked && <span className="recipe-ingredient-linked-dot" title="Vinculado al catálogo" />}
       {showDropdown && suggestions.length > 0 && (
@@ -153,7 +164,7 @@ function QuantityEditor({ qty, onChange }) {
       {!hideAmount && (
         <input
           type="number"
-          className="recipe-qty-amount"
+          aria-label="Cantidad" className="recipe-qty-amount"
           placeholder="—"
           value={s.amount ?? ""}
           min="0"
@@ -162,7 +173,7 @@ function QuantityEditor({ qty, onChange }) {
         />
       )}
       <select
-        className="recipe-qty-unit"
+        aria-label="Unidad" className="recipe-qty-unit"
         value={s.unit || ""}
         onChange={handleUnitChange}
       >
@@ -182,7 +193,8 @@ function ToolbarButton({ onClick, isActive, title, children }) {
     <button
       type="button"
       className={`recipe-toolbar-btn${isActive ? " is-active" : ""}`}
-      onMouseDown={(e) => { e.preventDefault(); onClick(); }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
       title={title}
       aria-label={title}
     >
@@ -963,7 +975,7 @@ export default function RecipeEditor({
             const n = prepMin === "" ? null : parseInt(prepMin, 10);
             onChange((prev) => ({ ...prev, prepMinutes: Number.isFinite(n) ? n : null }));
           }}
-          title="Minutos de preparación"
+          aria-label="Minutos de preparación"
         />
         <span className="recipe-section-title">min</span>
         <span className="recipe-section-title" style={{ marginLeft: 4 }}>Cocción</span>
@@ -980,7 +992,7 @@ export default function RecipeEditor({
             const n = cookMin === "" ? null : parseInt(cookMin, 10);
             onChange((prev) => ({ ...prev, cookMinutes: Number.isFinite(n) ? n : null }));
           }}
-          title="Minutos de cocción"
+          aria-label="Minutos de cocción"
         />
         <span className="recipe-section-title">min</span>
       </div>
@@ -991,38 +1003,16 @@ export default function RecipeEditor({
           {(recipeIngredients || []).map((item, idx) => {
             const linked = isLinkedToDish(item);
 
-            if (linked) {
-              return (
-                <div key={idx} className="recipe-ingredient-row recipe-ingredient-row--pill">
+            return (
+              <div key={idx} className="recipe-ingredient-row" role="group" aria-label={item.name || `Ingrediente ${idx + 1}`}>
+                {linked ? (
                   <span className="recipe-ingredient-pill">
                     <span className="recipe-ingredient-pill-dot" />
                     <span className="recipe-ingredient-pill-name">{item.name}</span>
                   </span>
-                  <label className="recipe-buy-control"><input type="checkbox" checked={item.buy === true} onChange={(e) => onPurchaseToggle?.(idx, e.target.checked)} /> Comprar</label>
-                  <QuantityEditor
-                    qty={getStructuredQty(item.quantity)}
-                    onChange={(newQty) => updateIngredient(idx, "quantity", newQty)}
-                  />
-                  <button
-                    type="button"
-                    className="recipe-remove-btn"
-                    onClick={() => removeIngredient(idx)}
-                    aria-label="Eliminar ingrediente"
-                    title="Eliminar"
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            }
-
-            return (
-              <div key={idx} className="recipe-ingredient-row">
-                <RecipeIngredientInput
-                  item={item}
-                  index={idx}
-                  onUpdateFields={updateIngredient}
-                />
+                ) : (
+                  <RecipeIngredientInput item={item} index={idx} onUpdateFields={updateIngredient} />
+                )}
                 <QuantityEditor
                   qty={getStructuredQty(item.quantity)}
                   onChange={(newQty) => updateIngredient(idx, "quantity", newQty)}
