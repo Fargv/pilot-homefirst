@@ -1,18 +1,9 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 
-function getMondayISO(date = new Date()) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const day = d.getUTCDay();
-  const diff = (day === 0 ? -6 : 1) - day;
-  d.setUTCDate(d.getUTCDate() + diff);
-  return d.toISOString().slice(0, 10);
-}
+import { localDay, mondayOf } from "./utils/calendar.js";
 
 function normalizeWeekStart(value) {
-  if (!value) return getMondayISO();
-  const parsed = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return getMondayISO();
-  return getMondayISO(parsed);
+  return mondayOf(value) || mondayOf(localDay());
 }
 
 const ActiveWeekContext = createContext(null);

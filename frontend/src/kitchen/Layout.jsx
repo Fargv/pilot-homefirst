@@ -534,6 +534,10 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
                     Compartir
                   </button>
                 ) : null}
+                <button type="button" role="menuitem" onClick={() => { navigate("/kitchen/cambios"); onNavigate(); }}>
+                  <CalendarIcon className="kitchen-user-menu-icon" />
+                  Cambios de turno
+                </button>
                 <button type="button" role="menuitem" data-tour-id="settings-link" onClick={() => { navigate("/kitchen/configuracion"); onNavigate(); }}>
                   <SettingsIcon className="kitchen-user-menu-icon" />
                   Configuración

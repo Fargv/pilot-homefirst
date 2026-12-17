@@ -1,3 +1,4 @@
+import { localDay } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -729,6 +730,7 @@ export default function WeekPage() {
       }
     } catch (err) {
       if (requestSeq !== loadRequestSeqRef.current) return;
+      setPlan(null);
       setLoadError(err.message || "No se pudo cargar la semana.");
       setIsNavLoading(false);
       setContentSlideClass("");
@@ -952,7 +954,7 @@ export default function WeekPage() {
     if (!visibleDays.length) {
       return;
     }
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = localDay();
     const fallbackDay = visibleDays[0]?.date?.slice(0, 10) || "";
     const todayIndex = visibleDays.findIndex((day) => day.date?.slice(0, 10) === todayKey);
     const containsToday = todayIndex !== -1;
@@ -1004,7 +1006,7 @@ export default function WeekPage() {
     });
     return map;
   }, [dishCategories]);
-  const todayDateKey = new Date().toISOString().slice(0, 10);
+  const todayDateKey = localDay();
   const showCookTiming = useMemo(() => {
     if (!visibleDays.length) {
       return false;
@@ -2135,7 +2137,7 @@ export default function WeekPage() {
   };
 
   const handleJumpToCurrentPeriod = useCallback(() => {
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = localDay();
     const currentWeekStart = getMondayISO();
     pendingJumpToCurrentRef.current = true;
     setWeekStart(currentWeekStart);
@@ -2525,7 +2527,7 @@ export default function WeekPage() {
                   {weekNotice.message}
                 </div>
               ) : null}
-              {loadError ? <p className="kitchen-inline-error">{loadError}</p> : null}
+              {loadError ? <div role="alert" className="kitchen-inline-error">{loadError} <button type="button" className="kitchen-button secondary" onClick={() => loadData()}>Reintentar</button></div> : null}
             </PageHeader>
           </section>
 
@@ -2541,6 +2543,8 @@ export default function WeekPage() {
               </button>
             ) : null}
             <div
+              inert={isNavLoading ? "" : undefined}
+              aria-busy={isNavLoading}
               className={["kitchen-grid kitchen-week-days", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}
               id="week-grid"
               ref={carouselRef}

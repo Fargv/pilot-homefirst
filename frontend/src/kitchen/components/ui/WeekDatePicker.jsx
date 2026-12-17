@@ -1,3 +1,4 @@
+import { localDay } from "../../utils/calendar.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -27,7 +28,7 @@ function getCurrentWeekMonday() {
 }
 
 function getTodayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return localDay();
 }
 
 function formatWeekRange(iso) {

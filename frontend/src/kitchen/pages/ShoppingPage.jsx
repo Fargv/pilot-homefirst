@@ -1,3 +1,5 @@
+import { localDay } from "../utils/calendar.js";
+import { mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Plus, CheckCircle, AlertCircle, X, ChevronRight } from "lucide-react";
@@ -158,18 +160,8 @@ function addDaysToISO(iso, days) {
   return date.toISOString().slice(0, 10);
 }
 
-function normalizeWeekStartInput(value) {
-  if (!value) return "";
-  const d = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return "";
-  const day = d.getUTCDay();
-  const diff = (day === 0 ? -6 : 1) - day;
-  d.setUTCDate(d.getUTCDate() + diff);
-  return d.toISOString().slice(0, 10);
-}
-
 function getCurrentWeekStart() {
-  return normalizeWeekStartInput(new Date().toISOString().slice(0, 10));
+  return normalizeWeekStartInput(localDay());
 }
 
 function formatWeekTitle(iso) {
