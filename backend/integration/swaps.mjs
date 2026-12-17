@@ -1,4 +1,6 @@
 // Run only against an isolated local replica set, with NODE_ENV=test.
+import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
@@ -27,6 +29,25 @@ test("turns, authorisation, race conditions and persistence over HTTP", async t 
     username, displayName: username, role: username === "owner" ? "owner" : "member",
     householdId: username === "other" ? new mongoose.Types.ObjectId() : householdId
   })));
+  const password = randomUUID();
+  const passwordHash = await bcrypt.hash(password, 4);
+  const api = `http://127.0.0.1:${server.address().port}/api`;
+  for (const [member, email, globalRole, status] of [
+    [a, "admin@admin.com", null, 403],
+    [other, "ops@example.invalid", "diod", 200]
+  ]) {
+    await KitchenUser.updateOne({ _id: member.id }, { email, passwordHash, globalRole });
+    const login = await fetch(api + "/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password })
+    });
+    assert.equal(login.status, 200);
+    const session = await login.json();
+    assert.equal(session.user.globalRole, globalRole);
+    assert.equal((await KitchenUser.findById(member.id)).globalRole, globalRole);
+    const guarded = await fetch(api + "/admin/monetization-config", { headers: { Authorization: "Bearer " + session.token } });
+    assert.equal(guarded.status, status);
+  }
+  await KitchenUser.updateOne({ _id: other.id }, { globalRole: null });
   const post = async (user, body, path = "") => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/kitchen/swaps${path}`, {
       method: "POST", headers: { "Content-Type": "application/json", ...(user && { Authorization: "Bearer " + createToken(user) }) },

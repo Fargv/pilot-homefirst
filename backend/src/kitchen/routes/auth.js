@@ -21,7 +21,6 @@ import { getSubscriptionsEnabled } from "../monetizationConfigService.js";
 import { initOnboarding } from "../onboardingEngine.js";
 import { checkBetaAccess, markBetaInviteUsed } from "../betaService.js";
 
-const DIOD_EMAIL = "admin@admin.com";
 
 function _betaErrorMessage(code) {
   const messages = {
@@ -338,13 +337,7 @@ router.post("/login", async (req, res) => {
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) return res.status(401).json({ ok: false, error: "Credenciales inválidas." });
 
-    const isDiod = loginValue === DIOD_EMAIL;
-    const shouldUpdateGlobalRole = (isDiod && user.globalRole !== "diod") || (!isDiod && user.globalRole);
-    if (shouldUpdateGlobalRole) {
-      user.globalRole = isDiod ? "diod" : null;
-      await user.save();
-    }
-
+    // Authentication never assigns or revokes the global administrative role.
     const token = createToken(user);
     const safeUser = {
       ...user.toSafeJSON(),
