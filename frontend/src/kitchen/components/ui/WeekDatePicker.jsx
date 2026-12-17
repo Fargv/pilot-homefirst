@@ -1,3 +1,4 @@
+import { useDialogFocus } from "../../hooks/useDialogFocus.js";
 import { localDay } from "../../utils/calendar.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
@@ -145,6 +146,7 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
     else setCalMonth((m) => m + 1);
   };
 
+  const dialogRef = useDialogFocus(open, () => setOpen(false));
   const grid = buildMonthGrid(calYear, calMonth);
 
   return (
@@ -195,7 +197,7 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
 
       {/* ── Calendar dropdown ── */}
       {open ? (
-        <div className="wdp-dropdown" role="dialog" aria-label="Seleccionar semana" aria-modal="true">
+        <div ref={dialogRef} tabIndex={-1} className="wdp-dropdown" role="dialog" aria-label="Seleccionar semana" aria-modal="true">
           {/* Month navigation */}
           <div className="wdp-month-header">
             <button

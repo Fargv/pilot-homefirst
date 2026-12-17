@@ -1,4 +1,4 @@
-import { localDay } from "../utils/calendar.js";
+import { localDay, mondayOf } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -54,11 +54,7 @@ const DAY_CARD_STYLES = [
 ];
 
 function getMondayISO(date = new Date()) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const day = d.getUTCDay();
-  const diff = (day === 0 ? -6 : 1) - day;
-  d.setUTCDate(d.getUTCDate() + diff);
-  return d.toISOString().slice(0, 10);
+  return mondayOf(localDay(date));
 }
 
 function formatDateLabel(dateString) {
@@ -69,7 +65,7 @@ function formatDateLabel(dateString) {
   if (Number.isNaN(date.getTime())) {
     return "Sin fecha";
   }
-  return date.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "short" });
+  return date.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 function addDaysToISO(dateString, days) {
@@ -272,7 +268,7 @@ function normalizeExclusionKey(value) {
 function formatWeekendOptionLabel(dayKey) {
   const offset = OPTIONAL_WEEKEND_DAY_OFFSETS[dayKey];
   if (!Number.isInteger(offset)) return "";
-  const isoDate = addDaysToISO(getMondayISO(new Date("2000-01-03T00:00:00Z")), offset);
+  const isoDate = addDaysToISO("2000-01-03", offset);
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("es-ES", { weekday: "long" });
 }
 
@@ -446,14 +442,12 @@ export default function WeekPage() {
   const hasInitializedRef = useRef(false);
   const pendingJumpToCurrentRef = useRef(false);
   const assignIntentRef = useRef(null);
-  const dismissedMissingWeekPromptRef = useRef(new Set());
   const loadRequestSeqRef = useRef(0);
   const userRef = useRef(user);
   const weekStartRef = useRef(weekStart);
   const dishesRef = useRef(dishes);
   const visibleDaysRef = useRef([]);
   const shoppingChoiceResolverRef = useRef(null);
-  const [missingWeekPromptOpen, setMissingWeekPromptOpen] = useState(false);
   const [dinnerUpgradeOpen, setDinnerUpgradeOpen] = useState(false);
   const safeDays = useMemo(() => (Array.isArray(plan?.days) ? plan.days : []), [plan]);
   const subscriptionAccess = useMemo(
@@ -530,23 +524,25 @@ export default function WeekPage() {
       setWeekNotice({
         type: "error",
         message: subscriptionsEnabled === true
-          ? "Full week randomization is included in Pro and Premium plans."
-          : "No se pudo activar la randomización semanal."
+          ? "La propuesta de menú semanal está incluida en Pro y Premium."
+          : "No se pudo generar el menú semanal."
       });
       return;
     }
+    const targetWeek = weekStartRef.current;
     setWeekRandomizing(true);
     setWeekNotice(null);
     try {
       const reqBody = { overwriteAll: false, mealType: selectedMealType };
       if (mode === "mine") reqBody.myDishesOnly = true;
       if (mode === "catalog" && packId) reqBody.packId = packId;
-      const data = await apiSync(`/api/kitchen/weeks/${weekStartRef.current}/randomize`, {
+      const data = await apiSync(`/api/kitchen/weeks/${targetWeek}/randomize`, {
         method: "POST",
         body: JSON.stringify(reqBody)
       });
+      notifyWeekly("week_randomized", { randomizedWeekStart: targetWeek });
+      if (weekStartRef.current !== targetWeek) return;
       setPlan(data.plan || null);
-      notifyWeekly("week_randomized", { randomizedWeekStart: weekStartRef.current });
       emitOnboardingEvent(ONBOARDING_EVENTS.DAY_RANDOMIZED);
       const warningMessages = Array.isArray(data.warnings)
         ? data.warnings.filter((item) => String(item || "").trim())
@@ -558,7 +554,7 @@ export default function WeekPage() {
       const hasOnlySpecialWarning = warningCodes.includes("only_special_excluded");
       if (data.insufficient) {
         const message = hasOnlySpecialWarning
-          ? "No hay platos disponibles para randomizar (los platos especiales están excluidos)."
+          ? "No hay platos disponibles para elegir al azar (los platos especiales están excluidos)."
           : hasWarnings
           ? `No hay suficientes platos para completar todos los días sin repetir. ${warningMessages.join(" ")}`
           : "No hay suficientes platos para completar todos los días sin repetir.";
@@ -574,18 +570,19 @@ export default function WeekPage() {
         }, 60);
       }
     } catch (err) {
+      if (weekStartRef.current !== targetWeek) return;
       if (isWeekRandomizationUnavailableError(err)) {
         setWeekNotice({
           type: "error",
           message: subscriptionsEnabled === true
-            ? "Full week randomization is included in Pro and Premium plans."
-            : "No se pudo activar la randomización semanal."
+            ? "La propuesta de menú semanal está incluida en Pro y Premium."
+            : "No se pudo generar el menú semanal."
         });
         return;
       }
       setWeekNotice({
         type: "error",
-        message: err.message || "No se pudo randomizar la semana."
+        message: err.message || "No se pudo generar el menú semanal."
       });
     } finally {
       setWeekRandomizing(false);
@@ -594,6 +591,7 @@ export default function WeekPage() {
 
   const handleConfirmWeekDelete = useCallback(async () => {
     if (weekDeleteBusy) return;
+    const targetWeek = weekStartRef.current;
     setWeekDeleteBusy(true);
     setWeekNotice(null);
     setLoadError("");
@@ -602,11 +600,12 @@ export default function WeekPage() {
         method: "POST",
         body: JSON.stringify({ mealType: selectedMealType })
       });
+      if (targetWeek !== weekStartRef.current) return;
       setPlan(data?.plan || null);
       setWeekDeleteConfirmOpen(false);
       setWeekNotice({
         type: "success",
-        message: `Programacion semanal de ${selectedMealType === "dinner" ? "cenas" : "comidas"} borrada`
+        message: `Planificación semanal de ${selectedMealType === "dinner" ? "cenas" : "comidas"} borrada`
       });
     } catch (err) {
       setWeekNotice({
@@ -661,7 +660,7 @@ export default function WeekPage() {
     loadRequestSeqRef.current = requestSeq;
     const householdIdAtRequest = user?.activeHouseholdId || user?.householdId || null;
     const householdKeyAtRequest = householdIdAtRequest ? String(householdIdAtRequest) : "__no_household__";
-    // Capture navigation direction before async work; navigation sets this in handleWeekShift
+    // Capture navigation direction before async work; navigation sets this in selectWeek
     const navDir = weekDirRef.current;
     weekDirRef.current = null;
     const isFirstLoad = !hasEverLoadedRef.current;
@@ -682,7 +681,6 @@ export default function WeekPage() {
 
     setLoadError("");
     setWeekNotice(null);
-    setMissingWeekPromptOpen(false);
 
     if (isFirstLoad) {
       // Initial app load: show skeleton, clear everything
@@ -704,9 +702,6 @@ export default function WeekPage() {
       ]);
       if (requestSeq !== loadRequestSeqRef.current) return;
       setPlan(planData.plan || null);
-      if (!planData.plan && !dismissedMissingWeekPromptRef.current.has(weekStart)) {
-        setMissingWeekPromptOpen(true);
-      }
       setDishes(dishesData.dishes || []);
       setDishesLoadedForHouseholdKey(householdKeyAtRequest);
       const [usersData, householdData] = await Promise.all([
@@ -749,7 +744,7 @@ export default function WeekPage() {
 
   useEffect(() => {
     const requestedWeek = normalizeWeekParam(searchParams.get("week"), "");
-    if (!requestedWeek || requestedWeek === weekStart) return;
+    if (!requestedWeek || requestedWeek === weekStart || mondayOf(searchParams.get("date"))) return;
     setWeekStart(requestedWeek);
   }, [searchParams, setWeekStart, weekStart]);
 
@@ -1150,7 +1145,7 @@ export default function WeekPage() {
         method: "PUT",
         body: JSON.stringify({ ...requestUpdates, mealType })
       });
-      setPlan(data.plan);
+      if (targetWeekStart === weekStartRef.current) setPlan(data.plan);
       setDayStatus((prev) => ({ ...prev, [dayKey]: "saved" }));
       if (saveTimers.current[dayKey]) {
         clearTimeout(saveTimers.current[dayKey]);
@@ -1191,7 +1186,7 @@ export default function WeekPage() {
       }
       return data.plan;
     } catch (err) {
-      if (canPatchLocally) {
+      if (canPatchLocally && targetWeekStart === weekStartRef.current) {
         setPlan(previousPlan);
       }
       const message = err.message || "No se pudo actualizar el día.";
@@ -1555,6 +1550,7 @@ export default function WeekPage() {
         method: "POST",
         body: JSON.stringify({ targetDate, mealType })
       });
+      if (weekStart !== weekStartRef.current) return;
       setPlan(data.plan);
       setDayStatus((prev) => ({ ...prev, [dayKey]: "saved" }));
       setMoveTargetByDay((prev) => ({ ...prev, [dayKey]: "" }));
@@ -1803,7 +1799,7 @@ export default function WeekPage() {
     const assignPlateId = searchParams.get("assignPlateId") || searchParams.get("plateId");
     const assignDate = searchParams.get("date");
     const assignMealType = normalizeMealType(searchParams.get("mealType") || "lunch");
-    if (!assignPlateId || !assignDate) return;
+    if (!assignPlateId || !mondayOf(assignDate)) return;
 
     const intentKey = `${assignPlateId}-${assignDate}-${assignMealType}`;
     if (assignIntentRef.current?.key === intentKey) {
@@ -1819,7 +1815,7 @@ export default function WeekPage() {
     };
     setMealTab(assignMealType);
 
-    const targetWeekStart = getMondayISO(new Date(assignDate));
+    const targetWeekStart = mondayOf(assignDate);
     if (weekStart !== targetWeekStart) {
       setWeekStart(targetWeekStart);
     }
@@ -1830,6 +1826,7 @@ export default function WeekPage() {
     nextParams.delete("assignPlateId");
     nextParams.delete("plateId");
     nextParams.delete("assign");
+    nextParams.delete("week");
     nextParams.delete("date");
     nextParams.delete("mealType");
     setSearchParams(nextParams, { replace: true });
@@ -1841,7 +1838,7 @@ export default function WeekPage() {
     if (loading || !plan || !visibleDays.length) return;
 
     const planWeekStart = plan?.weekStart
-      ? getMondayISO(new Date(plan.weekStart))
+      ? mondayOf(plan.weekStart.slice(0, 10))
       : null;
     if (planWeekStart && planWeekStart !== weekStart) return;
 
@@ -1849,6 +1846,7 @@ export default function WeekPage() {
     if (normalizeMealType(assignMealType) !== selectedMealType) return;
     const targetDay = visibleDays.find((day) => day.date?.slice(0, 10) === assignDate);
     if (!targetDay) {
+      setWeekNotice({ type: "error", message: "El día elegido no está activo en esta semana. Añádelo a la planificación antes de asignar el plato." });
       assignIntentRef.current = { key: intentKey, handled: true };
       clearAssignParams();
       return;
@@ -1875,7 +1873,7 @@ export default function WeekPage() {
     if (!targetDate) return;
 
     const parsedTargetDate = parseISODateInput(targetDate);
-    if (!parsedTargetDate) return;
+    if (!parsedTargetDate || !mondayOf(targetDate)) return;
 
     const targetMealType = normalizeMealType(searchParams.get("mealType") || "lunch");
     if (targetMealType !== mealTab) {
@@ -1902,6 +1900,7 @@ export default function WeekPage() {
     });
 
     const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("week");
     nextParams.delete("date");
     nextParams.delete("mealType");
     setSearchParams(nextParams, { replace: true });
@@ -1958,13 +1957,14 @@ export default function WeekPage() {
       return;
     }
 
+    if (clickWeekStart !== weekStartRef.current) return;
     if (!randomResponse?.dish) {
       const reason = String(randomResponse?.reason || "");
       const message = reason === "all_used"
         ? "Esta semana ya se han usado todos los platos disponibles."
         : reason === "only_special"
-          ? "No hay platos disponibles para randomizar (los platos especiales están excluidos)."
-          : "No hay platos disponibles en este hogar para randomizar.";
+          ? "No hay platos disponibles para elegir al azar (los platos especiales están excluidos)."
+          : "No hay platos disponibles en este hogar para elegir al azar.";
       setDayErrors((prev) => ({
         ...prev,
         [dayKey]: message
@@ -2094,17 +2094,24 @@ export default function WeekPage() {
     }
   };
 
-  const handleCreatePlan = async () => {
+  const createLock = useRef(false);
+  const handleCreatePlan = async (suggest = false) => {
+    if (createLock.current) return;
+    createLock.current = true;
     setCreatingPlan(true);
     setLoadError("");
     try {
       const data = await apiSync(`/api/kitchen/weeks/${weekStart}`, {
         method: "POST"
       });
+      if (weekStartRef.current !== weekStart) return;
       setPlan(data.plan || null);
+      if (suggest && data.plan) await handleConfirmWeekRandomize();
     } catch (err) {
-      setLoadError(err.message || "No se pudo crear la planificación semanal.");
+      if (weekStartRef.current !== weekStart) return;
+      setWeekNotice({ type: "error", message: err.message || "No se pudo crear la planificación semanal." });
     } finally {
+      createLock.current = false;
       setCreatingPlan(false);
     }
   };
@@ -2129,29 +2136,22 @@ export default function WeekPage() {
     return category;
   }, []);
 
-  const handleWeekShift = (days) => {
-    if (hasEverLoadedRef.current) {
-      weekDirRef.current = days > 0 ? "next" : "prev";
-    }
-    setWeekStart((prev) => addDaysToISO(prev, days));
+  const selectWeek = value => {
+    const next = normalizeWeekStart(value);
+    if (weekStart === next) return;
+    pendingJumpToCurrentRef.current = next === getMondayISO();
+    weekDirRef.current = next > weekStart ? "next" : "prev";
+    const params = new URLSearchParams(searchParams);
+    params.set("week", next);
+    for (const key of ["date", "assignPlateId", "plateId", "assign", "mealType"]) params.delete(key);
+    assignIntentRef.current = null;
+    setSearchParams(params, { replace: true });
+    setWeekStart(next);
   };
-
-  const handleJumpToCurrentPeriod = useCallback(() => {
-    const todayKey = localDay();
-    const currentWeekStart = getMondayISO();
-    pendingJumpToCurrentRef.current = true;
-    setWeekStart(currentWeekStart);
-    setSelectedDay(todayKey);
-  }, [setWeekStart]);
 
   const handleOpenCurrentShoppingList = useCallback(() => {
     navigate("/kitchen/compra");
   }, [navigate]);
-
-  const handleDismissMissingWeekPrompt = () => {
-    dismissedMissingWeekPromptRef.current.add(weekStart);
-    setMissingWeekPromptOpen(false);
-  };
 
   const closeWeekendDialog = useCallback(() => {
     if (weekendBusy) return;
@@ -2190,6 +2190,7 @@ export default function WeekPage() {
         })
       });
       const nextPlan = data?.plan || null;
+      if (weekStart !== weekStartRef.current) return;
       setPlan(nextPlan);
       setWeekendDialogOpen(false);
       const nextVisibleDays = Array.isArray(nextPlan?.days)
@@ -2281,7 +2282,7 @@ export default function WeekPage() {
               <ChevronIcon width="16" height="16" />
               Volver
             </button>
-            <span>Elige una coleccion</span>
+            <span>Elige una colección</span>
           </div>
           <div className="kitchen-catalog-picker-list">
             {installedPacksStatus === "loading" ? (
@@ -2295,13 +2296,13 @@ export default function WeekPage() {
               </div>
             ) : installedPacks.length === 0 ? (
               <div className="kitchen-randomize-state">
-                <p className="kitchen-muted">Todavia no tienes colecciones instaladas.</p>
+                <p className="kitchen-muted">Todavía no tienes colecciones instaladas.</p>
                 <button
                   type="button"
                   className="kitchen-button secondary"
                   onClick={() => window.open("/kitchen/catalogo", "_blank", "noopener,noreferrer")}
                 >
-                  Ver catalogo
+                  Ver catálogo
                 </button>
               </div>
             ) : (
@@ -2331,7 +2332,7 @@ export default function WeekPage() {
             disabled={!selectedCatalogPackId || weekRandomizing}
             onClick={() => runRandomizeOption("catalog", selectedCatalogPackId)}
           >
-            Randomizar con esta coleccion
+            Elegir de esta colección
           </button>
         </div>
       ) : (
@@ -2339,7 +2340,7 @@ export default function WeekPage() {
           {!inline ? (
             <div className="kitchen-randomize-menu-header">
               <span className="kitchen-randomize-menu-title">
-                {randomizeDayContext ? "Randomizar dia" : "Randomizar semana"}
+                {randomizeDayContext ? "Sugerir plato" : "Proponer menú semanal"}
               </span>
               <button
                 type="button"
@@ -2359,7 +2360,7 @@ export default function WeekPage() {
           >
             <Shuffle width="18" height="18" />
             <span>
-              <strong>Randomizar todo</strong>
+              <strong>Usar todos los platos</strong>
               <small>Todos los platos randomizables</small>
             </span>
           </button>
@@ -2454,14 +2455,14 @@ export default function WeekPage() {
                       size={20}
                       className="hdr-wa-btn"
                       buttonLabel="Compartir semana por WhatsApp"
-                      title="Compartir en HomeFirst"
+                      title="Compartir en Lunchfy"
                       items={[
                         {
                           id: "week",
                           label: "Compartir esta semana",
-                          description: "Envia un enlace directo a esta semana. La otra persona tendra que iniciar sesion para verla.",
+                          description: "Comparte el menú con alguien de tu hogar. Tendrá que iniciar sesión para verlo.",
                           url: buildWeekShareUrl(weekStart),
-                          message: `Take a look at this week in HomeFirst: ${buildWeekShareUrl(weekStart)}`
+                          message: `Este es nuestro menú semanal en Lunchfy: ${buildWeekShareUrl(weekStart)}`
                         }
                       ]}
                     />
@@ -2474,12 +2475,12 @@ export default function WeekPage() {
                           className="kitchen-week-randomize-btn"
                           onClick={() => openRandomizeMenu(null)}
                           disabled={weekRandomizing || !dishesReadyForCurrentHousehold}
-                          title={!dishesReadyForCurrentHousehold ? "Actualizando platos..." : "Randomizar semana"}
-                          aria-label="Randomizar semana"
+                          title={!dishesReadyForCurrentHousehold ? "Actualizando platos..." : "Proponer menú semanal"}
+                          aria-label="Proponer menú semanal"
                           aria-expanded={randomizeMenuOpen && !randomizeDayContext}
                           aria-controls="week-randomize-accordion"
                         >
-                          <DiceIcon /> Randomizar
+                          <DiceIcon /> Sugerir
                           <ChevronDownIcon className={`kitchen-week-randomize-chevron ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`} width="14" height="14" />
                         </button>
                         <div className={`kitchen-randomize-accordion-shell ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`}>
@@ -2493,7 +2494,7 @@ export default function WeekPage() {
                         className="kitchen-week-randomize-btn"
                         onClick={subscriptionsEnabled === true ? undefined : () => openRandomizeMenu(null)}
                       >
-                        <DiceIcon /> Randomizar
+                        <DiceIcon /> Sugerir
                       </ProGateButton>
                     )
                   ) : null}
@@ -2502,7 +2503,7 @@ export default function WeekPage() {
               secondaryRight={
                 <WeekDatePicker
                   selectedWeek={weekStart}
-                  onWeekChange={(nextValue) => setWeekStart(normalizeWeekStart(nextValue))}
+                  onWeekChange={selectWeek}
                   className="kitchen-week-header-navigator"
                 />
               }
@@ -2552,19 +2553,22 @@ export default function WeekPage() {
               data-swipe-zone="carousel"
               data-horizontal-scroll="true"
             >
-              {!plan ? (
-                <div className="kitchen-card kitchen-empty">
-                  <h3>No hay planificación para esta semana</h3>
-                  <p>La semana {formatDateLabel(weekStart)} todavía no tiene plan creado para tu hogar.</p>
-                  <button
-                    type="button"
-                    className="kitchen-button"
-                    onClick={handleCreatePlan}
-                    disabled={creatingPlan}
-                  >
-                    {creatingPlan ? "Creando..." : "Crear planificación de esta semana"}
-                  </button>
-                </div>
+              {!plan && !loadError && !isNavLoading ? (
+                <section className="kitchen-card kitchen-empty week-start">
+                  <h3>¿Qué cocinamos esta semana?</h3>
+                  <p>Empieza el {formatDateLabel(weekStart)}. Puedes ajustar cada día después.</p>
+                  <div className="kitchen-actions">
+                    {canUseFullWeekRandomization && dishes.length > 0 && !assignIntentRef.current?.plateId && (
+                      <button type="button" className="kitchen-button" onClick={() => handleCreatePlan(true)} disabled={creatingPlan}>
+                        Proponer menú
+                      </button>
+                    )}
+                    <button type="button" className={canUseFullWeekRandomization && dishes.length && !assignIntentRef.current?.plateId ? "kitchen-button secondary" : "kitchen-button"}
+                      onClick={() => handleCreatePlan()} disabled={creatingPlan}>
+                      {creatingPlan ? "Preparando…" : assignIntentRef.current?.plateId ? "Crear semana y añadir el plato" : "Elegir los platos"}
+                    </button>
+                  </div>
+                </section>
               ) : null}
               {visibleDays.map((day, index) => {
                 if (!day?.date) {
@@ -2600,7 +2604,7 @@ export default function WeekPage() {
                 const randomDisabled = !dishesReadyForCurrentHousehold;
                 const randomTitle = randomDisabled
                   ? "Actualizando platos del hogar..."
-                  : "Randomizar día";
+                  : "Sugerir plato";
                 const canRerandomizeInView = canEdit && Boolean(day.mainDishId) && !day.isLeftovers;
                 const assignmentFeedback = assignmentFeedbackByDay[dayKey] || null;
                 const dayVisual = DAY_CARD_STYLES[index % DAY_CARD_STYLES.length];
@@ -2833,7 +2837,7 @@ export default function WeekPage() {
                               className="dc2-empty-random"
                               onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)}
                               disabled={randomDisabled}
-                              aria-label="Randomizar dia"
+                              aria-label="Sugerir plato"
                               title={randomTitle}
                             >
                               <DiceIcon />
@@ -2879,7 +2883,7 @@ export default function WeekPage() {
                           data-tour-id="planning-randomize"
                           onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)}
                           disabled={randomDisabled}
-                          aria-label="Randomizar día"
+                          aria-label="Sugerir plato"
                           title={randomTitle}
                         >
                           <DiceIcon />
@@ -2890,7 +2894,7 @@ export default function WeekPage() {
                             className="dc2-empty-random is-expand"
                             onClick={() => openRandomizeMenu({ day, canEdit, isAssigned })}
                             disabled={randomDisabled}
-                            aria-label="Opciones de randomización"
+                            aria-label="Opciones de sugerencias"
                             title="Más opciones"
                           >
                             <ChevronDownIcon width="14" height="14" />
@@ -2917,7 +2921,7 @@ export default function WeekPage() {
                             className="dc2-title-rerandom"
                             onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)}
                             disabled={randomDisabled}
-                            aria-label="Randomizar otra vez"
+                            aria-label="Probar otra sugerencia"
                             title={randomTitle}
                           >
                             <DiceIcon />
@@ -3192,7 +3196,7 @@ export default function WeekPage() {
                           className="kitchen-day-icon-action kitchen-day-random-expand-inline"
                           onClick={() => openRandomizeMenu({ day, canEdit, isAssigned })}
                           disabled={randomDisabled}
-                          aria-label="Opciones de randomización"
+                          aria-label="Opciones de sugerencias"
                           title="Más opciones"
                         >
                           <ChevronDownIcon width="13" height="13" />
@@ -3309,123 +3313,6 @@ export default function WeekPage() {
                     </>
                   ) : null}
 
-                  {false ? (
-                  <div className="kitchen-actions">
-                    {isOwnerAdmin ? (
-                      <div className="kitchen-field">
-                        <span className="kitchen-label">Persona asignada</span>
-                        <div
-                          className="kitchen-assignee-picker"
-                          onBlur={(event) => {
-                            if (!event.currentTarget.contains(event.relatedTarget)) {
-                              setAssigneeOpen((prev) => ({ ...prev, [dayKey]: false }));
-                            }
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className="kitchen-assignee-button"
-                            onClick={() =>
-                              setAssigneeOpen((prev) => ({ ...prev, [dayKey]: !prev[dayKey] }))
-                            }
-                            aria-haspopup="listbox"
-                            aria-expanded={assigneeOpen[dayKey] ? "true" : "false"}
-                          >
-                            <span
-                              className="kitchen-assignee-avatar"
-                              style={{
-                                background: cookColors.background,
-                                color: cookColors.text
-                              }}
-                              aria-hidden="true"
-                            >
-                              {cookInitials || "+"}
-                            </span>
-                            <span className="kitchen-assignee-name">
-                              {cookUser?.displayName || "Sin asignar"}
-                            </span>
-                          </button>
-                          {assigneeOpen[dayKey] ? (
-                            <div className="kitchen-suggestion-list is-scrollable" role="listbox">
-                              <button
-                                className="kitchen-suggestion"
-                                type="button"
-                                onMouseDown={(event) => {
-                                  event.preventDefault();
-                                  setDraftCookUserByDay((prev) => ({ ...prev, [dayKey]: null }));
-                                  setAssigneeOpen((prev) => ({ ...prev, [dayKey]: false }));
-                                }}
-                              >
-                                Yo ({user?.displayName || "mi usuario"})
-                              </button>
-                              {users.map((person) => {
-                                const initials = getUserInitialsFromProfile(person.initials, person.id, person.displayName);
-                                const colors = getUserColorById(person.colorId, person.id);
-                                return (
-                                  <button
-                                  className="kitchen-suggestion is-assignee"
-                                  key={person.id}
-                                  type="button"
-                                  onMouseDown={(event) => {
-                                    event.preventDefault();
-                                    setDraftCookUserByDay((prev) => ({ ...prev, [dayKey]: String(person.id) }));
-                                    setAssigneeOpen((prev) => ({ ...prev, [dayKey]: false }));
-                                  }}
-                                >
-                                    <span
-                                      className="kitchen-assignee-avatar"
-                                      style={{
-                                        background: colors.background,
-                                        color: colors.text
-                                      }}
-                                      aria-hidden="true"
-                                    >
-                                      {initials || "+"}
-                                    </span>
-                                    <span className="kitchen-assignee-name">{person.displayName}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    ) : null}
-                    {isOwnerAdmin ? (
-                      <>
-                        <div className="kitchen-field">
-                          <span className="kitchen-label">Mover a otro día</span>
-                          <div className="kitchen-actions-inline">
-                            <select
-                              className="kitchen-select"
-                              value={moveTargetByDay[dayKey] || ""}
-                              onChange={(event) => {
-                                setMoveTargetByDay((prev) => ({ ...prev, [dayKey]: event.target.value }));
-                              }}
-                            >
-                              <option value="">Seleccionar día</option>
-                              {visibleDays
-                                .filter((item) => item?.date?.slice(0, 10) !== dayKey)
-                                .map((item) => (
-                                  <option key={item.date} value={item.date.slice(0, 10)}>
-                                    {formatDateLabel(item.date)}
-                                  </option>
-                                ))}
-                            </select>
-                            <button
-                              type="button"
-                              className="kitchen-button secondary is-small"
-                              onClick={() => moveDayAssignment(day, moveTargetByDay[dayKey])}
-                              disabled={!moveTargetByDay[dayKey]}
-                            >
-                              Mover
-                            </button>
-                          </div>
-                        </div>
-                      </>
-                    ) : null}
-                  </div>
-                  ) : null}
                   <div className="dc2-edit-toolbar">
                     <button
                       type="button"
@@ -3814,12 +3701,12 @@ export default function WeekPage() {
             className="kitchen-randomize-menu"
             role="dialog"
             aria-modal="true"
-            aria-label={randomizeDayContext ? "Opciones de randomización del día" : "Opciones de randomización de semana"}
+            aria-label={randomizeDayContext ? "Opciones de sugerencias del día" : "Opciones de sugerencias de semana"}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="kitchen-randomize-menu-header">
               <span className="kitchen-randomize-menu-title">
-                {randomizeDayContext ? "Randomizar día" : "Randomizar semana"}
+                {randomizeDayContext ? "Sugerir plato" : "Proponer menú semanal"}
               </span>
               <button
                 type="button"
@@ -3847,7 +3734,7 @@ export default function WeekPage() {
               }}
             >
               <DiceIcon width="18" height="18" />
-              <span>Randomizar todo</span>
+              <span>Usar todos los platos</span>
             </button>
             <button
               type="button"
@@ -3896,7 +3783,7 @@ export default function WeekPage() {
           >
             <div className="kitchen-modal-header">
               <h3>Seleccionar colección</h3>
-              <p className="kitchen-muted">Elige una colección instalada para randomizar.</p>
+              <p className="kitchen-muted">Elige una colección instalada para elegir al azar.</p>
             </div>
             <div className="kitchen-catalog-picker-list">
               {installedPacksStatus === "loading" ? (
@@ -4175,41 +4062,6 @@ export default function WeekPage() {
                   : isOptionalWeekendDayKey(deleteDialogDay, weekStart)
                     ? "Eliminar dia"
                     : "Eliminar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-      {missingWeekPromptOpen && !plan ? (
-        <div
-          className="kitchen-modal-backdrop"
-          role="presentation"
-          onClick={handleDismissMissingWeekPrompt}
-        >
-          <div
-            className="kitchen-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Crear planificación semanal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="kitchen-modal-header">
-              <h3>No existe planificación para esta semana</h3>
-              <p className="kitchen-muted">
-                Semana de {formatDateLabel(weekStart)}. ¿Quieres crearla ahora?
-              </p>
-            </div>
-            <div className="kitchen-modal-actions">
-              <button type="button" className="kitchen-button kitchen-button-ghost" onClick={handleDismissMissingWeekPrompt}>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="kitchen-button"
-                onClick={handleCreatePlan}
-                disabled={creatingPlan}
-              >
-                {creatingPlan ? "Creando..." : "Crear"}
               </button>
             </div>
           </div>

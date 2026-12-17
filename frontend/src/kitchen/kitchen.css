@@ -30164,3 +30164,36 @@ body,
   min-width: 44px;
   min-height: 44px;
 }
+.week-start {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 38rem;
+  margin-inline: auto;
+  padding: clamp(16px, 5vw, 36px);
+}
+.week-start .kitchen-actions { justify-content: center; flex-wrap: wrap; }
+.week-start p { line-height: 1.5; color: var(--text-secondary); }
+.shopping-measure { font-weight: 600; color: var(--text-secondary); }
+@media (min-width: 900px) {
+  .shopping-categories.shopping-categories-grid {
+    display: block;
+    columns: 22rem;
+    column-gap: 1rem;
+  }
+  .shopping-categories-grid .shopping-category-card { break-inside: avoid; margin-bottom: 1rem; }
+}
+
+.recipe-timing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 78px), 1fr));
+  gap: 10px;
+  max-width: 420px;
+}
+.recipe-timing label {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.recipe-timing .recipe-servings-input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; }

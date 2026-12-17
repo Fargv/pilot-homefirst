@@ -1,3 +1,5 @@
+import { localDay, mondayOf } from "../utils/calendar.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Pencil, Copy, Trash2, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -49,14 +51,6 @@ function upsertVisibleById(items, item) {
   const withoutItem = items.filter((entry) => String(entry?._id || "") !== itemId);
   const visible = item.active !== false && item.isArchived !== true && item.deletedAt == null;
   return visible ? [item, ...withoutItem] : withoutItem;
-}
-
-function getMondayISO(date = new Date()) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const day = d.getUTCDay();
-  const diff = (day === 0 ? -6 : 1) - day;
-  d.setUTCDate(d.getUTCDate() + diff);
-  return d.toISOString().slice(0, 10);
 }
 
 function addDaysToISO(dateString, days) {
@@ -191,11 +185,9 @@ export default function DishesPage() {
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [openDishMenuId, setOpenDishMenuId] = useState(null);
   const [openIngMenuId, setOpenIngMenuId] = useState(null);
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const currentWeekStart = useMemo(
-    () => getMondayISO(new Date(`${todayKey}T00:00:00Z`)),
-    [todayKey]
-  );
+  const todayKey = localDay();
+  const currentWeekStart = mondayOf(todayKey);
+  const [assignRetry, setAssignRetry] = useState(0);
   const [assignWeekStart, setAssignWeekStart] = useState(currentWeekStart);
   const [assignWeekData, setAssignWeekData] = useState({
     status: "idle",
@@ -695,7 +687,8 @@ export default function DishesPage() {
     let isActive = true;
     setAssignWeekData({ status: "loading", occupied: {}, dishNames: {} });
 
-    apiRequest(`/api/kitchen/weeks/${assignWeekStart}`)
+    const controller = new AbortController();
+    apiRequest(`/api/kitchen/weeks/${assignWeekStart}`, { signal: controller.signal })
       .then((data) => {
         if (!isActive) return;
         const occupied = {};
@@ -722,8 +715,9 @@ export default function DishesPage() {
 
     return () => {
       isActive = false;
+      controller.abort();
     };
-  }, [assignModalOpen, assignWeekStart, dishMap, isDiodGlobalMode, assignDish?.isDinner]);
+  }, [assignRetry, assignModalOpen, assignWeekStart, dishMap, isDiodGlobalMode, assignDish?.isDinner]);
 
   useEffect(() => {
     if (!assignModalOpen) return;
@@ -748,7 +742,7 @@ export default function DishesPage() {
 
   const openAssignModal = (dish) => {
     if (!dish || isDiodGlobalMode) return;
-    const initialWeekStart = getMondayISO();
+    const initialWeekStart = currentWeekStart;
     const initialDays = buildAssignDays(initialWeekStart);
     const initialDate = initialDays.find((day) => day.date >= todayKey)?.date || "";
     setAssignDish(dish);
@@ -764,7 +758,9 @@ export default function DishesPage() {
     setAssignWeekData({ status: "idle", occupied: {}, dishNames: {} });
   };
 
+  const assignRef = useDialogFocus(assignModalOpen, closeAssignModal);
   const confirmAssign = () => {
+    if (assignWeekData.status !== "ready" || assignWeekData.occupied[assignDate]) return;
     if (isDiodGlobalMode) return;
     if (!assignDish?._id || !assignDate) return;
     const mealType = assignDish?.isDinner ? "dinner" : "lunch";
@@ -1588,6 +1584,7 @@ export default function DishesPage() {
       {assignModalOpen ? (
         <div className="kitchen-modal-backdrop" role="presentation" onClick={closeAssignModal}>
           <div
+            ref={assignRef} tabIndex={-1}
             className="kitchen-modal kitchen-assign-modal"
             role="dialog"
             aria-modal="true"
@@ -1641,11 +1638,15 @@ export default function DishesPage() {
                   <ChevronIcon className="kitchen-assign-week-icon is-next" />
                 </button>
               </div>
+              {assignWeekData.status === "loading" && <p role="status">Comprobando días disponibles…</p>}
+              {assignWeekData.status === "error" && <div role="alert">
+                No se pudo comprobar la semana. <button className="kitchen-button secondary" type="button" onClick={() => setAssignRetry(n => n + 1)}>Reintentar</button>
+              </div>}
               <div className="kitchen-assign-days" role="group" aria-label="Selecciona el día">
                 {assignDays.map((day) => {
                   const occupancyReady = assignWeekData.status === "ready";
                   const isOccupied = occupancyReady && assignWeekData.occupied[day.date];
-                  const isDisabled = day.date < todayKey || isOccupied;
+                  const isDisabled = !occupancyReady || day.date < todayKey || isOccupied;
                   const isSelected = assignDate === day.date;
                   const occupiedDishName = isOccupied ? assignWeekData.dishNames[day.date] : "";
                   return (
@@ -1676,7 +1677,7 @@ export default function DishesPage() {
               </div>
             </div>
             <div className="kitchen-modal-actions">
-              <button className="kitchen-button" type="button" onClick={confirmAssign} disabled={!assignDate}>
+              <button className="kitchen-button" type="button" onClick={confirmAssign} disabled={!assignDate || assignWeekData.status !== "ready" || assignWeekData.occupied[assignDate]}>
                 Confirmar día
               </button>
               <button className="kitchen-button secondary" type="button" onClick={closeAssignModal}>

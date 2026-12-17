@@ -944,57 +944,57 @@ export default function RecipeEditor({
   return (
     <div className="recipe-editor-section">
       {/* Servings + timing row */}
-      <div className="recipe-servings-row" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <label className="recipe-section-title" htmlFor="recipe-servings">Para</label>
-        <input
-          id="recipe-servings"
-          type="number"
-          min="1"
-          max="99"
-          className="recipe-servings-input"
-          placeholder="—"
-          value={recipeServings ?? ""}
-          onChange={(e) => {
-            if (!onChange) return;
-            const val = e.target.value === "" ? null : Number(e.target.value);
-            onChange((prev) => ({ ...prev, servings: val }));
-          }}
-        />
-        <span className="recipe-section-title">personas</span>
-        <span className="recipe-section-title" style={{ marginLeft: 8 }}>Prep.</span>
-        <input
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          className="recipe-servings-input"
-          placeholder="—"
-          value={prepMin}
-          onChange={(e) => { if (/^\d*$/.test(e.target.value)) setPrepMin(e.target.value); }}
-          onBlur={() => {
-            if (!onChange) return;
-            const n = prepMin === "" ? null : parseInt(prepMin, 10);
-            onChange((prev) => ({ ...prev, prepMinutes: Number.isFinite(n) ? n : null }));
-          }}
-          aria-label="Minutos de preparación"
-        />
-        <span className="recipe-section-title">min</span>
-        <span className="recipe-section-title" style={{ marginLeft: 4 }}>Cocción</span>
-        <input
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          className="recipe-servings-input"
-          placeholder="—"
-          value={cookMin}
-          onChange={(e) => { if (/^\d*$/.test(e.target.value)) setCookMin(e.target.value); }}
-          onBlur={() => {
-            if (!onChange) return;
-            const n = cookMin === "" ? null : parseInt(cookMin, 10);
-            onChange((prev) => ({ ...prev, cookMinutes: Number.isFinite(n) ? n : null }));
-          }}
-          aria-label="Minutos de cocción"
-        />
-        <span className="recipe-section-title">min</span>
+      <div className="recipe-timing">
+        <label>Raciones
+          <input
+            id="recipe-servings"
+            type="number"
+            min="1"
+            max="99"
+            className="recipe-servings-input"
+            placeholder="—"
+            value={recipeServings ?? ""}
+            onChange={(e) => {
+              if (!onChange) return;
+              const val = e.target.value === "" ? null : Number(e.target.value);
+              onChange((prev) => ({ ...prev, servings: val }));
+            }}
+          />
+        </label>
+        <label>Prep. (min)
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            className="recipe-servings-input"
+            placeholder="—"
+            value={prepMin}
+            onChange={(e) => { if (/^\d*$/.test(e.target.value)) setPrepMin(e.target.value); }}
+            onBlur={() => {
+              if (!onChange) return;
+              const n = prepMin === "" ? null : parseInt(prepMin, 10);
+              onChange((prev) => ({ ...prev, prepMinutes: Number.isFinite(n) ? n : null }));
+            }}
+            aria-label="Minutos de preparación"
+          />
+        </label>
+        <label>Cocción (min)
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            className="recipe-servings-input"
+            placeholder="—"
+            value={cookMin}
+            onChange={(e) => { if (/^\d*$/.test(e.target.value)) setCookMin(e.target.value); }}
+            onBlur={() => {
+              if (!onChange) return;
+              const n = cookMin === "" ? null : parseInt(cookMin, 10);
+              onChange((prev) => ({ ...prev, cookMinutes: Number.isFinite(n) ? n : null }));
+            }}
+            aria-label="Minutos de cocción"
+          />
+        </label>
       </div>
 
       <div>

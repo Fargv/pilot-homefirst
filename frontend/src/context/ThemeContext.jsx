@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import {
   DEFAULT_THEME_ID,
   DEFAULT_DARK_THEME_ID,
@@ -130,7 +130,7 @@ export function ThemeProvider({ children }) {
   const appTheme = useMemo(() => getAppTheme(themeId), [themeId]);
   const resolvedTheme = appTheme.mode;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyTheme(appTheme);
     rememberThemeForMode(appTheme.id);
   }, [appTheme]);

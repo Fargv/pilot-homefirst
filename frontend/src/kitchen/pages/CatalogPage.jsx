@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countUp, glowPulse } from "../motion.js";
 
@@ -861,6 +862,7 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function CatalogPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
   const { notify: notifyOnboarding } = useOnboarding();
@@ -938,7 +940,7 @@ export default function CatalogPage() {
     return [...filtered].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
   }, [packs, activeTab, search, hideInstalled, priceFilter]);
 
-  const hasActiveFilters = activeTab !== "all" || hideInstalled || priceFilter !== "all";
+  const hasActiveFilters = Boolean(search.trim()) || activeTab !== "all" || hideInstalled || priceFilter !== "all";
 
   const anyModalOpen = bitesStoreOpen || Boolean(insufficientBitesPack) || Boolean(dietInstallModal) || Boolean(robotSelector);
 
@@ -1245,7 +1247,7 @@ export default function CatalogPage() {
                 <button
                   type="button"
                   className="catalog-filter-clear"
-                  onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); }}
+                  onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); setSearch(""); }}
                 >
                   Limpiar filtros
                 </button>
@@ -1255,10 +1257,19 @@ export default function CatalogPage() {
         </PageHeader>
 
         {!loading && error && (
-          <div className="kitchen-alert error catalog-error">{error}</div>
+          <div className="kitchen-alert error catalog-error" role="alert">{error}
+            <button type="button" className="kitchen-button secondary" onClick={() => { setLoading(true); loadCatalog(); }}>Reintentar</button>
+          </div>
         )}
 
-        {!loading && !error && visiblePacks.length === 0 && (
+        {!loading && !error && packs.length === 0 && (
+          <div className="hf-empty catalog-empty">
+            <p className="hf-empty-title">Aún no hay colecciones disponibles</p>
+            <p className="hf-empty-hint">Puedes crear tus propios platos en Mi Cocina.</p>
+            <button type="button" className="kitchen-button" onClick={() => navigate("/kitchen/platos")}>Ir a Mi Cocina</button>
+          </div>
+        )}
+        {!loading && !error && packs.length > 0 && visiblePacks.length === 0 && (
           <div className="hf-empty catalog-empty">
             <span className="hf-empty-icon"><PackIcon /></span>
             <p className="hf-empty-title">No hay packs con estos filtros</p>
@@ -1266,7 +1277,7 @@ export default function CatalogPage() {
             <button
               type="button"
               className="kitchen-ui-button kitchen-ui-button-secondary"
-              onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); }}
+              onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); setSearch(""); }}
             >
               Limpiar filtros
             </button>
