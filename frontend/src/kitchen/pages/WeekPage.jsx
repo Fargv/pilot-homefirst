@@ -1,3 +1,4 @@
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
@@ -415,6 +416,7 @@ export default function WeekPage() {
   const [weekRandomizing, setWeekRandomizing] = useState(false);
   const [weekDeleteConfirmOpen, setWeekDeleteConfirmOpen] = useState(false);
   const [weekDeleteBusy, setWeekDeleteBusy] = useState(false);
+  const deleteDialogRef = useDialogFocus(weekDeleteConfirmOpen, () => { if (!weekDeleteBusy) setWeekDeleteConfirmOpen(false); });
   const [weekendDialogOpen, setWeekendDialogOpen] = useState(false);
   const [recipeModal, setRecipeModal] = useState(null);
   const [weekendBusy, setWeekendBusy] = useState(false);
@@ -2361,7 +2363,7 @@ export default function WeekPage() {
             <Shuffle width="18" height="18" />
             <span>
               <strong>Usar todos los platos</strong>
-              <small>Todos los platos randomizables</small>
+              <small>Incluye los platos disponibles para sugerencias</small>
             </span>
           </button>
           <button
@@ -2372,7 +2374,7 @@ export default function WeekPage() {
           >
             <BookOpen width="18" height="18" />
             <span>
-              <strong>Del catalogo</strong>
+              <strong>Del catálogo</strong>
               <small>Elige una de tus colecciones</small>
             </span>
             <ChevronRight className="kitchen-randomize-menu-chevron" width="16" height="16" />
@@ -2386,7 +2388,7 @@ export default function WeekPage() {
             <UserLucide width="18" height="18" />
             <span>
               <strong>Solo mis platos</strong>
-              <small>Platos creados por tu household</small>
+              <small>Platos creados en tu hogar</small>
             </span>
           </button>
         </>
@@ -3401,14 +3403,14 @@ export default function WeekPage() {
               ))}
             </div>
           ) : null}
-          {isOwnerAdmin ? (
+          {isOwnerAdmin && plan && !isNavLoading && !loadError ? (
             <div className="kitchen-week-delete-row">
               <button
                 type="button"
                 className="kitchen-button secondary is-small kitchen-week-delete-button"
                 onClick={() => setWeekDeleteConfirmOpen(true)}
                 disabled={weekDeleteBusy}
-                title="Borrar la programacion visible de esta semana"
+                title="Borrar la programación visible de esta semana"
               >
                 <TrashIcon /> Borrar semana
               </button>
@@ -3897,10 +3899,11 @@ export default function WeekPage() {
           }}
         >
           <div
+            ref={deleteDialogRef} tabIndex={-1}
             className="kitchen-modal kitchen-week-delete-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Borrar programacion semanal"
+            aria-label="Borrar programación semanal"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="kitchen-modal-header">
