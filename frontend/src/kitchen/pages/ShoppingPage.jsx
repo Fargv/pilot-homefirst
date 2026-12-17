@@ -1,5 +1,4 @@
-import { localDay } from "../utils/calendar.js";
-import { mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
+import { localDay, mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Plus, CheckCircle, AlertCircle, X, ChevronRight } from "lucide-react";
@@ -279,10 +278,12 @@ export default function ShoppingPage() {
   }, []);
 
   const navigationContext = React.useContext(NavigationContext);
-  const { activeWeek: weekStart, setActiveWeek: setWeekStart } = useActiveWeek();
+  const { activeWeek: weekStart, setActiveWeek: setWeekStart, shoppingWrites } = useActiveWeek();
   const [tab, setTab] = useState("pending");
   const [selectedDays, setSelectedDays] = useState(() => new Set());
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const loadVersion = useRef(0);
+  const activeWeekRef = useRef(weekStart);
   const [stores, setStores] = useState([]);
   const [selectedStoreId, setSelectedStoreId] = useState("");
   const selectedStoreRef = useRef("");
@@ -428,7 +429,21 @@ export default function ShoppingPage() {
     navigate(`/kitchen/compra/presupuesto?week=${encodedWeek}&origin=shopping&returnWeek=${encodedWeek}`);
   }, [budgetFeatureEnabled, navigate, weekStart]);
 
+  useLayoutEffect(() => {
+    activeWeekRef.current = weekStart;
+    setPendingByCategory(null);
+    setPurchasedByStoreDay(null);
+    setLoadError("");
+    setSelectedDays(new Set());
+    pendingStatusMutationsRef.current.clear();
+    return () => {
+      activeWeekRef.current = null;
+      loadVersion.current += 1;
+    };
+  }, [weekStart]);
+
   const applyPayload = (data) => {
+    if (activeWeekRef.current !== weekStart) return;
     const reconciledData = reconcileShoppingPayloadWithPendingMutations(data, pendingStatusMutationsRef.current);
     primeCache(shoppingQuery(weekStart), reconciledData);
     const nextStores = Array.isArray(reconciledData?.stores) ? reconciledData.stores : [];
@@ -520,9 +535,14 @@ export default function ShoppingPage() {
 
   const loadList = async ({ silent = false, checkBasicsPopup = false } = {}) => {
     if (isDiodGlobalMode) return;
-    if (!silent) setIsRefreshing(true);
+    const version = ++loadVersion.current;
+    if (!silent) setLoadError("");
     try {
+      await shoppingWrites.drain();
+      if (version !== loadVersion.current) return;
       const data = await fetchCached(shoppingQuery(weekStart));
+      if (version !== loadVersion.current) return;
+      setLoadError("");
       applyPayload(data);
       if (checkBasicsPopup) {
         if (canUseBasicsFeature({ ...user, subscriptionsEnabled: subscriptionsEnabled === true })) {
@@ -537,21 +557,11 @@ export default function ShoppingPage() {
         }
       }
     } catch (err) {
-      if (isBudgetFeatureUnavailableError(err)) {
-        handleBudgetFeatureUnavailable();
-        return;
-      }
+      if (version !== loadVersion.current) return;
       logShoppingApiError("loadList", `/api/kitchen/shopping/${weekStart}`, err);
-      setBudgetFeatureEnabled(true);
-      setBudget(null);
-      setPendingByCategory(null);
-      setPurchasedByStoreDay(null);
-      setPendingPurchaseSessions([]);
-      setCurrentPurchaseSession(null);
-      setHasRestorableOpenPurchase(false);
-      pushToast({ type: "error", message: err.message || "No se pudo cargar la lista." });
-    } finally {
-      if (!silent) setIsRefreshing(false);
+      const message = err.message || "No se pudo cargar la lista.";
+      if (silent) pushToast({ type: "error", message });
+      else setLoadError(message);
     }
   };
 
@@ -700,14 +710,16 @@ export default function ShoppingPage() {
 
   useEffect(() => {
     if (!quickQuery.trim()) {
+      setQuickSearching(false);
       setQuickSuggestions([]);
       return;
     }
     let active = true;
+    const controller = new AbortController();
     setQuickSearching(true);
     const timer = setTimeout(async () => {
       try {
-        const data = await apiSync(`/api/kitchenIngredients?q=${encodeURIComponent(quickQuery)}&limit=20`);
+        const data = await apiSync(`/api/kitchenIngredients?q=${encodeURIComponent(quickQuery)}&limit=20`, { signal: controller.signal });
         if (!active) return;
         setQuickSuggestions(data.ingredients || []);
       } catch {
@@ -719,6 +731,7 @@ export default function ShoppingPage() {
     }, 200);
     return () => {
       active = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [quickQuery]);
@@ -913,6 +926,7 @@ export default function ShoppingPage() {
   const setItemStatus = async (item, status, checkButtonEl) => {
     if (isDiodGlobalMode) return;
     const key = itemKey(item);
+    if (pendingStatusMutationsRef.current.has(key)) return;
     const queryKey = shoppingQuery(weekStart).queryKey;
     const selectedStore = stores.find((store) => String(store._id) === String(selectedStoreRef.current || ""));
     const fallbackCategoryInfo = item.categoryInfo || (item.categoryId ? categoryInfoByIdRef.current.get(String(item.categoryId)) : null);
@@ -938,7 +952,7 @@ export default function ShoppingPage() {
 
     // Optimistic state updates the grouped lists and cache before the request resolves.
     try {
-      await queryClient.cancelQueries({ queryKey });
+      void queryClient.cancelQueries({ queryKey });
       const optimisticGroups = applyOptimisticShoppingStatusChange({
         pendingByCategory: previousPending,
         purchasedByStoreDay: previousPurchased
@@ -953,15 +967,19 @@ export default function ShoppingPage() {
         purchasedByStoreDay: optimisticGroups.purchasedByStoreDay
       }));
 
-      const data = await apiRequest(`/api/kitchen/shopping/${weekStart}/item`, {
+      const data = await shoppingWrites(() => apiRequest(`/api/kitchen/shopping/${weekStart}/item`, {
         method: "PUT",
         body: JSON.stringify({
           canonicalName: item.canonicalName,
           ingredientId: item.ingredientId,
           status,
-          storeId: status === "purchased" ? selectedStoreRef.current || null : null
+          storeId: optimisticMutation.storeId
         })
-      });
+      }));
+      if (activeWeekRef.current !== weekStart || !data) {
+        void queryClient.invalidateQueries({ queryKey });
+        return;
+      }
       pendingStatusMutationsRef.current.delete(key);
       applyPayload(data);
       if (status === "purchased") {
@@ -986,10 +1004,10 @@ export default function ShoppingPage() {
         }
       }
     } catch (err) {
+      await queryClient.invalidateQueries({ queryKey });
+      if (activeWeekRef.current !== weekStart) return;
       pendingStatusMutationsRef.current.delete(key);
-      queryClient.setQueryData(queryKey, previousCache);
-      setPendingByCategory(previousPending);
-      setPurchasedByStoreDay(previousPurchased);
+      await loadList({ silent: false });
       logShoppingApiError("setItemStatus", `/api/kitchen/shopping/${weekStart}/item`, err);
       pushToast({ type: "error", message: err.message || "No se pudo actualizar." });
     } finally {
@@ -1285,6 +1303,15 @@ export default function ShoppingPage() {
     (tab === "pending" && !Array.isArray(pendingByCategory)) ||
     (tab === "purchased" && !Array.isArray(purchasedByStoreDay));
 
+  if (loadError) {
+    return <KitchenLayout>
+      <PageHeader title="Lista de la compra" />
+      <section className="kitchen-card" role="alert">
+        <p>{loadError}</p>
+        <button className="kitchen-button" onClick={() => loadList()}>Reintentar</button>
+      </section>
+    </KitchenLayout>;
+  }
   if (isInitialShoppingLoading) {
     return (
       <KitchenLayout>
@@ -1309,7 +1336,7 @@ export default function ShoppingPage() {
                 label: "Compartir esta lista",
                 description: "Comparte la lista de la compra de esta semana con acceso protegido.",
                 url: buildShoppingShareUrl(weekStart),
-                message: `Aquí tienes la lista de la compra en HomeFirst: ${buildShoppingShareUrl(weekStart)}`
+                message: `Aquí tienes la lista de la compra en Lunchfy: ${buildShoppingShareUrl(weekStart)}`
               }
             ]}
           />
@@ -1433,6 +1460,7 @@ export default function ShoppingPage() {
                     className="kitchen-input shopping-add-input"
                     value={quickQuery}
                     onChange={(event) => setQuickQuery(event.target.value)}
+                    aria-label="Añadir producto a la lista"
                     placeholder="¿Qué necesitas comprar?"
                   />
                   {!quickCreateOpen && quickQuery ? (
@@ -1659,7 +1687,7 @@ export default function ShoppingPage() {
                       const key = itemKey(item);
                       return (
                         <div className={`shopping-item purchased ${transitioningItemKey === key ? "is-leaving" : ""} ${recentlyMovedItemKey === key ? "is-entering" : ""}`} key={key}>
-                          <button className="shopping-check is-checked" type="button" onClick={() => setItemStatus(item, "pending")}><span className="shopping-check-dot"><Check size={12} aria-hidden="true" /></span></button>
+                          <button className="shopping-check is-checked" aria-label={`Volver a marcar ${item.displayName} como pendiente`} type="button" onClick={() => setItemStatus(item, "pending")}><span className="shopping-check-dot"><Check size={12} aria-hidden="true" /></span></button>
                           <span className="shopping-item-text">{item.displayName}</span>
                           {isManualShoppingItem(item) ? <span className="shopping-day-item-note">Añadidos manualmente</span> : null}
                           {!isManualShoppingItem(item) && selectedDays.size && !hasReliableShoppingDays(item) ? <span className="shopping-day-item-note">Sin día asignado</span> : null}

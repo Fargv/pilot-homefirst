@@ -20,7 +20,7 @@ export const queryClient = new QueryClient({
       gcTime: 10 * 60 * 1000,
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
-      retry: 1,
+      retry: (count, error) => count < 1 && (!error.status || error.status >= 500),
     },
   },
 });
@@ -29,34 +29,34 @@ export const queryClient = new QueryClient({
 
 export const planningQuery = (weekStart) => ({
   queryKey: ["planning", weekStart],
-  queryFn: () => apiRequest(`/api/kitchen/weeks/${weekStart}`),
+  queryFn: ({ signal }) => apiRequest(`/api/kitchen/weeks/${weekStart}`, { signal }),
 });
 
 export const dishesQuery = (isDinner) => ({
   queryKey: isDinner === undefined ? ["kitchen", "dishes"] : ["kitchen", "dishes", { isDinner }],
-  queryFn: () =>
-    apiRequest(isDinner === undefined ? "/api/kitchen/dishes" : `/api/kitchen/dishes?isDinner=${isDinner}`),
+  queryFn: ({ signal }) =>
+    apiRequest(isDinner === undefined ? "/api/kitchen/dishes" : `/api/kitchen/dishes?isDinner=${isDinner}`, { signal }),
 });
 
 export const shoppingQuery = (weekStart) => ({
   queryKey: ["shopping", weekStart],
-  queryFn: () => apiRequest(`/api/kitchen/shopping/${weekStart}`),
+  queryFn: ({ signal }) => apiRequest(`/api/kitchen/shopping/${weekStart}`, { signal }),
 });
 
 export const catalogQuery = () => ({
   queryKey: ["catalog"],
-  queryFn: () => apiRequest("/api/kitchen/catalog/packs"),
+  queryFn: ({ signal }) => apiRequest("/api/kitchen/catalog/packs", { signal }),
 });
 
 /** Household summary — shared by Planning and Settings. */
 export const userQuery = (userId) => ({
   queryKey: ["user", userId || "me"],
-  queryFn: () => apiRequest("/api/kitchen/household/summary"),
+  queryFn: ({ signal }) => apiRequest("/api/kitchen/household/summary", { signal }),
 });
 
 export const membersQuery = () => ({
   queryKey: ["user", "members"],
-  queryFn: () => apiRequest("/api/kitchen/users/members"),
+  queryFn: ({ signal }) => apiRequest("/api/kitchen/users/members", { signal }),
 });
 
 // ── Page helpers ─────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import { buildReturnTo, storePostAuthRedirect } from "./authRedirect.js";
 import { AppLoadingScreen } from "./components/WeekPageSkeleton.jsx";
 import { isUserAuthenticated, useAuth } from "./auth";
 
-function ClerkApiUnavailableScreen({ onRetry }) {
+function ClerkApiUnavailableScreen({ onRetry, network = false }) {
   return (
     <div
       style={{
@@ -34,8 +34,7 @@ function ClerkApiUnavailableScreen({ onRetry }) {
           Acceso temporalmente no disponible
         </h2>
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--text-muted, #6b7280)", lineHeight: 1.6 }}>
-          El proveedor de autenticación está experimentando problemas temporales.
-          Tu sesión es válida — inténtalo de nuevo en unos segundos.
+          {network ? "No hemos podido comprobar tu sesión. Revisa la conexión y vuelve a intentarlo." : "El servicio de acceso no responde. Vuelve a intentarlo en unos segundos."}
         </p>
         <button
           type="button"
@@ -89,6 +88,10 @@ export default function RequireAuth({
         onRetry={() => refreshUser({ authMode: "clerk" })}
       />
     );
+  }
+
+  if (!isAuthenticated && lastAuthError && (lastAuthError.status >= 500 || ["NETWORK_ERROR", "INVALID_RESPONSE"].includes(lastAuthError.code))) {
+    return <ClerkApiUnavailableScreen network onRetry={() => refreshUser({ authMode: clerkSignedIn ? "clerk" : "auto" })} />;
   }
 
   if (!isAuthenticated && !clerkSignedIn) {

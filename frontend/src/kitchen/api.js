@@ -167,7 +167,7 @@ export async function apiRequest(path, options = {}) {
         hasLegacyToken: hasLegacyToken()
       });
     }
-    throw new ApiRequestError("Sesion no disponible. Espera un momento y vuelve a intentarlo.", {
+    throw new ApiRequestError("Sesión no disponible. Espera un momento y vuelve a intentarlo.", {
       path,
       url: buildApiUrl(path),
       status: 0,
@@ -176,18 +176,34 @@ export async function apiRequest(path, options = {}) {
   }
 
   const url = buildApiUrl(path);
-  const response = await fetch(url, {
-    ...fetchOptions,
-    headers
-  });
-
-  const contentType = String(response.headers.get("content-type") || "").toLowerCase();
-  const contentLength = Number.parseInt(response.headers.get("content-length") || "0", 10);
-  const canHaveBody = response.status !== 204 && response.status !== 205;
-  const shouldParseJson = canHaveBody && (contentType.includes("application/json") || (Number.isFinite(contentLength) && contentLength > 0));
-  const data = shouldParseJson ? await response.json().catch(() => ({})) : {};
+  let response;
+  let data = {};
+  try {
+    response = await fetch(url, { ...fetchOptions, headers });
+    if (response.status !== 204 && response.status !== 205 && fetchOptions.method !== "HEAD") {
+      const raw = await response.text();
+      if (raw.trim()) data = JSON.parse(raw);
+      else if (response.ok) throw new SyntaxError("Empty API payload");
+    }
+  } catch (error) {
+    if (error.name === "AbortError" || fetchOptions.signal?.aborted) throw error;
+    if (!response || response.ok) {
+      throw new ApiRequestError(response
+        ? "La respuesta llegó incompleta. Actualiza la página para comprobar los cambios."
+        : "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",
+        { path, url, status: response?.status || 0, body: { code: response ? "INVALID_RESPONSE" : "NETWORK_ERROR" } });
+    }
+  }
   if (!response.ok) {
-    const message = data?.error || data?.message || "Error inesperado";
+    const fallback = {
+      401: "La sesión ha caducado. Vuelve a iniciar sesión.",
+      403: "No tienes permiso para realizar esta acción.",
+      404: "No se ha encontrado el contenido solicitado.",
+      429: "Hay demasiadas solicitudes. Espera un momento antes de volver a intentarlo."
+    };
+    const detail = data?.error || data?.message;
+    const message = typeof detail === "string" && detail.trim() ? detail
+      : fallback[response.status] || "El servidor no pudo completar la solicitud. Inténtalo de nuevo.";
     throw new ApiRequestError(message, {
       path,
       url,

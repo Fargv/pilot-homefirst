@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 
+import { createWriteQueue } from "./utils/writeQueue.js";
 import { localDay, mondayOf } from "./utils/calendar.js";
 
 function normalizeWeekStart(value) {
@@ -9,6 +10,9 @@ function normalizeWeekStart(value) {
 const ActiveWeekContext = createContext(null);
 
 export function ActiveWeekProvider({ children }) {
+  // This provider lives across route changes and remounts on account/household change.
+  const [shoppingWrites] = useState(createWriteQueue);
+  React.useLayoutEffect(() => () => shoppingWrites.close(), [shoppingWrites]);
   const [activeWeek, setActiveWeekState] = useState(() => normalizeWeekStart(""));
 
   const setActiveWeek = (valueOrUpdater) => {
@@ -18,7 +22,7 @@ export function ActiveWeekProvider({ children }) {
     });
   };
 
-  const contextValue = useMemo(() => ({ activeWeek, setActiveWeek }), [activeWeek]);
+  const contextValue = useMemo(() => ({ activeWeek, setActiveWeek, shoppingWrites }), [activeWeek]);
   return <ActiveWeekContext.Provider value={contextValue}>{children}</ActiveWeekContext.Provider>;
 }
 
