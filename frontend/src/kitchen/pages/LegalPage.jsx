@@ -21,6 +21,10 @@ function parseCells(row) {
 }
 
 function renderMarkdown(md) {
+  // TODO antes de publicar: confirmar con el titular nombre, NIF y domicilio de ambos documentos.
+  const pending = /\[(RAZÓN SOCIAL|NIF|DIRECCIÓN)/.test(md);
+  if (pending) md = "**Documento en revisión. Faltan los datos de identificación del titular.**\n\n" +
+    md.split("\n").filter(line=>!/\[(RAZÓN SOCIAL|NIF|DIRECCIÓN)/.test(line)).join("\n");
   const lines = md.split("\n");
   const parts = [];
   let i = 0;

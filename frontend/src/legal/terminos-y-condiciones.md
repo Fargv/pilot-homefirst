@@ -1,7 +1,7 @@
 # Términos y Condiciones de Uso — Lunchfy
 
-**Última actualización:** 15 de junio de 2025  
-**Versión:** 1.0
+**Última actualización:** 18 de diciembre de 2026
+**Versión:** 1.1
 
 ---
 
@@ -12,7 +12,7 @@ En cumplimiento del artículo 10 de la Ley 34/2002, de Servicios de la Sociedad 
 - **Denominación social:** [RAZÓN SOCIAL O NOMBRE COMPLETO DEL TITULAR]
 - **NIF/CIF:** [NIF/CIF]
 - **Domicilio:** [DIRECCIÓN COMPLETA], España
-- **Email de contacto:** legal@lunchfyapp.com
+- **Correo electrónico de contacto:** legal@lunchfyapp.com
 - **Web:** https://lunchfyapp.com
 
 ---
@@ -29,7 +29,7 @@ El acceso y uso del Servicio implica la aceptación plena y sin reservas de esto
 
 **El Servicio está dirigido exclusivamente a personas mayores de 16 años.**
 
-En virtud del artículo 8 del Reglamento (UE) 2016/679 (GDPR) y el artículo 7 de la Ley Orgánica 3/2018 (LOPDGDD), queda prohibido el registro de menores de 16 años sin el consentimiento expreso y verificable de su tutor legal.
+En virtud del artículo 8 del Reglamento (UE) 2016/679 (RGPD) y el artículo 7 de la Ley Orgánica 3/2018 (LOPDGDD), queda prohibido el registro de menores de 16 años sin el consentimiento expreso y verificable de su tutor legal.
 
 Al registrarte, declaras bajo tu responsabilidad tener 16 años o más. Lunchfy se reserva el derecho de cancelar sin previo aviso cualquier cuenta respecto de la que tenga indicios fundados de que pertenece a un menor de 16 años.
 
@@ -89,9 +89,9 @@ Al registrarte, declaras bajo tu responsabilidad tener 16 años o más. Lunchfy 
 
 8.1. Lunchfy no garantiza disponibilidad ininterrumpida del Servicio. Se realizarán mantenimientos periódicos, preferentemente en horarios de baja actividad.
 
-8.2. Lunchfy puede modificar, suspender o discontinuar el Servicio o cualquiera de sus funciones en cualquier momento, con un preaviso razonable publicado en la aplicación o por email.
+8.2. Lunchfy puede modificar, suspender o discontinuar el Servicio o cualquiera de sus funciones en cualquier momento, con un preaviso razonable publicado en la aplicación o por correo electrónico.
 
-8.3. Lunchfy puede actualizar estos Términos. Los cambios materiales se comunicarán por email con al menos 15 días de antelación. El uso continuado tras la entrada en vigor implica aceptación.
+8.3. Lunchfy puede actualizar estos Términos. Los cambios materiales se comunicarán por correo electrónico con al menos 15 días de antelación. El uso continuado tras la entrada en vigor implica aceptación.
 
 ---
 

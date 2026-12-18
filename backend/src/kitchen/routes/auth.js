@@ -1174,9 +1174,9 @@ router.post("/clerk/onboarding", async (req, res) => {
       ConsentRecord.create({
         userId: user._id,
         termsAccepted: Boolean(termsAccepted),
-        termsVersion: "1.0",
+        termsVersion: "1.1",
         privacyAccepted: Boolean(privacyAccepted),
-        privacyVersion: "1.0",
+        privacyVersion: "1.1",
         acceptedAt,
         ipAddress: req.ip || req.socket?.remoteAddress || null,
         userAgent: req.headers?.["user-agent"] || null,
@@ -1456,9 +1456,9 @@ router.post("/accept-consent", requireAuth, async (req, res) => {
     ConsentRecord.create({
       userId: user._id,
       termsAccepted: true,
-      termsVersion: "1.0",
+      termsVersion: "1.1",
       privacyAccepted: true,
-      privacyVersion: "1.0",
+      privacyVersion: "1.1",
       acceptedAt,
       ipAddress: req.ip || req.socket?.remoteAddress || null,
       userAgent: req.headers?.["user-agent"] || null,

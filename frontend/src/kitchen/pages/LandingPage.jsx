@@ -13,7 +13,7 @@ const steps = [
 ];
 
 const questions = [
-  ["¿Cómo empiezo si aún no tengo recetas?", "Ya tienes platos de Lunchfy para empezar sin escribir recetas. En Mi Cocina también puedes guardar los tuyos. Puedes añadir colecciones desde Catálogo y elegir un plato de ahí para estrenar la semana."],
+  ["¿Cómo empiezo si aún no tengo recetas?", "Al crear tu hogar se añaden platos automáticamente. La selección puede cambiar. En Mi Cocina también puedes guardar los tuyos. Puedes añadir colecciones desde Catálogo y elegir un plato de ahí para estrenar la semana."],
   ["¿Podemos repartirnos los turnos?", "Sí. Si el jueves le toca cocinar a Luis y le viene mal, puede abrir Cambios, elegir su turno de comida y proponer otro. Cuando la otra persona acepta, el menú se actualiza."],
   ["¿Puedo organizar también las cenas?", "Sí, si tu plan incluye cenas. En Planificación puedes alternar entre Comidas y Cenas para organizar cada una por separado."],
   ["¿Qué son los Bites?", "Son puntos que consigues al completar retos. En la sección de recompensas puedes consultar tu saldo y ver qué tienes disponible."],
@@ -22,10 +22,15 @@ const questions = [
 ];
 
 const plans = [
-  ["Basic", "Gratis", "Menú semanal de comidas, sugerencias por día y lista de la compra."],
-  ["Pro", "4,99 €/mes", "Todo lo de Basic, más propuestas para la semana completa, cenas y control del presupuesto."],
+  ["Básico", "Gratis", "Menú semanal de comidas, sugerencias por día y lista de la compra."],
+  ["Pro", "4,99 €/mes", "Todo lo del plan básico, más propuestas para la semana completa, cenas y control del presupuesto."],
   ["Premium", "8,99 €/mes", "Todo lo de Pro con usuarios y comensales ilimitados."],
 ];
+
+function FamilyStory({ story }) {
+  if (!story?.quote || !story.author || !story.approved) return null;
+  return <figure className="lf-wrap"><blockquote>{story.quote}</blockquote><figcaption>{story.author}</figcaption></figure>;
+}
 
 function Brand() {
   return <a className="lf-brand" href="#top"><img alt="" src={icon} width="35" height="40" />Lunchfy</a>;
@@ -87,6 +92,7 @@ export default function LandingPage() {
           <div>
             <h1>¿Qué comemos<br /><em>esta semana?</em></h1>
             <p>Elige los platos, reparte los turnos de cocina y lleva al súper la lista que Lunchfy prepara con tus recetas.</p>
+            <p>El plan básico es gratuito. {subscriptionsEnabled === true ? <a href="#precios">Consulta los planes de pago</a> : subscriptionsEnabled === false ? "Ahora mismo no necesitas una suscripción." : null}</p>
             {beta && <p><strong>Beta privada.</strong> Para crear un hogar necesitas una invitación. Si ya hay uno en casa, pide el código a tu familia.</p>}
             <div className="lf-actions">
               <Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
@@ -129,11 +135,15 @@ export default function LandingPage() {
           </section>
         )}
 
+        <FamilyStory />
         <section className="lf-wrap lf-faq" id="faq">
           <div><h2>Preguntas frecuentes</h2>
             <a href="/media/lunchfy-tutorial-9x16/index.html" target="_blank" rel="noopener noreferrer">Ver la presentación animada (54 s) ↗</a>
           </div>
-          <div>{questions.map(([question, answer]) => (
+          <div><details><summary>¿Cuánto cuesta Lunchfy?<Plus size={19} aria-hidden="true" /></summary>
+              <p>El plan básico es gratuito. {subscriptionsEnabled === true ? "Consulta los precios de Pro y Premium en el apartado de planes." : "Las tarifas futuras de la beta aún no están publicadas."} Algunas colecciones se desbloquean por separado.</p></details>
+            <details><summary>¿Puedo planificar el fin de semana?<Plus size={19} aria-hidden="true" /></summary><p>En Planificación, pulsa «+S» para añadir el sábado o «+D» para el domingo si aún no aparecen en tu agenda.</p></details>
+            {questions.map(([question, answer]) => (
             <details key={question}>
               <summary>{question}<Plus size={19} aria-hidden="true" /></summary>
               <p>{answer}</p>
