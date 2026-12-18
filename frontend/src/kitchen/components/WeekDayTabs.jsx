@@ -33,25 +33,6 @@ export default function WeekDayTabs({
   const busy = weekendChips?.busy ?? false;
   const canAddWeekend = Boolean(weekendChips) && (!hasSat || !hasSun);
 
-  const addWeekendDays = () => {
-    const missing = [
-      !hasSat ? "saturday" : null,
-      !hasSun ? "sunday" : null
-    ].filter(Boolean);
-
-    if (missing.length === 2 && typeof weekendChips?.onAddWeekend === "function") {
-      weekendChips.onAddWeekend(missing);
-      return;
-    }
-    if (missing.includes("saturday")) {
-      weekendChips?.onAddSat?.();
-      return;
-    }
-    if (missing.includes("sunday")) {
-      weekendChips?.onAddSun?.();
-    }
-  };
-
   return (
     <div ref={glide} className="kitchen-weekday-tabs lf-glide" role="tablist" aria-label="Días de la semana">
       {days.map((day) => {
@@ -85,18 +66,11 @@ export default function WeekDayTabs({
           </button>
         );
       })}
-      {canAddWeekend ? (
-        <button
-          type="button"
-          className="kitchen-weekend-chip kitchen-weekend-chip-add"
-          onClick={addWeekendDays}
-          disabled={busy}
-          aria-label="Añadir fin de semana"
-          title="Añadir fin de semana"
-        >
-          + Finde
-        </button>
-      ) : null}
+      {canAddWeekend && [["saturday","sábado",hasSat],["sunday","domingo",hasSun]].map(([key,name,exists]) =>
+        exists ? null : <button key={key} type="button" className="kitchen-weekend-chip kitchen-weekend-chip-add"
+          disabled={busy} title={"Añadir "+name+" a la semana"} aria-label={"Añadir "+name+" a la semana"}
+          onClick={()=>weekendChips.onAddWeekend ? weekendChips.onAddWeekend([key]) :
+            (key==="saturday"?weekendChips.onAddSat:weekendChips.onAddSun)?.()}>+{name[0].toUpperCase()}</button>)}
     </div>
   );
 }

@@ -202,3 +202,8 @@
 #finish-shopping { margin-block: 1rem 6rem; scroll-margin-top: 6rem; display:grid; gap:12px; }
 .lf-stores { display:flex; flex-wrap:wrap; gap:6px; }
 .lf-stores button[aria-pressed=true] { outline:2px solid var(--hf-brand); }
+
+.kitchen-weekday-tabs.lf-glide { display:flex; gap:2px; overflow-x:auto; }
+.kitchen-weekday-tabs.lf-glide > button { flex:1 0 44px; min-width:44px; padding-inline:2px; }
+.kitchen-day-card.lf-past { filter:saturate(.38); }
+.lf-history { border:none; background:none; color:var(--hf-brand); font:inherit; font-size:.8rem; min-height:44px; cursor:pointer; text-decoration:underline; }

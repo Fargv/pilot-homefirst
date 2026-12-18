@@ -499,7 +499,9 @@ export default function WeekPage() {
     setDropDate(null);
     dragSource.current = null;
   }, [weekStart, selectedMealType, user?.activeHouseholdId]);
-  const canManageAttendees = isOwnerAdmin;
+  const [explainDinner, setExplainDinner] = useState(false);
+  const [pastEdits, setPastEdits] = useState([]);
+  const pastLocked = key => key < localDay() && !pastEdits.includes(key);
   const isDiodGlobalMode = user?.globalRole === "diod" && !user?.activeHouseholdId;
   const hasIncompleteVisibleDays = visibleDays.some((day) => !day?.mainDishId && !day?.isLeftovers);
   const mealGlide = usePillGlide(selectedMealType);
@@ -1154,6 +1156,7 @@ export default function WeekPage() {
   }
 
   const updateDay = async (day, updates, options = {}) => {
+    if (pastLocked(day.date.slice(0,10))) { setWeekNotice({type:"error",message:"Habilita la edición del día pasado antes de cambiarlo."}); return false; }
     const targetWeekStart = options.weekStart || weekStartRef.current;
     const dayKey = day.date.slice(0, 10);
     const editingDayKey = editingDayKeyRef.current;
@@ -1606,6 +1609,7 @@ export default function WeekPage() {
   };
 
   const moveDayAssignment = async (day, targetDate) => {
+    if (pastLocked(day.date.slice(0,10)) || pastLocked(targetDate)) { setWeekNotice({type:"error",message:"Habilita la edición del día pasado antes de cambiarlo."}); return false; }
     const dayKey = day.date.slice(0, 10);
     if (!targetDate || targetDate === dayKey) return null;
 
@@ -2536,7 +2540,7 @@ export default function WeekPage() {
                         type="button"
                         className="phdr-seg dinner-gate-tab dinner-gate-tab-settings"
                         title="Activa las cenas en Configuración del hogar"
-                        onClick={() => navigate("/kitchen/configuracion?section=household-members")}
+                        aria-expanded={explainDinner} onClick={() => setExplainDinner(v=>!v)}
                       >
                         <Moon size={16} aria-hidden="true" /> Cenas
                       </button>
@@ -2621,6 +2625,11 @@ export default function WeekPage() {
                 />
               }
             >
+              {explainDinner && !dinnersEnabled && <div className="kitchen-alert" role="status">
+                Las cenas están desactivadas en este hogar. {isOwnerAdmin
+                  ? <button className="kitchen-button secondary" onClick={()=>navigate("/kitchen/configuracion?section=household-members")}>Configurar cenas</button>
+                  : "Pide a quien administra el hogar que active «Planificar cenas»."}
+              </div>}
               {weekNotice ? (
                 <div className={`kitchen-alert ${weekNotice.type}`}>
                   {weekNotice.message}
@@ -2682,7 +2691,9 @@ export default function WeekPage() {
                 const dayKey = day.date.slice(0, 10);
                 const formattedDayLabel = formatDateLabel(day.date);
                 const [dayTitlePrimary, dayTitleSecondary] = formattedDayLabel.split(", ");
-                const isEditing = Boolean(editingDays[dayKey]);
+                const locked = pastLocked(dayKey);
+                const canManageAttendees = isOwnerAdmin && !locked;
+                const isEditing = !locked && Boolean(editingDays[dayKey]);
                 const isAssigning = assigningDayKey === dayKey;
                 const draftCookUserId = isEditing && Object.prototype.hasOwnProperty.call(draftCookUserByDay, dayKey)
                   ? normalizeCookUserId(draftCookUserByDay[dayKey])
@@ -2695,10 +2706,10 @@ export default function WeekPage() {
                 const isPlanned = Boolean(day.mainDishId || day.isLeftovers);
                 const isAssignedToSelf = effectiveCookUserId
                   && (String(effectiveCookUserId) === String(user?.id || "") || String(effectiveCookUserId) === String(user?._id || ""));
-                const canEdit = isOwnerAdmin || isAssignedToSelf;
+                const canEdit = !locked && (isOwnerAdmin || isAssignedToSelf);
                 const mainDish = day.mainDishId ? dishMap.get(day.mainDishId) : null;
                 const isEmptyState = !isPlanned && !isEditing;
-                const canShowAssignCta = !isPlanned && (canEdit || (!isAssigned && user));
+                const canShowAssignCta = !locked && !isPlanned && (canEdit || (!isAssigned && user));
                 const randomDisabled = !dishesReadyForCurrentHousehold;
                 const randomTitle = randomDisabled
                   ? "Actualizando platos del hogar..."
@@ -2718,7 +2729,7 @@ export default function WeekPage() {
                   : mainDish
                   ? (mainDish?.name || "").trim()
                   : "";
-                const canDeletePlanning = isOwnerAdmin || isAssignedToSelf;
+                const canDeletePlanning = canEdit;
                 // Presentation-only derivations for the redesigned card
                 const isToday = dayKey === todayDateKey;
                 const dishCategoryKey = mainDish?.dishCategoryId?._id || mainDish?.dishCategoryId || "";
@@ -2785,12 +2796,12 @@ export default function WeekPage() {
               id={`daycard-${dayKey}`}
               data-drop={dropDate === dayKey || undefined}
               onDragOver={event => {
-                if (!isOwnerAdmin || !dragSource.current || dragSource.current === dayKey || swapBusy) return;
+                if (locked || !isOwnerAdmin || !dragSource.current || dragSource.current === dayKey || swapBusy) return;
                 event.preventDefault();
                 setDropDate(dayKey);
               }}
               onDrop={event => {
-                if (!isOwnerAdmin || !dragSource.current || dragSource.current === dayKey || swapBusy) return;
+                if (locked || !isOwnerAdmin || !dragSource.current || dragSource.current === dayKey || swapBusy) return;
                 event.preventDefault();
                 setSwapDialogDay(dragSource.current);
                 setSwapTargetDate(dayKey);
@@ -2806,7 +2817,7 @@ export default function WeekPage() {
                 "--dc2-badge-text": cookBadgeText,
                 "--hf-anim-i": index
               }}
-              className={`kitchen-card kitchen-day-card dc2 hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
+              className={`kitchen-card kitchen-day-card dc2 ${locked ? "lf-past" : ""} hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
               tabIndex={-1}
               ref={(node) => {
                 if (!node) {
@@ -2819,7 +2830,7 @@ export default function WeekPage() {
               <div className="dc2-header">
                 <div className="dc2-header-main">
                   <h3 className="dc2-day-name">
-                    {isOwnerAdmin && isPlanned && !isMobileViewport && !isEditing && (
+                    {!locked && isOwnerAdmin && isPlanned && !isMobileViewport && !isEditing && (
                       <button type="button" className="lf-grip" draggable
                         aria-label="Intercambiar día" title="Arrastra a otro día o pulsa para intercambiar"
                         onClick={() => startSwapDialog(day)}
@@ -2834,7 +2845,10 @@ export default function WeekPage() {
                       {dayTitleSecondary ? `${dayTitlePrimary}, ${dayTitleSecondary}` : formattedDayLabel}
                     </span>
                     {isToday ? <span className="dc2-today-chip">Hoy</span> : null}
+                    {dayKey < todayDateKey && <span className="dc2-today-chip">Ya pasó</span>}
                   </h3>
+                  {locked && (isOwnerAdmin || isAssignedToSelf) && <button className="lf-history" type="button"
+                    onClick={()=>setPastEdits(prev=>[...prev,dayKey])}>Habilitar edición del día pasado</button>}
                   <div className="dc2-attendees">
                     <span className="dc2-attendees-text">
                       <span aria-hidden="true">👤</span> {attendeeCount ? `${attendeeCount} ${attendeeCount === 1 ? "persona" : "personas"}` : "Sin comensales"}
@@ -3116,7 +3130,7 @@ export default function WeekPage() {
                           <EditIcon /> <span>Editar</span>
                         </button>
                       ) : null}
-                      {isOwnerAdmin || canDeletePlanning ? (
+                      {canDeletePlanning ? (
                         <button
                           type="button"
                           className="dc2-btn dc2-btn-more"
@@ -4042,7 +4056,7 @@ export default function WeekPage() {
             <div className="kitchen-modal-header">
               <h3>Borrar semana</h3>
               <p className="kitchen-muted">
-                Se restablecerán los platos y la planificación de los días habituales de {selectedMealType === "dinner" ? "cenas" : "comidas"}.
+                {weekStart < todayDateKey && <strong>También se borrarán los días pasados de esta semana. </strong>}Se restablecerán los platos y la planificación de los días habituales de {selectedMealType === "dinner" ? "cenas" : "comidas"}.
                 Si falta un día habitual, se volverá a crear su turno. Los turnos añadidos manualmente fuera de la agenda y la otra franja se conservarán.
               </p>
             </div>
