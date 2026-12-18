@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node scripts/ocr.mjs && vite",
+    "build": "node scripts/ocr.mjs && vite build",
     "preview": "vite preview --port 5173"
   },
   "dependencies": {
@@ -36,7 +36,5 @@
     "@types/react": "^19.2.17",
     "@vitejs/plugin-react": "^5.2.0",
     "vite": "^7.3.8"
-  },
-  "prebuild": "node scripts/ocr.mjs",
-  "predev": "node scripts/ocr.mjs"
+  }
 }
