@@ -23,7 +23,7 @@ import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guide
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
 import PageHeader from "../components/PageHeader.jsx";
 import BasicsPopup from "../components/BasicsPopup.jsx";
-import { burstParticles, triggerMilestone } from "../hooks/useRewardAnimation.js";
+import { triggerMilestone } from "../hooks/useRewardAnimation.js";
 import { ShoppingPageSkeleton } from "../components/ScreenSkeletons.jsx";
 import Skeleton from "../components/ui/Skeleton.jsx";
 import {
@@ -359,6 +359,7 @@ export default function ShoppingPage() {
   const openPurchaseSessionRef = useRef(null);
   const pendingSortOrderRef = useRef(null);
   const pendingTabRef = useRef(null);
+  const [quantityChanges, setQuantityChanges] = useState([]);
   const pendingStatusMutationsRef = useRef(new Map());
   const categoryInfoByIdRef = useRef(new Map());
   const isDiodGlobalMode = user?.globalRole === "diod" && !user?.activeHouseholdId;
@@ -425,6 +426,7 @@ export default function ShoppingPage() {
     setPurchasedByStoreDay(null);
     setLoadError("");
     setSelectedDays(new Set());
+    setQuantityChanges([]);
     pendingStatusMutationsRef.current.clear();
     return () => {
       activeWeekRef.current = null;
@@ -435,7 +437,7 @@ export default function ShoppingPage() {
   const applyPayload = (data) => {
     if (activeWeekRef.current !== weekStart) return;
     const reconciledData = reconcileShoppingPayloadWithPendingMutations(data, pendingStatusMutationsRef.current);
-    primeCache(shoppingQuery(weekStart), reconciledData);
+    primeCache(shoppingQuery(weekStart, user), reconciledData);
     const nextStores = Array.isArray(reconciledData?.stores) ? reconciledData.stores : [];
     const nextBudgetFeatureEnabled = reconciledData?.featureAvailability?.budget !== false;
     const nextBudget = nextBudgetFeatureEnabled ? {
@@ -530,7 +532,7 @@ export default function ShoppingPage() {
     try {
       await shoppingWrites.drain();
       if (version !== loadVersion.current) return;
-      const data = await fetchCached(shoppingQuery(weekStart));
+      const data = await fetchCached(shoppingQuery(weekStart, user));
       if (version !== loadVersion.current) return;
       setLoadError("");
       applyPayload(data);
@@ -867,28 +869,33 @@ export default function ShoppingPage() {
     }
   };
 
+  const visibleCount = item => quantityChanges.reduce((n, change) =>
+    change.id === item.itemId ? n + change.delta : n, Number(item.occurrences) || 1);
+
   const adjustItemOccurrences = async (item, delta) => {
-    if (!item?.itemId || !Number.isInteger(delta) || delta === 0) return;
+    if (!item?.itemId || ![1, -1].includes(delta) || visibleCount(item) < 1) return;
+    const change = { id: item.itemId, delta };
+    setQuantityChanges(old => [...old, change]);
     try {
-      const data = await apiSync(`/api/kitchen/shopping/${weekStart}/items/${item.itemId}/occurrences`, {
-        method: "PUT",
-        body: JSON.stringify({ delta })
-      });
-      applyPayload(data);
+      const data = await shoppingWrites(() => apiSync(`/api/kitchen/shopping/${weekStart}/items/${item.itemId}/occurrences`, {
+        method: "PUT", body: JSON.stringify({ delta })
+      }));
+      if (data && activeWeekRef.current === weekStart) applyPayload(data);
     } catch (err) {
+      if (activeWeekRef.current !== weekStart) return;
       pushToast({ type: "error", message: err.message || "No se pudo actualizar la cantidad." });
+      void loadList({ silent: true });
+    } finally {
+      if (activeWeekRef.current === weekStart) setQuantityChanges(old => old.filter(c => c !== change));
     }
   };
 
-  // Anchor ref map: tracks the check button element for each item key so
-  // burstParticles can receive a live DOM element even after rerender.
-  const checkButtonRefsRef = useRef(new Map());
 
-  const setItemStatus = async (item, status, checkButtonEl) => {
+  const setItemStatus = async (item, status) => {
     if (isDiodGlobalMode) return;
     const key = itemKey(item);
     if (pendingStatusMutationsRef.current.has(key)) return;
-    const queryKey = shoppingQuery(weekStart).queryKey;
+    const queryKey = shoppingQuery(weekStart, user).queryKey;
     const selectedStore = stores.find((store) => String(store._id) === String(selectedStoreRef.current || ""));
     const fallbackCategoryInfo = item.categoryInfo || (item.categoryId ? categoryInfoByIdRef.current.get(String(item.categoryId)) : null);
     const optimisticMutation = {
@@ -906,10 +913,7 @@ export default function ShoppingPage() {
     pendingStatusMutationsRef.current.set(key, optimisticMutation);
     setTransitioningItemKey(key);
 
-    // 🎯 Fire particle burst immediately (fire-and-forget, does not await)
-    if (status === "purchased" && checkButtonEl) {
-      burstParticles(checkButtonEl, { count: 5, radius: 38, duration: 560 });
-    }
+
 
     // Optimistic state updates the grouped lists and cache before the request resolves.
     try {
@@ -1518,7 +1522,7 @@ export default function ShoppingPage() {
                                       className="shopping-check"
                                       type="button"
                                       data-tour-id="shopping-item"
-                                      onClick={(e) => setItemStatus({ ...item, categoryInfo: group.categoryInfo }, "purchased", e.currentTarget)}
+                                      onClick={() => setItemStatus({ ...item, categoryInfo: group.categoryInfo }, "purchased")}
                                       aria-label={`Marcar ${item.displayName} como comprado`}
                                     >
                                       <span className="shopping-check-dot"><Check size={12} aria-hidden="true" /></span>
@@ -1534,25 +1538,25 @@ export default function ShoppingPage() {
                                           aria-expanded={ingredientDetailOpenId === key}
                                           aria-controls={`shopping-source-${key}`}
                                           onClick={() => setIngredientDetailOpenId((current) => current === key ? null : key)}
-                                        >{recipeReferences.length === 1 ? "Ver origen" : `Ver orígenes (${recipeReferences.length})`} <ChevronSmallIcon className="shopping-source-chevron" /></button>
+                                        >{recipeReferences.length === 1 ? "¿Para qué?" : `¿Para qué? (${recipeReferences.length})`} <ChevronSmallIcon className="shopping-source-chevron" /></button>
                                       ) : (
                                         <span className="shopping-source-summary">Sin día asignado</span>
                                       )}
                                     </div>
-                                    {!selectedDays.size && !shoppingQuantity(item) ? <div className="shopping-item-controls">
+                                    {!selectedDays.size && !shoppingQuantity(item) ? <div className="shopping-item-controls" aria-busy={quantityChanges.some(c => c.id === item.itemId)}>
                                     <button
                                       className="shopping-qty-button"
                                       type="button"
-                                      onClick={() => adjustItemOccurrences(item, -1)}
+                                      disabled={visibleCount(item) < 1} onClick={() => adjustItemOccurrences(item, -1)}
                                       aria-label={`Reducir cantidad de ${item.displayName}`}
                                     >
                                       <MinusIcon />
                                     </button>
-                                    <span className="shopping-item-amount">{Math.max(1, Number(item.occurrences || 1))}</span>
+                                    <span className="shopping-item-amount">{Math.max(0, visibleCount(item))}</span>
                                     <button
                                       className="shopping-qty-button"
                                       type="button"
-                                      onClick={() => adjustItemOccurrences(item, 1)}
+                                      disabled={visibleCount(item) < 1} onClick={() => adjustItemOccurrences(item, 1)}
                                       aria-label={`Aumentar cantidad de ${item.displayName}`}
                                     >
                                       <PlusIcon />

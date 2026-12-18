@@ -146,7 +146,7 @@ async function getAuthorizationHeader(authMode = "auto", path = "") {
 }
 
 export async function apiRequest(path, options = {}) {
-  const { authMode = "auto", ...fetchOptions } = options;
+  const { authMode = "auto", timeoutMs = 30000, ...fetchOptions } = options;
   const isFormDataBody = typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
   const headers = {
     ...(isFormDataBody ? {} : { "Content-Type": "application/json" }),
@@ -178,21 +178,30 @@ export async function apiRequest(path, options = {}) {
   const url = buildApiUrl(path);
   let response;
   let data = {};
+  const request = new AbortController();
+  const cancel = () => request.abort();
+  if (fetchOptions.signal?.aborted) cancel();
+  fetchOptions.signal?.addEventListener("abort", cancel, { once: true });
+  const timeout = setTimeout(cancel, timeoutMs);
   try {
-    response = await fetch(url, { ...fetchOptions, headers });
+    response = await fetch(url, { ...fetchOptions, headers, signal: request.signal });
     if (response.status !== 204 && response.status !== 205 && fetchOptions.method !== "HEAD") {
       const raw = await response.text();
       if (raw.trim()) data = JSON.parse(raw);
       else if (response.ok) throw new SyntaxError("Empty API payload");
     }
   } catch (error) {
-    if (error.name === "AbortError" || fetchOptions.signal?.aborted) throw error;
+    if (fetchOptions.signal?.aborted) throw error;
+    if (request.signal.aborted) throw new ApiRequestError("El servidor tarda en responder. Actualiza para comprobar los cambios antes de repetir la acción.", { path, url, body: { code: "TIMEOUT" } });
     if (!response || response.ok) {
       throw new ApiRequestError(response
         ? "La respuesta llegó incompleta. Actualiza la página para comprobar los cambios."
         : "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",
         { path, url, status: response?.status || 0, body: { code: response ? "INVALID_RESPONSE" : "NETWORK_ERROR" } });
     }
+  } finally {
+    clearTimeout(timeout);
+    fetchOptions.signal?.removeEventListener("abort", cancel);
   }
   if (!response.ok) {
     const fallback = {

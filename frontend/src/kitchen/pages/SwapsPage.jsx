@@ -38,8 +38,8 @@ function Turns({ week, user, scope }) {
     queryFn: ({ signal }) => apiRequest("/api/kitchen/swaps", { signal }),
     staleTime: 0, refetchOnWindowFocus: true
   });
-  const plan = useQuery({ ...planningQuery(week), staleTime: 0, refetchOnWindowFocus: true });
-  const members = useQuery({ ...membersQuery(), staleTime: 0 });
+  const plan = useQuery({ ...planningQuery(week, user), staleTime: 0, refetchOnWindowFocus: true });
+  const members = useQuery({ ...membersQuery(user), staleTime: 0 });
   const queries = [swaps, plan, members];
   const failed = queries.find(q => q.isError);
   if (failed) return <div role="alert" className="kitchen-alert error">

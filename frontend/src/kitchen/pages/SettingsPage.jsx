@@ -583,7 +583,7 @@ export default function SettingsPage() {
     setError("");
     try {
       const householdSummaryRequest = (!isDiod || user?.activeHouseholdId)
-        ? fetchCached(userQuery(user?.id))
+        ? fetchCached(userQuery(user?.id, user))
         : Promise.resolve({ household: { name: "", inviteCode: "" } });
       const requests = [
         apiRequest("/api/categories?includeInactive=true"),
@@ -591,7 +591,7 @@ export default function SettingsPage() {
         householdSummaryRequest
       ];
       if (!isDiod || user?.activeHouseholdId) {
-        requests.push(fetchCached(membersQuery()));
+        requests.push(fetchCached(membersQuery(user)));
       } else {
         requests.push(Promise.resolve({ users: [] }));
       }

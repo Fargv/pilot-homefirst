@@ -181,7 +181,8 @@ test("selector anuncia estados exclusivos y mantiene objetivos táctiles accesib
   assert.match(component, /Sin día asignado/);
   assert.match(component, /Añadidos manualmente/);
   assert.match(component, /shopping-source-toggle/);
-  assert.doesNotMatch(component, /¿Para qué\?|formatMealType\(|roleLabel|amountLabel/);
+  assert.match(component, /¿Para qué\?/);
+  assert.doesNotMatch(component, /formatMealType\(|roleLabel|amountLabel/);
   assert.match(styles, /\.shopping-item-flat \.shopping-check \{ min-width: 44px; min-height: 44px;/);
   assert.match(styles, /\.shopping-day-options \{\s*display: flex;[\s\S]*overflow-x: auto;/);
 });

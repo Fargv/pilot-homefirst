@@ -231,7 +231,7 @@ export default function DishesPage() {
     setLoading(true);
     setDishError("");
     try {
-      const data = await fetchCached(dishesQuery());
+      const data = await fetchCached(dishesQuery(undefined, user));
       setDishes(data.dishes || []);
     } catch (err) {
       setDishError(err.message || "No se pudieron cargar los platos.");
@@ -247,7 +247,7 @@ export default function DishesPage() {
   const loadInstalledCatalogs = useCallback(async () => {
     setCatalogsLoading(true);
     try {
-      const data = await fetchCached(catalogQuery());
+      const data = await fetchCached(catalogQuery(user));
       const packs = Array.isArray(data?.packs) ? data.packs : [];
       setInstalledCatalogs(packs.filter((pack) => pack?.entitlement?.installed));
     } catch {

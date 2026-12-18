@@ -5,9 +5,9 @@
  * nav-hover prefetch (Layout) always hit the same cache entries.
  *
  * Cache policy:
- *   staleTime 5 min  — data considered fresh; navigating back is instant
+ *   staleTime 30 s  — data considered fresh; navigating back is instant
  *   gcTime   10 min  — kept in memory after unmount
- *   no refetch on window focus; refetch on reconnect; 1 retry
+ *   refetch stale observers on focus; refetch on reconnect; 1 retry
  */
 
 import { QueryClient } from "@tanstack/react-query";
@@ -16,10 +16,11 @@ import { apiRequest } from "./api.js";
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000,
+      staleTime: 30 * 1000,
       gcTime: 10 * 60 * 1000,
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
       refetchOnReconnect: true,
+      networkMode: "always",
       retry: (count, error) => count < 1 && (!error.status || error.status >= 500),
     },
   },
@@ -27,35 +28,39 @@ export const queryClient = new QueryClient({
 
 // ── Query descriptors (key + fetcher pairs) ─────────────────────────────────
 
-export const planningQuery = (weekStart) => ({
-  queryKey: ["planning", weekStart],
+export const cacheScope = user => [user?.id ?? null, user?.activeHouseholdId || user?.householdId || null];
+
+export const planningQuery = (weekStart, user) => ({
+  staleTime: 0,
+  queryKey: [...(["planning", weekStart]), ...cacheScope(user)],
   queryFn: ({ signal }) => apiRequest(`/api/kitchen/weeks/${weekStart}`, { signal }),
 });
 
-export const dishesQuery = (isDinner) => ({
-  queryKey: isDinner === undefined ? ["kitchen", "dishes"] : ["kitchen", "dishes", { isDinner }],
+export const dishesQuery = (isDinner, user) => ({
+  queryKey: [...(isDinner === undefined ? ["kitchen", "dishes"] : ["kitchen", "dishes", { isDinner }]), ...cacheScope(user)],
   queryFn: ({ signal }) =>
     apiRequest(isDinner === undefined ? "/api/kitchen/dishes" : `/api/kitchen/dishes?isDinner=${isDinner}`, { signal }),
 });
 
-export const shoppingQuery = (weekStart) => ({
-  queryKey: ["shopping", weekStart],
+export const shoppingQuery = (weekStart, user) => ({
+  staleTime: 0,
+  queryKey: [...(["shopping", weekStart]), ...cacheScope(user)],
   queryFn: ({ signal }) => apiRequest(`/api/kitchen/shopping/${weekStart}`, { signal }),
 });
 
-export const catalogQuery = () => ({
-  queryKey: ["catalog"],
+export const catalogQuery = (user) => ({
+  queryKey: [...(["catalog"]), ...cacheScope(user)],
   queryFn: ({ signal }) => apiRequest("/api/kitchen/catalog/packs", { signal }),
 });
 
 /** Household summary — shared by Planning and Settings. */
-export const userQuery = (userId) => ({
-  queryKey: ["user", userId || "me"],
+export const userQuery = (userId, user) => ({
+  queryKey: [...(["user", userId || "me"]), ...cacheScope(user)],
   queryFn: ({ signal }) => apiRequest("/api/kitchen/household/summary", { signal }),
 });
 
-export const membersQuery = () => ({
-  queryKey: ["user", "members"],
+export const membersQuery = (user) => ({
+  queryKey: [...(["user", "members"]), ...cacheScope(user)],
   queryFn: ({ signal }) => apiRequest("/api/kitchen/users/members", { signal }),
 });
 

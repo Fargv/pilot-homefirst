@@ -915,7 +915,7 @@ export default function CatalogPage() {
   const loadCatalog = useCallback(async () => {
     setError("");
     try {
-      const data = await fetchCached(catalogQuery());
+      const data = await fetchCached(catalogQuery(user));
       setPacks(data.packs || []);
       setPlan(data.plan || "basic");
       if (data.wallet) setWallet(data.wallet);

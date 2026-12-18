@@ -262,17 +262,17 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   const prefetchRoute = React.useCallback((to) => {
     try {
       if (to === "/kitchen/semana") {
-        if (activeWeek) queryClient.prefetchQuery(planningQuery(activeWeek));
-        queryClient.prefetchQuery(dishesQuery("false"));
-        queryClient.prefetchQuery(membersQuery());
+        if (activeWeek) queryClient.prefetchQuery(planningQuery(activeWeek, user));
+        queryClient.prefetchQuery(dishesQuery("false", user));
+        queryClient.prefetchQuery(membersQuery(user));
       } else if (to === "/kitchen/platos") {
-        queryClient.prefetchQuery(dishesQuery());
+        queryClient.prefetchQuery(dishesQuery(undefined, user));
       } else if (to === "/kitchen/compra") {
-        if (activeWeek) queryClient.prefetchQuery(shoppingQuery(activeWeek));
+        if (activeWeek) queryClient.prefetchQuery(shoppingQuery(activeWeek, user));
       } else if (to === "/kitchen/catalogo") {
-        queryClient.prefetchQuery(catalogQuery());
+        queryClient.prefetchQuery(catalogQuery(user));
       } else if (to.startsWith("/kitchen/configuracion")) {
-        queryClient.prefetchQuery(userQuery(user?.id));
+        queryClient.prefetchQuery(userQuery(user?.id, user));
       }
     } catch { /* prefetch is best-effort */ }
   }, [activeWeek, user?.id]);

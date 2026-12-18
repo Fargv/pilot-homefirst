@@ -736,19 +736,16 @@ export default function WeekPage() {
 
     try {
       const dinnerQuery = selectedMealType === "dinner" ? "true" : "false";
-      const [planData, dishesData] = await Promise.all([
-        fetchCached(planningQuery(weekStart)),
-        fetchCached(dishesQuery(dinnerQuery))
+      const [planData, dishesData, usersData, householdData] = await Promise.all([
+        fetchCached(planningQuery(weekStart, user)),
+        fetchCached(dishesQuery(dinnerQuery, user)),
+        fetchCached(membersQuery(user)),
+        fetchCached(userQuery(user?.id, user))
       ]);
       if (requestSeq !== loadRequestSeqRef.current) return;
       setPlan(planData.plan || null);
       setDishes(dishesData.dishes || []);
       setDishesLoadedForHouseholdKey(householdKeyAtRequest);
-      const [usersData, householdData] = await Promise.all([
-        fetchCached(membersQuery()),
-        fetchCached(userQuery(user?.id))
-      ]);
-      if (requestSeq !== loadRequestSeqRef.current) return;
       setUsers(usersData.users || []);
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
       setDinnersIncludeInShopping(Boolean(householdData?.household?.dinnersIncludeInShopping));
