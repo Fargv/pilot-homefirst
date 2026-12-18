@@ -24,3 +24,8 @@ test("la guía breve tiene bienvenida y tres pistas sin obligar a modificar dato
   assert.ok(steps.every(s => !s.completionEvent && !s.reward));
   assert.ok(getActiveSteps({}).some(s => s.id === "plan-pollo"));
 });
+
+test("agrupa variantes de boloñesa sin mezclar versiones vegetarianas",()=>{
+  const map=new Map([["a",{name:"Pasta boloñesa"}],["b",{name:"Spaghetti Bolognese"}],["c",{name:"Pasta boloñesa vegetal"}]]);
+  assert.equal(alternatives([...map.keys()],map,"taste").length,2);
+});

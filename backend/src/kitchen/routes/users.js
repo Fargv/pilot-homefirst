@@ -233,16 +233,16 @@ async function buildDeleteProfilePreview(currentUser, effectiveHouseholdId) {
     })),
     destructiveScope: willDeleteHousehold
       ? [
-        "household",
-        "usuarios del household",
-        "platos del household",
-        "ingredientes del household",
-        "semanas/planes del household",
-        "categorias household/override",
+        "hogar",
+        "usuarios del hogar",
+        "platos del hogar",
+        "ingredientes del hogar",
+        "semanas/planes del hogar",
+        "categorías personalizadas",
         "listas de compra",
         "invitaciones"
       ]
-      : ["solo tu cuenta del household", "reasignaciones futuras de cocina (cookUserId -> null)"]
+      : ["solo tu cuenta del hogar", "tus turnos de cocina futuros quedarán sin responsable"]
   };
 }
 

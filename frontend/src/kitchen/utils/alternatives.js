@@ -9,7 +9,7 @@ function clean(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 }
 
-export function alternatives(ids, dishes, mode, query) {
+function filtered(ids, dishes, mode, query) {
   const choices = ids.map(id => dishes.get(id)).filter(Boolean);
   if (mode === "time") {
     return choices.filter(recipeTime).sort((a, b) => recipeTime(a) - recipeTime(b));
@@ -19,5 +19,16 @@ export function alternatives(ids, dishes, mode, query) {
     const ingredients = [...(dish.ingredients || []), ...(dish.recipe?.ingredients || [])];
     return ingredients.length && ![dish, ...ingredients].some(entry =>
       clean([entry.name, entry.displayName, entry.canonicalName].join(" ")).includes(clean(query)));
+  });
+}
+
+export function alternatives(ids, dishes, mode, query) {
+  const seen = new Set();
+  return filtered(ids,dishes,mode,query).filter(dish=>{
+    const key = clean(dish.name).replace(/\b(spaghetti|espaguetis?|macarrones)\b/g,"pasta")
+      .replace(/\b(bolognese|bolonesa)\b/g,"bolonesa").replace(/\ba la\b/g,"").replace(/\s+/g," ").trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
 }

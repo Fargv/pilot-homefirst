@@ -469,7 +469,7 @@ export default function ShoppingPage() {
 
   };
 
-  const handleBudgetFeatureUnavailable = (message = "Upgrade your license to enable budgets.") => {
+  const handleBudgetFeatureUnavailable = (message = "Mejora tu plan para usar los presupuestos.") => {
     setBudgetFeatureEnabled(false);
     setBudget(null);
     setPendingPurchaseSessions([]);

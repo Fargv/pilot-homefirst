@@ -78,7 +78,7 @@ export default function WeekPageSkeleton({
       <div className="kitchen-week-mobile-frame">
         <WeekHeaderSkeleton showTabs={showTabs} />
         <div className="kitchen-week-carousel kitchen-skeleton-carousel">
-          <div className="kitchen-grid kitchen-week-days kitchen-skeleton-week-days" aria-label="Cargando programacion">
+          <div className="kitchen-grid kitchen-week-days kitchen-skeleton-week-days" aria-label="Cargando programación">
             {Array.from({ length: dayCount }).map((_, index) => (
               <DayCardSkeleton key={`day-card-skeleton-${index}`} index={index} />
             ))}

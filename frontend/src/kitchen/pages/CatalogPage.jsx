@@ -849,7 +849,7 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
         </div>
         <h2 className="catalog-purchase-modal-title">¿Usar esta dieta por defecto?</h2>
         <p className="catalog-purchase-modal-text">
-          <strong>{label}</strong> está instalado. ¿Quieres usarlo por defecto al randomizar días y semanas?
+          <strong>{label}</strong> está instalado. ¿Quieres usarlo por defecto al sugerir platos para un día o una semana?
         </p>
         <div className="catalog-purchase-modal-actions">
           <button type="button" className="kitchen-btn primary" onClick={onUseAsDefault}>Usar por defecto</button>

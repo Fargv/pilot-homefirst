@@ -67,7 +67,7 @@ function SaveStatusChip({ status }) {
 }
 
 function roleLabel(user, isOwner, householdName) {
-  const safeHousehold = householdName || "Mi household";
+  const safeHousehold = householdName || "Mi hogar";
   if (user?.globalRole === "diod") return `DIOD - ${safeHousehold}`;
   if (isOwner) return `Household Owner/Admin - ${safeHousehold}`;
   return `Regular User - ${safeHousehold}`;
@@ -76,7 +76,7 @@ function roleLabel(user, isOwner, householdName) {
 function memberRoleLabel(member) {
   if (member?.isPlaceholder) return "COMENSAL";
   const role = String(member?.role || "").toLowerCase();
-  if (role === "owner" || role === "admin") return "OWNER";
+  if (role === "owner" || role === "admin") return "Responsable";
   return "USER";
 }
 
@@ -357,7 +357,7 @@ export default function SettingsPage() {
   const canAccessShare = isOwner || isDiod;
   const canManageDeleted = isDiod || isOwner;
 
-  const activePanel = ((searchParams.get("section") || "").toLowerCase() === "household-invitations"
+  const activePanel = searchParams.get("seccion")==="miembros" ? "household-members" : ((searchParams.get("section") || "").toLowerCase() === "household-invitations"
     ? "share"
     : (searchParams.get("section") || "").toLowerCase());
   useEffect(() => {
@@ -477,7 +477,7 @@ export default function SettingsPage() {
       navigate("/kitchen/configuracion");
       return;
     }
-    navigate(`/kitchen/configuracion?section=${panel}`);
+    navigate(panel === "household-members" ? "/kitchen/configuracion?seccion=miembros" : `/kitchen/configuracion?section=${panel}`);
   };
 
   const openBudgetPanel = () => {
@@ -662,7 +662,7 @@ export default function SettingsPage() {
         dinnerCanCook: user?.dinnerCanCook !== false
       });
       if (loadWarnings.length > 0) {
-        setError("Algunos datos de configuracion no se pudieron cargar. Puedes seguir usando perfil y cerrar sesion.");
+        setError("Algunos datos de configuración no se pudieron cargar. Puedes seguir usando perfil y cerrar sesión.");
       }
     } catch (err) {
       setError(err.message || "No se pudo cargar configuracion.");
@@ -849,7 +849,7 @@ export default function SettingsPage() {
       });
       setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
       setPasswordModalOpen(false);
-      updateSuccess("Contrasena actualizada.");
+      updateSuccess("Contraseña actualizada.");
     } catch (err) {
       setError(err.message || "No se pudo cambiar la contrasena.");
     }
@@ -1180,7 +1180,7 @@ export default function SettingsPage() {
     setConfirmModal({
       open: true,
       title: "Eliminar usuario",
-      message: `Seguro que quieres eliminar a ${member.displayName} del household?`,
+      message: `¿Quieres quitar a ${member.displayName} del hogar?`,
       dangerLabel: "Eliminar",
       onConfirm: async () => {
         const data = await apiSync(`/api/kitchen/users/members/${member.id}`, { method: "DELETE" });
@@ -1476,7 +1476,7 @@ export default function SettingsPage() {
               <span className="kitchen-toggle-track" />
             </label>
           </div>
-          <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al randomizar.</p>
+          <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al sugerir platos.</p>
         </label>
         {/* Dinner preferences — only visible when household plan supports dinners AND dinners are enabled */}
         {canUseDinners && dinnersEnabled ? (
@@ -1523,7 +1523,7 @@ export default function SettingsPage() {
       </div>
       <div className="settings-block danger">
         <p className="settings-section-label" style={{ marginBottom: 8, color: "var(--danger-text)" }}>Zona de peligro</p>
-        <p className="settings-danger-text">Esta accion puede eliminar tu cuenta o todo el household si eres el ultimo owner.</p>
+        <p className="settings-danger-text">Si eres la única persona con acceso, se eliminará también el hogar y sus datos.</p>
         <button type="button" className="kitchen-button secondary danger" onClick={openDeleteProfileFlow}>Eliminar mi perfil</button>
       </div>
       {profileEditingMain && profileDirty ? (
@@ -1685,7 +1685,7 @@ export default function SettingsPage() {
             const owner = members.find((m) => !m.isPlaceholder && (m.role === "owner" || m.role === "admin"));
             if (!owner) return null;
             const isSelf = String(owner.id) === String(user?.id);
-            return <p className="hh-summary-owner">Owner: <strong>{isSelf ? "Tú" : owner.displayName}</strong></p>;
+            return <p className="hh-summary-owner">Responsable: <strong>{isSelf ? "Tú" : owner.displayName}</strong></p>;
           })()}
         </div>
       </div>
@@ -1776,7 +1776,7 @@ export default function SettingsPage() {
           <>
             {owners.length > 0 ? (
               <div className="settings-block">
-                <p className="settings-section-label" style={{ marginBottom: 10 }}>Owner</p>
+                <p className="settings-section-label" style={{ marginBottom: 10 }}>Responsable</p>
                 {owners.map(renderMember)}
               </div>
             ) : null}
@@ -1874,7 +1874,7 @@ export default function SettingsPage() {
           {budgetFeatureEnabled ? (
             <>
               <label className="kitchen-field">
-                <span className="kitchen-label">Budget mensual <SaveStatusChip status={saveStatuses.budget} /></span>
+                <span className="kitchen-label">Presupuesto mensual <SaveStatusChip status={saveStatuses.budget} /></span>
                 <input
                   type="number"
                   min={0}
@@ -1905,8 +1905,8 @@ export default function SettingsPage() {
           ) : (
             <div className="settings-budget-locked-card">
               <strong>Budget</strong>
-              <p className="kitchen-muted">Upgrade your license to enable budgets.</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Upgrade your license</button>
+              <p className="kitchen-muted">Mejorar plan to enable budgets.</p>
+              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
             </div>
           )}
         </div>
@@ -1924,7 +1924,7 @@ export default function SettingsPage() {
               </button>
               <SaveStatusChip status={saveStatuses.repeats} />
             </div>
-            <p className="kitchen-muted">Regla best-effort para la planificación automática.</p>
+            <p className="kitchen-muted">Daremos prioridad a platos distintos.</p>
           </div>
           <label className="kitchen-toggle" aria-label="Activar no repetir plato por semanas">
             <input
@@ -1970,21 +1970,21 @@ export default function SettingsPage() {
                 <CloseIcon />
               </button>
             </div>
-            <p>Evita, en lo posible, platos usados en las últimas X semanas al randomizar la semana actual.</p>
-            <p>Es una regla best-effort: no bloquea la planificacion y puede relajarse si faltan platos.</p>
+            <p>Evita, en lo posible, platos usados en las últimas X semanas al sugerir el menú semanal.</p>
+            <p>Si faltan platos diferentes, podremos repetir alguno.</p>
             <p>Ejemplo: con X=3 y solo 10 platos, el sistema intentara evitar repetidos y completara la semana igualmente.</p>
           </div>
         ) : null}
 
         <div style={{ marginTop: 8, padding: "14px 0 4px", borderTop: "1px solid var(--border-soft)" }}>
           <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-primary)", marginBottom: 2 }}>Filtro por dieta</div>
-          <p className="kitchen-muted" style={{ marginBottom: 10 }}>Usa por defecto platos de las dietas descargadas al randomizar días o semanas.</p>
+          <p className="kitchen-muted" style={{ marginBottom: 10 }}>Usa por defecto platos de las dietas descargadas al sugerir platos días o semanas.</p>
           {canUseDietRandomization(subscriptionAccess) ? (
             <>
               <div className="settings-household-pref-row">
                 <div className="settings-household-pref-main">
                   <div className="settings-household-pref-title">
-                    <span>Usar dietas por defecto al randomizar</span>
+                    <span>Usar dietas por defecto al sugerir platos</span>
                     <SaveStatusChip status={saveStatuses.diet} />
                   </div>
                 </div>
@@ -2679,7 +2679,7 @@ export default function SettingsPage() {
 
       <ModalSheet open={passwordModalOpen} title="Cambiar contrasena" onClose={() => setPasswordModalOpen(false)} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(false)}>Cancelar</button><button type="button" className="kitchen-button" onClick={savePassword}>Guardar</button></>}>
         <div className="kitchen-actions">
-          <input className="kitchen-input" type="password" placeholder="Contrasena actual" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))} />
+          <input className="kitchen-input" type="password" placeholder="Contraseña actual" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))} />
           <input className="kitchen-input" type="password" placeholder="Nueva contrasena" value={passwordForm.newPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, newPassword: event.target.value }))} />
           <input className="kitchen-input" type="password" placeholder="Repetir contrasena" value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, confirmPassword: event.target.value }))} />
         </div>
@@ -2690,7 +2690,7 @@ export default function SettingsPage() {
           <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={memberModal.form.displayName} disabled={!canManageHousehold} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, displayName: event.target.value } }))} /></label>
           <label className="kitchen-field"><span className="kitchen-label">Iniciales</span><input className="kitchen-input" maxLength={3} disabled={!canManageHousehold} value={memberModal.form.initials} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, initials: event.target.value.toUpperCase() } }))} /></label>
           <div className="settings-color-grid">{palette.map((color) => <button key={color.id} type="button" className={`settings-color-swatch ${memberModal.form.colorId === color.id ? "is-selected" : ""}`} style={{ background: color.background, color: color.text }} disabled={!canManageHousehold} onClick={() => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, colorId: color.id } }))}>{color.label}</button>)}</div>
-          {!memberModal.member?.isPlaceholder && canManageHousehold ? <label className="kitchen-field"><span className="kitchen-label">Rol</span><select className="kitchen-select" value={memberModal.form.role} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, role: event.target.value } }))}><option value="owner">Owner</option><option value="member">User</option></select></label> : null}
+          {!memberModal.member?.isPlaceholder && canManageHousehold ? <label className="kitchen-field"><span className="kitchen-label">Rol</span><select className="kitchen-select" value={memberModal.form.role} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, role: event.target.value } }))}><option value="owner">Responsable</option><option value="member">User</option></select></label> : null}
           <label className="kitchen-field kitchen-toggle-field">
             <div className="kitchen-toggle-row">
               <span className="kitchen-label">Incluir como comensal por defecto</span>
@@ -2721,7 +2721,7 @@ export default function SettingsPage() {
                 <span className="kitchen-toggle-track" />
               </label>
             </div>
-            <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al randomizar.</p>
+            <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al sugerir platos.</p>
           </label>
           {/* Dinner fields in member modal — only when dinners enabled */}
           {canUseDinners && dinnersEnabled ? (
@@ -2783,7 +2783,7 @@ export default function SettingsPage() {
           {!canAddMoreNonUserDiners ? (
             <div className="settings-budget-locked-card">
               <p className="kitchen-muted">{nonUserDinerLimitMessage}</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Upgrade your license</button>
+              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
             </div>
           ) : null}
           <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={dinerModal.form.displayName} onChange={(event) => setDinerModal((prev) => ({ ...prev, form: { ...prev.form, displayName: event.target.value } }))} /></label>
@@ -2904,11 +2904,11 @@ export default function SettingsPage() {
           {!canAddMoreUsers ? (
             <div className="settings-budget-locked-card">
               <p className="kitchen-muted">{userLimitMessage}</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Upgrade your license</button>
+              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
             </div>
           ) : null}
-          <label className="kitchen-field"><span className="kitchen-label">Email</span><input className="kitchen-input" type="email" value={convertModal.email} onChange={(event) => setConvertModal((prev) => ({ ...prev, email: event.target.value }))} /></label>
-          <label className="kitchen-field"><span className="kitchen-label">Contrasena</span><input className="kitchen-input" type="password" value={convertModal.password} onChange={(event) => setConvertModal((prev) => ({ ...prev, password: event.target.value }))} /></label>
+          <label className="kitchen-field"><span className="kitchen-label">Correo electrónico</span><input className="kitchen-input" type="email" value={convertModal.email} onChange={(event) => setConvertModal((prev) => ({ ...prev, email: event.target.value }))} /></label>
+          <label className="kitchen-field"><span className="kitchen-label">Contraseña</span><input className="kitchen-input" type="password" value={convertModal.password} onChange={(event) => setConvertModal((prev) => ({ ...prev, password: event.target.value }))} /></label>
         </div>
       </ModalSheet>
 
@@ -2918,13 +2918,13 @@ export default function SettingsPage() {
         onClose={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}
         actions={<><button type="button" className="kitchen-button secondary" onClick={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}>Cancelar</button><button type="button" className="kitchen-button danger" onClick={confirmDeleteProfile} disabled={!canConfirmDeleteProfile}>Eliminar</button></>}
       >
-        {deleteProfileModal.loading ? <p className="kitchen-muted">Preparando confirmacion...</p> : null}
+        {deleteProfileModal.loading ? <p className="kitchen-muted">Preparando la confirmación…</p> : null}
         {!deleteProfileModal.loading && deleteProfileModal.preview ? (
           <div className="kitchen-actions">
-            <p className="kitchen-muted">Household: <strong>{deleteProfileModal.preview.household?.name || "Mi household"}</strong></p>
+            <p className="kitchen-muted">Hogar: <strong>{deleteProfileModal.preview.household?.name || "Mi hogar"}</strong></p>
             {deleteProfileModal.preview.mustTransferOwner ? (
               <label className="kitchen-field">
-                <span className="kitchen-label">Selecciona el nuevo Owner (con email)</span>
+                <span className="kitchen-label">Elige a la persona que se hará cargo del hogar</span>
                 <select className="kitchen-select" value={deleteProfileModal.promoteUserId} onChange={(event) => setDeleteProfileModal((prev) => ({ ...prev, promoteUserId: event.target.value }))}>
                   <option value="">Seleccionar usuario</option>
                   {(deleteProfileModal.preview.promotableCandidates || []).map((candidate) => (
@@ -2935,13 +2935,13 @@ export default function SettingsPage() {
             ) : null}
             {deleteProfileModal.preview.willDeleteHousehold ? (
               <div className="settings-delete-disclaimer">
-                <p>Atencion: no hay otro usuario con email para heredar ownership. Eliminar este perfil borrara todo el entorno del household.</p>
+                <p>Atención. No hay otra persona con correo electrónico que pueda hacerse cargo del hogar. Si eliminas tu perfil, también se borrará el hogar.</p>
                 <ul className="kitchen-list">
                   {(deleteProfileModal.preview.destructiveScope || []).map((item) => <li key={item}>{item}</li>)}
                 </ul>
                 <label>
                   <input type="checkbox" checked={deleteProfileModal.confirmDeleteHousehold} onChange={(event) => setDeleteProfileModal((prev) => ({ ...prev, confirmDeleteHousehold: event.target.checked }))} />
-                  {" "}Confirmo la eliminacion completa del household (solo datos del household, nunca master/global).
+                  {" "}Confirmo que quiero eliminar el hogar y sus datos. Los platos del catálogo general se conservarán.
                 </label>
               </div>
             ) : null}
@@ -2949,7 +2949,7 @@ export default function SettingsPage() {
         ) : null}
       </ModalSheet>
 
-      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</button><button type="button" className="kitchen-button" onClick={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la accion."); } }}>{confirmModal.dangerLabel}</button></>}>
+      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</button><button type="button" className="kitchen-button" onClick={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la acción."); } }}>{confirmModal.dangerLabel}</button></>}>
         <p className="kitchen-muted">{confirmModal.message}</p>
       </ModalSheet>
     </KitchenLayout>

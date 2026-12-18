@@ -2624,7 +2624,7 @@ export default function WeekPage() {
             >
               {explainDinner && !dinnersEnabled && <div className="kitchen-alert" role="status">
                 Las cenas están desactivadas en este hogar. {isOwnerAdmin
-                  ? <button className="kitchen-button secondary" onClick={()=>navigate("/kitchen/configuracion?section=household-members")}>Configurar cenas</button>
+                  ? <button className="kitchen-button secondary" onClick={()=>navigate("/kitchen/configuracion?seccion=miembros")}>Configurar cenas</button>
                   : "Pide a quien administra el hogar que active «Planificar cenas»."}
               </div>}
               {weekNotice ? (
@@ -3064,7 +3064,7 @@ export default function WeekPage() {
                             }}
                             onClick={() => setAlternativeDate(dayKey)}
                             disabled={randomDisabled}
-                            aria-label="Probar otra sugerencia"
+                            aria-label="Cambiar plato"
                             title="Pulsa o desliza para elegir otra opción"
                           >
                             <DiceIcon />

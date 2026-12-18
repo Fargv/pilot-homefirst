@@ -61,7 +61,7 @@ export const TOUR_STEPS = [
     title: "Planificación",
     command: "Pulsa Planificación.",
     completionEvent: EV.PLANNING_OPENED,
-    fallbackBody: "Planificación está en la barra inferior."
+    fallbackBody: "Planificación está en el menú de navegación."
   },
   {
     id: "plan-pollo",
@@ -97,7 +97,7 @@ export const TOUR_STEPS = [
     command: "Pulsa Lista.",
     completionEvent: EV.SHOPPING_OPENED,
     completeIfRoute: "/kitchen/compra",
-    fallbackBody: "Lista está en la barra inferior."
+    fallbackBody: "Lista está en el menú de navegación."
   },
   {
     id: "shopping-check",
@@ -118,7 +118,7 @@ export const TOUR_STEPS = [
     command: "Pulsa Mi Cocina.",
     completionEvent: EV.KITCHEN_OPENED,
     completeIfRoute: "/kitchen/platos",
-    fallbackBody: "Mi Cocina está en la barra inferior."
+    fallbackBody: "Mi Cocina está en el menú de navegación."
   },
   {
     id: "create-open",
@@ -239,7 +239,7 @@ export const TOUR_STEPS = [
     command: "Pulsa Catálogo.",
     completionEvent: EV.CATALOG_OPENED,
     completeIfRoute: "/kitchen/catalogo",
-    fallbackBody: "Catálogo está en la barra inferior."
+    fallbackBody: "Catálogo está en el menú de navegación."
   },
   {
     id: "catalog-explore",
@@ -288,11 +288,11 @@ export const QUICK_TOUR = [
   { id: "quick-welcome", kind: "welcome", route: "/kitchen/semana",
     title: "Tu primera semana", command: "Te enseñamos dónde elegir platos, preparar la compra y guardar tus recetas." },
   { id: "quick-week", route: "/kitchen/semana", target: "week-controls",
-    title: "Organiza la semana", command: "Elige la semana y añade un plato a cada día. Ajusta los comensales para calcular las cantidades." },
+    title: "Organiza la semana", command: "Elige una semana y pulsa un día para consultar su menú." },
   { id: "quick-shopping", placement: "top", target: () => ['a[href="/kitchen/compra"]', '[data-tour-id="nav-compra"]'],
     title: "Lista de la compra", command: "Aquí encontrarás la compra del menú. Marca lo que ya tienes y añade lo que falte." },
   { id: "quick-dishes", placement: "top", target: () => ['a[href="/kitchen/platos"]', '[data-tour-id="nav-platos"]'],
-    title: "Mi Cocina", command: "Empieza con los platos incluidos o crea los tuyos. El corazón guarda favoritos en este dispositivo." }
+    title: "Mi Cocina", command: "Empieza con los platos incluidos o crea los tuyos. El corazón comparte los favoritos con tu hogar." }
 ];
 
 export function getActiveSteps(ctx = {}) {
