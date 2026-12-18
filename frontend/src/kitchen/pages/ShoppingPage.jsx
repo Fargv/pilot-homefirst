@@ -1,3 +1,5 @@
+import ReceiptReader from "../components/ReceiptReader.jsx";
+import {productKey} from "../receiptParser.js";
 import Delayed from "../components/Delayed.jsx";
 import { deviceList, syncDeviceList } from "../offlineShopping.js";
 import { localDay, mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
@@ -243,6 +245,12 @@ export default function ShoppingPage() {
   const [loadError, setLoadError] = useState("");
   const loadVersion = useRef(0);
   const activeWeekRef = useRef(weekStart);
+  const [prefs,setPrefs]=useState({});
+  const [receipt,setReceipt]=useState(null);
+  const [otherStore,setOtherStore]=useState("");
+  const [showAmount,setShowAmount]=useState(false);
+  const [moved,setMoved]=useState([]);
+  const [readerKey,setReaderKey]=useState(0);
   const [stores, setStores] = useState([]);
   const [selectedStoreId, setSelectedStoreId] = useState("");
   const selectedStoreRef = useRef("");
@@ -255,13 +263,12 @@ export default function ShoppingPage() {
   const [transitioningItemKey, setTransitioningItemKey] = useState(null);
   const [ingredientDetailOpenId, setIngredientDetailOpenId] = useState(null);
   const [recentlyMovedItemKey, setRecentlyMovedItemKey] = useState(null);
+  const submittingPurchase=useRef(false);
   const [purchaseConfirmOpen, setPurchaseConfirmOpen] = useState(false);
   const [purchaseConfirmBusy, setPurchaseConfirmBusy] = useState(false);
   const [purchaseConfirmTarget, setPurchaseConfirmTarget] = useState(null);
   const [purchaseConfirmStoreId, setPurchaseConfirmStoreId] = useState("");
   const [purchaseConfirmAmount, setPurchaseConfirmAmount] = useState("");
-  const [hasMarkedPurchaseInViewSession, setHasMarkedPurchaseInViewSession] = useState(false);
-  const [hasRestorableOpenPurchase, setHasRestorableOpenPurchase] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
   const [quickSuggestions, setQuickSuggestions] = useState([]);
   const [quickCategories, setQuickCategories] = useState([]);
@@ -443,7 +450,6 @@ export default function ShoppingPage() {
           itemCount: Number(reconciledData.currentPurchaseSession.itemCount) || 0
         }
       : null;
-    const nextOpenPurchaseSession = nextCurrentPurchaseSession || normalizedPendingPurchaseSessions[0] || null;
     const nextPendingByCategory = Array.isArray(reconciledData?.pendingByCategory) ? reconciledData.pendingByCategory : [];
     const nextPurchasedByStoreDay = Array.isArray(reconciledData?.purchasedByStoreDay) ? reconciledData.purchasedByStoreDay : [];
 
@@ -453,14 +459,17 @@ export default function ShoppingPage() {
       }
     }
 
-    setStores(nextStores);
+    const preferences=reconciledData?.receiptPreferences || {};
+    const recent=preferences.recent || [];
+    setPrefs(preferences);
+    const rank=store=>recent.includes(store._id)?recent.indexOf(store._id):recent.length;
+    setStores([...nextStores].sort((a,b)=>rank(a)-rank(b)));
     setBudgetFeatureEnabled(nextBudgetFeatureEnabled);
     setBudget(nextBudget);
     setPendingByCategory(nextPendingByCategory);
     setPurchasedByStoreDay(nextPurchasedByStoreDay);
     setPendingPurchaseSessions(nextBudgetFeatureEnabled ? normalizedPendingPurchaseSessions : []);
     setCurrentPurchaseSession(nextCurrentPurchaseSession);
-    setHasRestorableOpenPurchase(Boolean(nextOpenPurchaseSession?.id && Number(nextOpenPurchaseSession?.itemCount || 0) > 0));
 
     // Trigger week-change slide animation
     if (weekDirRef.current) {
@@ -475,7 +484,6 @@ export default function ShoppingPage() {
     setBudget(null);
     setPendingPurchaseSessions([]);
     setCurrentPurchaseSession(null);
-    setHasRestorableOpenPurchase(false);
     setPurchaseConfirmOpen(false);
     setPurchaseConfirmTarget(null);
     setPurchaseConfirmStoreId("");
@@ -652,7 +660,7 @@ export default function ShoppingPage() {
   const openPurchaseConfirmModal = (session) => {
     if (!session?.id) return;
     setPurchaseConfirmTarget(session);
-    setPurchaseConfirmStoreId(session.storeId || selectedStoreRef.current || "");
+    setPurchaseConfirmStoreId(session.storeId || selectedStoreRef.current || prefs.recent?.[0] || "");
     setPurchaseConfirmAmount(session.amount ? String(session.amount) : "");
     setPurchaseConfirmOpen(true);
     requestAnimationFrame(() => document.getElementById("finish-shopping")?.scrollIntoView({block:"start"}));
@@ -799,6 +807,7 @@ export default function ShoppingPage() {
     const previousCache = queryClient.getQueryData(queryKey);
 
     pendingStatusMutationsRef.current.set(key, optimisticMutation);
+    setMoved(prev=>status==="purchased" ? [...new Set([...prev,key])] : prev.filter(k=>k!==key));
     setTransitioningItemKey(key);
 
 
@@ -846,9 +855,6 @@ export default function ShoppingPage() {
         if (remaining === 0) {
           notifyWeekly("shopping_list_completed");
         }
-        if (data?.currentPurchaseSession?.id || data?.pendingPurchaseSessions?.[0]?.id) {
-          setHasMarkedPurchaseInViewSession(true);
-        }
       }
     } catch (err) {
       await queryClient.invalidateQueries({ queryKey });
@@ -856,7 +862,9 @@ export default function ShoppingPage() {
       pendingStatusMutationsRef.current.delete(key);
       await loadList({ silent: false });
       logShoppingApiError("setItemStatus", `/api/kitchen/shopping/${weekStart}/item`, err);
-      pushToast({ type: "error", message: err.message || "No se pudo actualizar." });
+      pushToast({type:"error",message:err.message || "No se pudo actualizar.",actionLabel:"Reintentar",onAction:()=>{
+        if (activeWeekRef.current===weekStart) void setItemStatus(item,status);
+      }});
     } finally {
       setTransitioningItemKey((current) => current === key ? null : current);
     }
@@ -893,7 +901,7 @@ export default function ShoppingPage() {
     try {
       const data = await apiSync(`/api/kitchen/shopping/${weekStart}/purchased/group-store`, {
         method: "PUT",
-        body: JSON.stringify({ purchasedDate: group.purchasedDate, storeId: newStoreId || null })
+        body: JSON.stringify({ purchasedDate: group.purchasedDate, sessionId:group.purchaseSessionId, previousStoreId:group.storeId, storeId: newStoreId || null })
       });
       applyPayload(data);
     } catch (err) {
@@ -913,19 +921,13 @@ export default function ShoppingPage() {
       });
       applyPayload(data);
       if (status === "purchased") {
-        pushToast({ type: "success", message: data.updated ? "Todo marcado como comprado" : "No había elementos pendientes." });
-        if (data.updated && (data?.currentPurchaseSession?.id || data?.pendingPurchaseSessions?.[0]?.id)) {
-          setHasMarkedPurchaseInViewSession(true);
-        }
         // Fire challenge trigger when "mark all" leaves the list fully purchased
-        const remainingAfter = data.list?.pendingByCategory
-          ? Object.values(data.list.pendingByCategory).reduce((s, arr) => s + arr.length, 0)
-          : 0;
+        const remainingAfter = getPendingItemsCount(data.pendingByCategory || []);
         if (data.updated && remainingAfter === 0) {
           notifyWeekly("shopping_list_completed");
         }
       } else {
-        pushToast({ type: "success", message: data.updated ? "Todo volvió a pendiente" : "No había elementos comprados." });
+        setMoved([]);
       }
     } catch (err) {
       logShoppingApiError("setAllItemsStatus", `/api/kitchen/shopping/${weekStart}/items/status`, err);
@@ -949,16 +951,40 @@ export default function ShoppingPage() {
   };
 
   const completePendingPurchase = async (skip = false) => {
-    if (!purchaseConfirmTarget?.id || purchaseConfirmBusy) return;
+    if (purchaseConfirmBusy || submittingPurchase.current) return;
+    submittingPurchase.current=true;
     setPurchaseConfirmBusy(true);
     try {
-      await apiSync(`/api/kitchen/shopping/purchase-sessions/${purchaseConfirmTarget.id}/complete`, {
-        method: "POST",
-        body: JSON.stringify({
-          storeId: skip ? purchaseConfirmTarget.storeId || null : purchaseConfirmStoreId || null,
-          amount: skip || !purchaseConfirmAmount.trim() ? null : purchaseConfirmAmount
-        })
+      const selected=new Set(skip ? [] : receipt?.rows?.map(row=>row.selected).filter(Boolean));
+      let target=purchaseConfirmTarget?.id;
+      let storeId=skip ? purchaseConfirmTarget?.storeId : purchaseConfirmStoreId;
+      if (!skip && storeId==="other") {
+        if(!otherStore.trim())throw Error("Escribe el nombre del supermercado.");
+        const created=await apiSync("/api/kitchen/shopping/stores",{method:"POST",body:JSON.stringify({name:otherStore.trim()})});
+        storeId=created.store._id;
+      }
+      const aliases=[];
+      for (const item of pendingItems) {
+        if(!selected.has(item.itemId))continue;
+        if(activeWeekRef.current!==weekStart) return;
+        const data=await shoppingWrites(()=>apiRequest("/api/kitchen/shopping/"+weekStart+"/item",{
+          method:"PUT",body:JSON.stringify({itemId:item.itemId,canonicalName:item.canonicalName,ingredientId:item.ingredientId,status:"purchased",storeId:storeId||null})
+        }));
+        if(!data || activeWeekRef.current!==weekStart)return;
+        applyPayload(data);
+        target=data.currentPurchaseSession?.id;
+        setPurchaseConfirmTarget(data.currentPurchaseSession);
+        const row=receipt.rows.find(r=>r.selected===item.itemId);
+        const key=productKey(item.displayName);
+        if(key && row.key!==key)aliases.push([row.key,key]);
+      }
+      if (!target) throw Error("Marca al menos un producto de la lista para registrar esta compra.");
+      await apiSync("/api/kitchen/shopping/purchase-sessions/"+target+"/complete", {
+        method:"POST", body:JSON.stringify({storeId:storeId||null,
+          amount:skip || !purchaseConfirmAmount.trim()?null:purchaseConfirmAmount,
+          receiptDate:skip?null:receipt?.date,issuer:skip?null:receipt?.nif,aliases})
       });
+      setReceipt(null);setOtherStore("");setShowAmount(false);setMoved([]);setReaderKey(k=>k+1);
       await loadList({ silent: true });
       // Refresh sessions tab if it was active
       if (tab === "sessions") {
@@ -969,9 +995,9 @@ export default function ShoppingPage() {
       setPurchaseConfirmOpen(false);
       setPurchaseConfirmTarget(null);
       // Weekly challenge: purchase finalized with store + amount
-      if (!skip && purchaseConfirmStoreId && purchaseConfirmAmount) {
+      if (!skip && storeId && purchaseConfirmAmount) {
         notifyWeekly("purchase_finalized", {
-          storeId: purchaseConfirmStoreId,
+          storeId,
           amount: purchaseConfirmAmount
         });
       }
@@ -985,6 +1011,7 @@ export default function ShoppingPage() {
       }
       pushToast({ type: "error", message: err.message || "No se pudo guardar la compra." });
     } finally {
+      submittingPurchase.current=false;
       setPurchaseConfirmBusy(false);
     }
   };
@@ -1031,12 +1058,34 @@ export default function ShoppingPage() {
     return getVisiblePendingGroups(pendingByCategory, selectedDays, weekStart);
   }, [pendingByCategory, selectedDays, weekStart]);
   useEffect(() => {
-    if (pendingCount === 0 && budgetFeatureEnabled && currentPurchaseSession?.id && currentPurchaseSession.itemCount) {
+    if (purchaseConfirmOpen && !receipt && purchaseConfirmTarget?.id===currentPurchaseSession?.id) {
       setPurchaseConfirmTarget(currentPurchaseSession);
-      setPurchaseConfirmStoreId(currentPurchaseSession.storeId || selectedStoreRef.current || "");
+    }
+    if (!currentPurchaseSession && !receipt && !pendingPurchaseSessions.length) {
+      setPurchaseConfirmOpen(false);
+      setPurchaseConfirmTarget(null);
+    }
+    if (!purchaseConfirmOpen && !purchaseConfirmBusy && pendingCount === 0 && budgetFeatureEnabled && currentPurchaseSession?.id && currentPurchaseSession.itemCount) {
+      setPurchaseConfirmTarget(currentPurchaseSession);
+      setPurchaseConfirmStoreId(currentPurchaseSession.storeId || selectedStoreRef.current || prefs.recent?.[0] || "");
       setPurchaseConfirmOpen(true);
     }
-  }, [pendingCount, budgetFeatureEnabled, currentPurchaseSession?.id]);
+  }, [pendingCount, budgetFeatureEnabled, currentPurchaseSession?.id,currentPurchaseSession?.itemCount]);
+  const pendingItems=(pendingByCategory||[]).flatMap(g=>g.items);
+  const justBought=(purchasedByStoreDay||[]).flatMap(g=>g.items).filter(item=>moved.includes(itemKey(item)));
+  useEffect(()=>{
+    setReceipt(null);setOtherStore("");setShowAmount(false);setMoved([]);
+    setPurchaseConfirmOpen(false);setPurchaseConfirmTarget(null);setPurchaseConfirmAmount("");
+  },[weekStart,user?.activeHouseholdId]);
+  const reviewReceipt=result=>{
+    setReceipt(result);
+    setPurchaseConfirmTarget(currentPurchaseSession);
+    setPurchaseConfirmAmount(result.amount||"");
+    const match=stores.find(store=>store.name.toLowerCase()===result.store?.toLowerCase());
+    setPurchaseConfirmStoreId(match?._id || (result.store?"other":""));
+    setOtherStore(result.store||"");
+    setPurchaseConfirmOpen(true);
+  };
   const visiblePurchasedGroups = useMemo(() => (purchasedByStoreDay || []).map((group) => ({
     ...group,
     items: filterShoppingItems(group.items, selectedDays, weekStart)
@@ -1420,7 +1469,7 @@ export default function ShoppingPage() {
                 </button>
               </div>
               {visiblePurchasedGroups.map((group) => (
-                <div className="shopping-category-card shopping-purchased-card" key={`${group.purchasedDate}-${group.storeId || "none"}`}>
+                <div className="shopping-category-card shopping-purchased-card" key={`${group.purchasedDate}-${group.storeId || "none"}-${group.purchaseSessionId || ""}`}>
                   <div className="shopping-purchased-card-head">
                     <div className="shopping-purchased-card-meta">
                       <span className="shopping-trip-date">{formatTripDate(group.purchasedDate)}</span>
@@ -1459,6 +1508,7 @@ export default function ShoppingPage() {
                       ) : null}
                     </div>
                     <div className="shopping-purchased-card-controls">
+                      {group.receiptDate && <small>Ticket · {group.receiptDate.split("-").reverse().join("/")}</small>}
                       <select
                         className="kitchen-select shopping-group-store-select"
                         value={group.storeId || ""}
@@ -1474,7 +1524,7 @@ export default function ShoppingPage() {
                         ))}
                         <option value="__add__">Añadir supermercado…</option>
                       </select>
-                      {budgetFeatureEnabled && group.purchaseSessionId && group.sessionAmount == null ? (
+                      {budgetFeatureEnabled && group.purchaseSessionId && !group.completed && group.sessionAmount == null ? (
                         <button
                           type="button"
                           className="kitchen-button is-small"
@@ -1581,10 +1631,14 @@ export default function ShoppingPage() {
           </div>{/* end shopping-week-content */}
         </div>
       </div>
+      {tab==="pending" && justBought.length>0 && <div className="lf-bought" aria-label="Recién comprados">{justBought.map(item=>
+        <button type="button" key={itemKey(item)} onClick={()=>setItemStatus(item,"pending")} aria-label={"Desmarcar "+item.displayName}><Check size={16}/> <s>{item.displayName}</s></button>)}</div>}
+      {budgetFeatureEnabled && tab==="pending" && (pendingItems.length>0 || currentPurchaseSession || receipt) &&
+        <ReceiptReader key={[weekStart,user?.activeHouseholdId,readerKey].join("-")} items={pendingItems} prefs={prefs} onReview={reviewReceipt} busy={purchaseConfirmBusy}/>}
       {budgetFeatureEnabled && hasOpenPurchase && !purchaseConfirmOpen &&
         <button type="button" className="kitchen-button" onClick={()=>openPurchaseConfirmModal(openPurchaseSession)}>Terminar compra</button>}
       {purchaseConfirmOpen && <section id="finish-shopping" className="kitchen-card shopping-confirm-sheet" aria-label="Terminar compra">
-          <h3>{pendingCount === 0 ? "Compra hecha" : "Resumen de compra"} · {purchaseConfirmTarget?.itemCount} productos</h3>
+          <h3>{pendingCount === 0 ? "Compra hecha" : "Resumen de compra"} · {purchaseConfirmTarget?.itemCount || 0} productos</h3>
           {purchaseConfirmTarget?.weekStart ? (
             <p className="shopping-confirm-week-label">
               {formatWeekLabel(purchaseConfirmTarget.weekStart)}
@@ -1603,6 +1657,17 @@ export default function ShoppingPage() {
               {purchaseConfirmTarget?.itemCount || 0} productos marcados como comprados.
             </p>
           )}
+          <p>Gasto registrado esta semana · {formatCurrency(budget?.spent||0)}</p>
+          {receipt && <>
+            <label className="kitchen-field">Fecha del ticket<input type="date" className="kitchen-input" value={receipt.date||""} onChange={e=>setReceipt({...receipt,date:e.target.value})}/></label>
+            {!!receipt.rows.length && <p>Revisa cada producto. El hogar recordará las coincidencias que guardes.</p>}
+            {receipt.rows.map((row,i)=><label className="lf-match" key={row.key}>{row.key}
+              <select className="kitchen-select" value={row.selected} onChange={e=>setReceipt({...receipt,rows:receipt.rows.map((r,j)=>i===j?{...r,selected:e.target.value}:r)})}>
+                <option value="">Ignorar</option>
+                {pendingItems.map(item=><option key={item.itemId} value={item.itemId}>{row.suggested===item.itemId?"Sugerencia · ":""}{item.displayName}</option>)}
+              </select>
+            </label>)}
+          </>}
           <div className="lf-stores">{stores.slice(0,5).map(store => <button key={store._id} type="button" className="kitchen-button secondary" aria-pressed={store._id===purchaseConfirmStoreId} onClick={()=>setPurchaseConfirmStoreId(store._id)}>{store.name}</button>)}</div>
           <label className="kitchen-field">
             <span className="kitchen-label">Supermercado</span>
@@ -1611,10 +1676,6 @@ export default function ShoppingPage() {
               value={purchaseConfirmStoreId}
               onChange={(event) => {
                 const value = event.target.value;
-                if (value === "__add__") {
-                  void createStoreFromDropdown();
-                  return;
-                }
                 setPurchaseConfirmStoreId(value);
               }}
               disabled={purchaseConfirmBusy}
@@ -1623,10 +1684,11 @@ export default function ShoppingPage() {
               {stores.map((store) => (
                 <option key={store._id} value={store._id}>{store.name}</option>
               ))}
-              <option value="__add__">Añadir supermercado…</option>
+              <option value="other">Otro supermercado</option>
             </select>
           </label>
-          <label className="kitchen-field">
+          {purchaseConfirmStoreId==="other" && <label className="kitchen-field">Nombre del supermercado<input className="kitchen-input" maxLength={80} value={otherStore} onChange={e=>setOtherStore(e.target.value)}/></label>}
+          {prefs.hideAmount && !receipt && !showAmount ? <button className="kitchen-button secondary" type="button" onClick={()=>setShowAmount(true)}>Añadir importe</button> : <label className="kitchen-field">
             <span className="kitchen-label">Importe opcional (€)</span>
             <input
               className="kitchen-input"
@@ -1639,11 +1701,11 @@ export default function ShoppingPage() {
               placeholder="0,00"
               disabled={purchaseConfirmBusy}
             />
-          </label>
+          </label>}
           <button type="button" className="kitchen-button" onClick={()=>completePendingPurchase(false)} disabled={purchaseConfirmBusy}>
             {purchaseConfirmBusy ? "Guardando…" : "Guardar compra"}
           </button>
-          <button type="button" className="kitchen-button secondary" onClick={()=>completePendingPurchase(true)} disabled={purchaseConfirmBusy}>Ahora no</button>
+          <button type="button" className="kitchen-button secondary" onClick={()=>{if(purchaseConfirmTarget?.id)void completePendingPurchase(true);else {setReceipt(null);setPurchaseConfirmOpen(false);setReaderKey(k=>k+1);}}} disabled={purchaseConfirmBusy}>Ahora no</button>
         </section>}
       <ModalSheet
         open={unmarkAllOpen}
