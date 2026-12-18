@@ -240,9 +240,9 @@ export default function ClerkOnboardingPage() {
           setForm(prev => prev.inviteToken || prev.inviteCode ? prev : { ...prev, householdMode: "create" });
         }
         const { displayName, householdName, selectedPlan, dinnersEnabled, avoidRepeatsEnabled,
-          avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear } = draft;
+          avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear, initialGuests, avoid, allergens } = draft;
         setForm(prev => ({ ...prev, displayName, householdName, selectedPlan, dinnersEnabled,
-          avoidRepeatsEnabled, avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear }));
+          avoidRepeatsEnabled, avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear, initialGuests, avoid, allergens }));
       }
     } catch { /* Storage may be disabled. */ }
   }, [draftKey]);
@@ -250,11 +250,11 @@ export default function ClerkOnboardingPage() {
   useEffect(() => {
     if (!draftKey || loginRedirecting || phase === "household" || finalStartedRef.current) return;
     const { displayName, householdName, selectedPlan, dinnersEnabled, avoidRepeatsEnabled,
-      avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear } = form;
+      avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear, initialGuests, avoid, allergens } = form;
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({ phase, householdMode: form.householdMode, displayName, householdName, selectedPlan,
         dinnersEnabled, avoidRepeatsEnabled, avoidRepeatsWeeks, active, canCook,
-        dinnerActive, dinnerCanCook, birthYear }));
+        dinnerActive, dinnerCanCook, birthYear, initialGuests, avoid, allergens }));
     } catch { /* The in-memory form still works. */ }
   }, [draftKey, form, phase, loginRedirecting]);
 
@@ -559,7 +559,7 @@ export default function ClerkOnboardingPage() {
                     >
                       <span className="kitchen-onboarding-choice-kicker">Opción A</span>
                       <strong>Crear un hogar nuevo</strong>
-                      <p>Empieza con Basic gratis. Podrás invitar a tu familia después.</p>
+                      <p>Empieza con el plan gratuito. Podrás invitar a tu familia después.</p>
                     </button>
                     <button
                       type="button"
@@ -697,7 +697,7 @@ export default function ClerkOnboardingPage() {
               ) : null}
 
               {!canContinueProfile && <small className="kitchen-auth-hint">
-                {!form.displayName.trim() ? "Escribe tu nombre para continuar." : "Elige tu año de nacimiento para continuar."}
+                {!form.displayName.trim() ? "Escribe tu nombre para continuar." : birthYearNum === currentYear-16 ? "Completa tu fecha de nacimiento." : "Elige tu año de nacimiento para continuar."}
               </small>}
               <div className="kitchen-onboarding-footer">
                 {canGoBack ? (
