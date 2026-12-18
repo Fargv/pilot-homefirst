@@ -1126,11 +1126,6 @@ router.post("/clerk/onboarding", async (req, res) => {
         });
         user.householdId = household._id;
 
-        try {
-          await ensureWeekPlan(getWeekStart(new Date()), household._id.toString());
-        } catch (error) {
-          console.error("[clerk/onboarding] No se pudo crear el plan semanal:", error?.message || error);
-        }
         initOnboarding(household._id.toString()).catch((e) =>
           console.error("[onboarding] init failed on clerk register:", e.message)
         );
@@ -1161,6 +1156,15 @@ router.post("/clerk/onboarding", async (req, res) => {
     }
 
     await user.save();
+
+    // The first week must see the owner in the household query.
+    if (onboardingTarget.mode === "create") {
+        try {
+          await ensureWeekPlan(getWeekStart(new Date()), household._id.toString());
+        } catch (error) {
+          console.error("[clerk/onboarding] No se pudo crear el plan semanal:", error?.message || error);
+        }
+    }
 
     // Record consent (GDPR/LOPDGDD) — created once per signup, never deleted.
     if (termsAccepted && privacyAccepted) {

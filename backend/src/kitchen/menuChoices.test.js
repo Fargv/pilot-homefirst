@@ -39,3 +39,18 @@ test("unquoted food stays unknown and package price stays separate from consumpt
     {packs:2,consumedCents:225,checkoutCents:300,remainder:250,currency:"EUR"});
   assert.equal((await estimateBasket([line],{currency:"EUR",country:"ES"})).missing,1);
 });
+
+test("plato de alcachofas para 1, 2 y 4 personas coincide en compra, receta y cocina", async () => {
+  const { displayIngredientQuantity, stepText } = await import("../../../frontend/src/kitchen/utils/recipeScaling.js");
+  const { readScaledIngredientQuantity } = await import("./utils/ingredientQuantities.js");
+  for (const n of [1,2,4]) {
+    for (const [name,amount,unit,scalable] of [["Jamón",150,"g",true],["Burrata",2,"ud",true],["Aceite de oliva",3,"cdas",false],["Limón",1,"ud",false],["Pimienta",0.5,"cdta",false]]) {
+      const item = { name,quantity:{amount,unit,scalable} };
+      const q = readScaledIngredientQuantity(item,{recipe:{baseServings:4}},{attendeeIds:Array(n).fill("a"),servings:4});
+      assert.equal(q.amount,amount*n/4);
+      const display = displayIngredientQuantity(item,4,n);
+      assert.equal(parseFloat(display),q.amount);
+      if (name.startsWith("Aceite")) assert.equal(stepText({text:"Calienta 2 cdas de aceite 3 minutos."},[item],4,n),"Calienta "+display+" de aceite 3 minutos.");
+    }
+  }
+});

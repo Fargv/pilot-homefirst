@@ -13,7 +13,7 @@ import {
   getEffectiveHouseholdId,
   handleHouseholdError
 } from "../householdScope.js";
-import { createOrGetWeekPlan, ensureWeekPlan, findWeekPlan, resetScheduledMealSlots } from "../weekPlanService.js";
+import { restoreMissingDiners, createOrGetWeekPlan, ensureWeekPlan, findWeekPlan, resetScheduledMealSlots } from "../weekPlanService.js";
 import { rebuildShoppingList } from "../shoppingService.js";
 import { CATALOG_SCOPES } from "../utils/catalogScopes.js";
 import { buildManualPlanningDishFilter, buildRandomizableMainDishFilter, resolveDishCatalogForHousehold } from "../utils/dishCatalog.js";
@@ -355,6 +355,7 @@ router.get("/:weekStart", requireAuth, async (req, res) => {
     if (plan) {
       const members = await loadHouseholdMembers(effectiveHouseholdId);
       await cleanupGhostAttendeesInPlan(plan, members, effectiveHouseholdId);
+      await restoreMissingDiners(plan, effectiveHouseholdId);
       for (const day of plan.days || []) {
         const mealType = dayMealType(day);
         const defaultAttendeeIds = buildDefaultAttendeeIds(members, mealType);

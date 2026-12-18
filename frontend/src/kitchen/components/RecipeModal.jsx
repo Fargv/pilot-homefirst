@@ -9,7 +9,7 @@ import { emitOnboardingEvent, ONBOARDING_EVENTS } from "./tour/guidedOnboardingE
 export default function RecipeModal({ dish, targetServings = null, onClose }) {
   const { startSession } = useCookingSession();
   const recipe = dish?.recipe || {};
-  const baseServings = getRecipeBaseServings(recipe);
+  const baseServings = getRecipeBaseServings(dish);
   const initialServings = targetServings ?? getInitialServings({ recipe, dish });
   const [selectedServings, setSelectedServings] = useState(initialServings);
 

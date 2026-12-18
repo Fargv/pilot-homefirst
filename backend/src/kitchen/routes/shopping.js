@@ -866,8 +866,8 @@ router.post("/purchase-sessions/:sessionId/complete", requireAuth, async (req, r
     if (!budgetFeatureEnabled) {
       return res.status(403).json(buildBudgetFeatureUnavailablePayload());
     }
-    const amount = parseAmount(req.body?.amount);
-    if (amount === null) {
+    const amount = req.body?.amount === null ? null : parseAmount(req.body?.amount);
+    if (amount === null && req.body?.amount !== null) {
       return res.status(400).json({ ok: false, error: "Debes indicar un importe válido." });
     }
     const validatedStoreId = await validateStoreSelection(req.body?.storeId, effectiveHouseholdId);

@@ -283,6 +283,7 @@ export async function resolveShoppingItemIngredientData(items, effectiveHousehol
   return { changed, resolvedItems };
 }
 
+import { restoreMissingDiners } from "./weekPlanService.js";
 import { leftoverServings } from "./servings.js";
 
 export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, previousItems = []) {
@@ -290,6 +291,7 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
     buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate })
   );
   if (!plan) return [];
+  await restoreMissingDiners(plan, effectiveHouseholdId);
 
   const dishIds = plan.days.flatMap((day) => [day.mainDishId, day.sideDishId]).filter(Boolean);
   const dishes = await resolveDishCatalogForHousehold({
@@ -316,7 +318,7 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
   const merged = new Map();
   const extras = leftoverServings(plan.days);
   for (const day of plan.days) {
-    if (day?.isLeftovers) {
+    if (day?.isLeftovers || (day.attendanceEdited && !day.attendeeIds?.length && !day.extraGuests)) {
       continue;
     }
     const main = day.mainDishId ? dishMap.get(day.mainDishId.toString()) : null;

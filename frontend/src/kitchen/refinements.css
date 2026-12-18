@@ -199,3 +199,6 @@
   .kitchen-toggle-track, .kitchen-day-attendance-toggle-track { transition: scale 150ms ease-out, background-color 180ms; }
   label:active > :is(.kitchen-toggle-track, .kitchen-day-attendance-toggle-track) { scale: 1.04 .9; }
 }
+#finish-shopping { margin-block: 1rem 6rem; scroll-margin-top: 6rem; display:grid; gap:12px; }
+.lf-stores { display:flex; flex-wrap:wrap; gap:6px; }
+.lf-stores button[aria-pressed=true] { outline:2px solid var(--hf-brand); }

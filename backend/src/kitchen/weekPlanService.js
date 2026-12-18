@@ -232,3 +232,17 @@ export async function addPendingDinnerSlotsToUpcomingPlans(
 
   return { updatedPlans, createdSlots };
 }
+
+// Old Clerk signups could create the whole week before the owner belonged to the household.
+// Explicit absences, guests and previous selections always take precedence.
+export async function restoreMissingDiners(plan, householdId) {
+  const missing = (plan.days || []).filter(d => !d.attendanceEdited && !d.attendeeIds?.length &&
+    !d.extraGuests && !d.attendeeCount && !d.servings);
+  if (!missing.length || !plan.householdId) return;
+  const members = await KitchenUser.find(buildScopedFilter(householdId, {})).select("_id active dinnerActive").lean();
+  for (const day of missing) {
+    const ids = buildDefaultAttendeeIds(members.filter(m => day.mealType !== "dinner" || getMemberDinnerActive(m)));
+    day.attendeeIds = ids;
+    day.servings = day.attendeeCount = ids.length;
+  }
+}

@@ -116,7 +116,7 @@ export function CookingSessionProvider({ children }) {
       executionId:     createExecutionId(),
       recipeName:      dish?.name || "Receta",
       recipeServings:  recipe.servings ?? null,
-      baseServings:    getRecipeBaseServings(recipe),
+      baseServings:    getRecipeBaseServings(dish),
       selectedServings: servings,
       ingredients:     Array.isArray(recipe.ingredients) ? recipe.ingredients : [],
       steps,

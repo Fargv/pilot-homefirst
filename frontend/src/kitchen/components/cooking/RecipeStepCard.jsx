@@ -1,3 +1,4 @@
+import { stepText } from "../../utils/recipeScaling.js";
 import React from "react";
 import RecipeTimer from "./RecipeTimer.jsx";
 import { displayIngredientQuantity } from "../../utils/recipeScaling.js";
@@ -30,7 +31,7 @@ export default function RecipeStepCard({
   checkedIngredients = [],
   onToggleIngredient,
 }) {
-  const { text, html, detectedTimers, title, tips, stepIngredients } = step;
+  const { html, detectedTimers, title, tips, stepIngredients } = step;
   const ingredientRefs = Array.isArray(stepIngredients) ? stepIngredients : [];
 
   return (
@@ -52,7 +53,7 @@ export default function RecipeStepCard({
         {html ? (
           <div className="cm-step-html" dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
-          <p>{text}</p>
+          <p>{stepText(step, allIngredients, baseServings, selectedServings)}</p>
         )}
         {tips && <p className="cm-step-tips">💡 {tips}</p>}
       </div>

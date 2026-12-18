@@ -22,6 +22,7 @@ const UNIT_ALIASES = new Map([
 ]);
 
 function asFiniteAmount(value) {
+  if (value == null || value === "") return null;
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : null;
 }
@@ -69,12 +70,12 @@ function recipeMatchesIngredient(recipeIngredient, ingredient) {
 
 function getRecipeBaseServings(dish) {
   const recipe = dish?.recipe || {};
-  const baseServings = asFiniteAmount(recipe.baseServings ?? recipe.servings);
+  const baseServings = asFiniteAmount(recipe.baseServings ?? recipe.servings ?? dish?.baseServings);
   return baseServings !== null && baseServings > 0 ? baseServings : null;
 }
 
 function scaleAmount(amount, dish, day) {
-  const servings = asFiniteAmount(day?.servings);
+  const servings = asFiniteAmount(day?.attendeeIds?.length || day?.extraGuests ? (day.attendeeIds?.length || 0) + (day.extraGuests || 0) : day?.servings);
   const baseServings = getRecipeBaseServings(dish);
   if (amount === null || servings === null || servings <= 0 || !baseServings) return amount;
   return amount * (servings / baseServings);
@@ -89,7 +90,7 @@ export function readScaledIngredientQuantity(recipeIngredient, dish, day) {
   if (amount === null || !unit) return null;
 
   return {
-    amount: raw.scalable === false ? amount : scaleAmount(amount, dish, day),
+    amount: scaledMeasure(raw, recipeIngredient.name, amount, scaleAmount(amount, dish, day)),
     unit
   };
 }
@@ -225,4 +226,16 @@ export function getQuantityConsolidationKey(item) {
   const identity = getIngredientIdentityKey(item);
   const unit = item?.quantity || item?.unit ? quantityBucket(item.quantity?.unit || item.unit) : "none";
   return `${identity}|${unit}`;
+}
+
+// Measured seasonings in old packs were flagged fixed. Round spoonfuls to eighths
+// (minimum 1/8), lemons to quarters. Unmeasured "al gusto" remains text.
+function scaledMeasure(qty, name, original, scaled) {
+  if (!original || original === scaled) return original;
+  if (/^(aceite|sal|pimienta|lim[oó]n)\b/i.test(name || "")) {
+    const denominator = /^(cdas?|cdtas?|cucharad(?:ita)?s?|pizcas?)$/i.test(qty.unit) ? 8 :
+      /^lim[oó]n/i.test(name) && /^(ud|unidad(?:es)?)$/i.test(qty.unit) ? 4 : 0;
+    return denominator ? Math.max(1, Math.round(scaled * denominator)) / denominator : scaled;
+  }
+  return qty.scalable === false ? original : scaled;
 }

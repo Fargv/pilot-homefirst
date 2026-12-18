@@ -1,3 +1,4 @@
+import { stepText } from "../utils/recipeScaling.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { detectStepIngredients } from "../utils/detectStepIngredients.js";
 import { useEditor, EditorContent } from "@tiptap/react";
@@ -892,7 +893,7 @@ export default function RecipeEditor({
                   {step.title && (
                     <p className="recipe-structured-step-title">{step.title}</p>
                   )}
-                  <p className="recipe-structured-step-text">{step.text}</p>
+                  <p className="recipe-structured-step-text">{stepText(step, recipeIngredients || [], baseServings, displayServings)}</p>
                   {step.hasTimer && step.durationSeconds > 0 && (
                     <span className="recipe-structured-step-timer">
                       ⏱ {step.timerLabel ?? `${Math.round(step.durationSeconds / 60)} min`}

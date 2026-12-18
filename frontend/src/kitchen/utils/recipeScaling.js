@@ -121,9 +121,10 @@ function formatFractionAmount(amount) {
 export function formatScaledQuantityAmount(amount, unit) {
   if (amount === null || amount === undefined || isNaN(amount)) return null;
   const rt = getRoundType(unit);
+  if (/^(cdtas?|cdas?|pizcas?)$/i.test(unit)) return String(+amount.toFixed(3));
 
   if (rt === "weight") {
-    if (amount < 10) return String(+amount.toFixed(1));
+    if (amount < 100) return String(+amount.toFixed(1));
     return String(Math.round(amount));
   }
 
@@ -160,13 +161,13 @@ function formatDisplayUnit(unit, amount) {
  * Leaves the object unchanged when scalable === false or when
  * baseServings / targetServings are missing / equal.
  */
-export function scaleIngredientQuantity(qty, baseServings, targetServings) {
+export function scaleIngredientQuantity(qty, baseServings, targetServings, name) {
   if (!qty || typeof qty !== "object") return qty;
-  if (qty.scalable === false) return qty;
+
   if (typeof qty.amount !== "number" || qty.amount === null) return qty;
   if (!baseServings || !targetServings || baseServings <= 0) return qty;
   if (baseServings === targetServings) return qty;
-  return { ...qty, amount: qty.amount * (targetServings / baseServings) };
+  return { ...qty, amount: scaledMeasure(qty, name, qty.amount, qty.amount * (targetServings / baseServings)) };
 }
 
 export function scaleRecipeIngredients({ ingredients = [], baseServings, targetServings } = {}) {
@@ -204,7 +205,7 @@ export function displayIngredientQuantity(item, baseServings, targetServings) {
 
   if (typeof qty !== "object") return "";
 
-  const scaled = scaleIngredientQuantity(qty, baseServings, targetServings);
+  const scaled = scaleIngredientQuantity(qty, baseServings, targetServings, item.name);
 
   if (scaled.amount === null || scaled.amount === undefined) {
     const parts = [scaled.unit, scaled.note].filter(Boolean);
@@ -318,4 +319,28 @@ export function parseQuantityText(text) {
   }
 
   return null; // Unrecognized unit — don't guess
+}
+
+// Measured seasonings in old packs were flagged fixed. Round spoonfuls to eighths
+// (minimum 1/8), lemons to quarters. Unmeasured "al gusto" remains text.
+function scaledMeasure(qty, name, original, scaled) {
+  if (!original || original === scaled) return original;
+  if (/^(aceite|sal|pimienta|lim[oó]n)\b/i.test(name || "")) {
+    const denominator = /^(cdas?|cdtas?|cucharad(?:ita)?s?|pizcas?)$/i.test(qty.unit) ? 8 :
+      /^lim[oó]n/i.test(name) && /^(ud|unidad(?:es)?)$/i.test(qty.unit) ? 4 : 0;
+    return denominator ? Math.max(1, Math.round(scaled * denominator)) / denominator : scaled;
+  }
+  return qty.scalable === false ? original : scaled;
+}
+
+// Replace only measured ingredients, never cooking times or temperatures.
+export function stepText(step, ingredients, base, people) {
+  const refs = step.ingredientRefs || step.stepIngredients || [];
+  return String(step.text || "").replace(/\b\d+(?:[.,/]\d+)?\s*(?:cdas?|cdtas?|cucharad(?:ita)?s?|gramos?|g|ml|uds?|unidades?)\b(?: de)?\s+([a-záéíóúñ]+)/gi,
+    (match, word) => {
+      const starts = i => i.name?.toLowerCase().split(" ")[0] === word.toLowerCase();
+      const item = ingredients.find(starts);
+      if (!item || (refs.length && !refs.some(starts)) || !item.quantity?.amount) return match;
+      return displayIngredientQuantity(item,base,people) + " de " + word;
+    });
 }
