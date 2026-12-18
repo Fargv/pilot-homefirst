@@ -146,6 +146,6 @@ Notificaremos cambios materiales por correo electrónico con al menos 15 días d
 
 ## 11. CONTACTO
 
-**Correo electrónico privacidad:** privacidad@lunchfyapp.com  
-**Correo electrónico legal:** legal@lunchfyapp.com  
+**Correo electrónico privacidad:** privacidad@lunchfyapp.com
+**Correo electrónico legal:** legal@lunchfyapp.com
 **AEPD:** www.aepd.es · 901 100 099
