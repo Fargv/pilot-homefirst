@@ -783,6 +783,15 @@ export default function ClerkOnboardingPage() {
               </section>
 
               <section className="kitchen-onboarding-section">
+                <h3 className="kitchen-onboarding-section-title">Antes de empezar</h3>
+                <p>{form.displayName.trim()} · {isCreateMode ? (form.householdName?.trim() || "Mi hogar") : "Hogar al que te unes"}</p>
+                <p>{form.active ? "Contaremos contigo para comer." : "Podrás apuntarte a cada comida."}{" "}
+                  {form.canCook ? "Participarás en los turnos de cocina." : "No te asignaremos turnos de cocina."}</p>
+                {isCreateMode && <p>{canUseDinnersFeature(form.selectedPlan) && form.dinnersEnabled ? "Comidas y cenas" : "Solo comidas"}
+                  {form.avoidRepeatsEnabled && (" · Intentaremos no repetir platos durante " + form.avoidRepeatsWeeks + (Number(form.avoidRepeatsWeeks) === 1 ? " semana" : " semanas"))}</p>}
+                <button type="button" className="kitchen-button secondary" disabled={loading} onClick={goBack}>Editar perfil</button>
+              </section>
+              <section className="kitchen-onboarding-section">
                 <h3 className="kitchen-onboarding-section-title">Términos legales</h3>
                 <div className="consent-check-group">
                   <label className="consent-check-label">

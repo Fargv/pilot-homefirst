@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { apiRequest } from "../api.js";
 
 const endpoint = "/api/kitchen/household/preferences/menu";
-const fields = [["likes","Dar prioridad a","Pasta, arroz"], ["avoid","Evitar estas palabras en los platos e ingredientes","Cilantro, coliflor"]];
+const fields = [["likes","Dar prioridad a","Pasta, arroz"], ["avoid","Evitar estas palabras en los platos e ingredientes","Cilantro, coliflor"],
+  ["equipmentToAvoid","Evitar utensilios o aparatos mencionados en el título o los pasos","Horno, freidora de aire"]];
 
 export default function MenuChoices({ manage }) {
   const [values,setValues] = useState(null);

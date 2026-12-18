@@ -285,6 +285,12 @@ async function hydrateLeftoversDishNames(plan, effectiveHouseholdId) {
   }
 }
 
+function usedForLeftovers(plan, day) {
+  return Boolean(day.mainDishId && plan.days.some(d => d.isLeftovers && d.leftoversSourceDate &&
+    isSameDay(d.leftoversSourceDate, day.date) && normalizeMealType(d.leftoversSourceMealType) === dayMealType(day) &&
+    String(d.leftoversSourceDishId) === String(day.mainDishId)));
+}
+
 function findDayByDateAndMeal(plan, date, mealType = "lunch") {
   return (plan?.days || []).find(
     (item) => isSameDay(item.date, date) && dayMealType(item) === normalizeMealType(mealType)
@@ -617,6 +623,10 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Algun comensal no pertenece a este hogar." });
     }
 
+    if ((shouldRemoveOptionalDay || (mainDishId !== undefined && String(mainDishId) !== String(day.mainDishId)) ||
+        (isLeftovers && !day.isLeftovers)) && usedForLeftovers(plan,day)) {
+      return res.status(409).json({error:"Hay una cena que aprovecha este plato. Cambia primero esa cena."});
+    }
     if (shouldRemoveOptionalDay) {
       recordRemovedPlanSlot(plan, date, mealType);
       plan.days = (plan.days || []).filter(
@@ -638,6 +648,7 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       day.cookUserId = req.kitchenUser._id;
     }
     if (cookTiming) day.cookTiming = cookTiming === "same_day" ? "same_day" : "previous_day";
+    if (day.isLeftovers && isLeftovers === false && mainDishId === undefined) day.mainDishId = null;
     if (mainDishId !== undefined) day.mainDishId = mainDishId || null;
     if (sideDishId !== undefined) day.sideDishId = sideDishId || null;
     if (typeof includeMainIngredients === "boolean") {
@@ -797,7 +808,10 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
     ]);
     const attendees = new Set((day.attendeeIds || []).map(String));
     const profiles = [dayHome?.menuChoices, ...dayMembers.filter(m => attendees.has(String(m._id))).map(m => m.menuChoices)];
-    const allEligible = rankDishes(allEligibleRaw, profiles, req.body, formatDateISO(date)).map(r => r.dish);
+    const ranking = rankDishes(allEligibleRaw, profiles, req.body, formatDateISO(date));
+    const allEligible = ranking.map(r => r.dish);
+    const scores = new Map(ranking.map(row => [row.dish, row.score]));
+    const choose = group => pickRandomItem(group.filter(d => scores.get(d) === scores.get(group[0])));
     if (allEligibleRaw.length && !allEligible.length)
       return res.status(422).json({ error:"No hay platos que cumplan las preferencias y los filtros seleccionados." });
     if (!allEligible.length) {
@@ -881,7 +895,7 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
     }
 
     if (candidatesNoDishAndCategoryAndRecent.length) {
-      const dish = pickRandomItem(candidatesNoDishAndCategoryAndRecent);
+      const dish = choose(candidatesNoDishAndCategoryAndRecent);
       return res.json({
         ok: true,
         dish,
@@ -890,7 +904,7 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
     }
 
     if (candidatesNoDishAndCategory.length) {
-      const dish = pickRandomItem(candidatesNoDishAndCategory);
+      const dish = choose(candidatesNoDishAndCategory);
       return res.json({
         ok: true,
         dish,
@@ -899,7 +913,7 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
     }
 
     if (candidatesNoDishAndRecent.length) {
-      const dish = pickRandomItem(candidatesNoDishAndRecent);
+      const dish = choose(candidatesNoDishAndRecent);
       return res.json({
         ok: true,
         dish,
@@ -908,7 +922,7 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
     }
 
     if (candidatesNoDishRepeat.length) {
-      const dish = pickRandomItem(candidatesNoDishRepeat);
+      const dish = choose(candidatesNoDishRepeat);
       return res.json({
         ok: true,
         dish,
@@ -962,7 +976,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       return res.status(403).json({ error: "Las cenas no están incluidas en el plan del hogar." });
     const today = madridDay();
     const targetDays = plan.days.filter(day =>
-      (both || dayMealType(day) === mealType) && canSuggest(day, today, overwriteAll));
+      (both || dayMealType(day) === mealType) && !usedForLeftovers(plan,day) && canSuggest(day, today, overwriteAll));
 
     if (!targetDays.length) {
       return res.json({
@@ -1407,6 +1421,9 @@ router.post("/:weekStart/day/:date/move", requireAuth, async (req, res) => {
       return res.status(404).json({ ok: false, error: "No encontramos los días de origen o destino en esa semana." });
     }
 
+    if (usedForLeftovers(plan,sourceDay) || usedForLeftovers(plan,targetDay) || sourceDay.isLeftovers || targetDay.isLeftovers) {
+      return res.status(409).json({error:"Quita la reserva de sobras antes de intercambiar estos platos."});
+    }
     const cloneIngredientOverrides = (items = []) => (
       Array.isArray(items)
         ? items.map((item) => ({

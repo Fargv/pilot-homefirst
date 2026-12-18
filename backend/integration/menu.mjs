@@ -58,7 +58,9 @@ test("personal and shared preferences, joint generation, scaling and household b
   const leftover = await send(a,date+"?mealType=dinner","PUT",{isLeftovers:true,leftoversSourceDate:"2032-01-05",leftoversSourceMealType:"lunch",leftoversSourceDishId:rice.id});
   assert.equal(leftover.status,200,leftover.error);
   await checkAmount(600);
-  await send(a,date+"?mealType=dinner","PUT",{isLeftovers:false, mainDishId:null});
+  assert.equal((await send(a,date,"PUT",{mainDishId:null})).status,409);
+  await checkAmount(600);
+  assert.equal((await send(a,date+"?mealType=dinner","PUT",{isLeftovers:false})).status,200);
   await checkAmount(300);
   await send(a,prefs,"PUT",{scope:"home",allergens:["milk"]});
   assert.equal((await send(a,week+"/randomize","POST",{both:true,overwriteAll:true})).status,422);

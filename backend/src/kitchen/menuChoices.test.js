@@ -15,6 +15,8 @@ test("choices filter by scope, recipe, pack and unverified evidence before scori
   assert.equal(rankDishes(dishes,[{allergens:["milk"]}]).length,0);
   assert.deepEqual(rankDishes(dishes,[],{},"a"),rankDishes([...dishes].reverse(),[],{},"a"));
   assert.equal(rankDishes(dishes,[],{favorites:["2"]})[0].dish.name,"Sopa");
+  const noOven = parseChoices({equipmentToAvoid:["Horno"]});
+  assert.equal(rankDishes([{name:"Pollo",recipe:{steps:[{text:"Precalienta el horno"}]}}],[noOven]).length,0);
   assert.throws(()=>parseChoices({minutes:-1}));
 });
 test("four servings become six with leftovers, then two without changing sides", () => {

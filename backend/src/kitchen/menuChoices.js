@@ -12,7 +12,7 @@ export function parseChoices(value = {}) {
       throw new Error("Usa como máximo 20 palabras o nombres de hasta 60 caracteres.");
     return [...new Set(words.map(normalize).filter(Boolean))];
   };
-  return { minutes, likes: list("likes"), avoid: list("avoid"), allergens: list("allergens"), diets: list("diets") };
+  return { minutes, equipmentToAvoid:list("equipmentToAvoid"), likes: list("likes"), avoid: list("avoid"), allergens: list("allergens"), diets: list("diets") };
 }
 
 export function rankDishes(dishes, preferences, body = {}, seed = "") {
@@ -23,12 +23,14 @@ export function rankDishes(dishes, preferences, body = {}, seed = "") {
     if (body.packId && String(dish.sourcePackId || "") !== String(body.packId)) return [];
     const ingredients = [...(dish.ingredients || []), ...(dish.recipe?.ingredients || [])];
     const text = normalize([dish.name, ...ingredients.flatMap(i => [i.displayName, i.name, i.canonicalName])].join(" "));
+    const method = normalize([dish.name, JSON.stringify(dish.recipe?.steps || "")].join(" "));
     const minutes = Number(dish.recipe?.prepMinutes || 0) + Number(dish.recipe?.cookMinutes || 0);
     const reasons = [];
     let score = 0;
     for (const profile of profiles) {
       // No evidence verifier is configured yet. A hard restriction must never fall back to a keyword guess.
       if (!isEligibleForHardRestrictions(dish.personalization, profile).eligible) return [];
+      if (profile.equipmentToAvoid?.some(term => method.includes(term))) return [];
       if (profile.avoid?.some(term => text.includes(term))) return [];
       if (profile.likes?.some(term => text.includes(term))) {
         score += 4;
