@@ -1,3 +1,4 @@
+import {preferences,reviewedReceipt} from "../receipt.js";
 import { findShoppingItem } from "../shoppingItemSelection.js";
 import express from "express";
 import { Category } from "../models/Category.js";
@@ -290,7 +291,7 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
     .reduce((acc, item) => {
       const dateKey = toDateGroup(item.purchasedAt);
       const storeKey = item.storeId ? String(item.storeId) : "no-store";
-      const key = `${dateKey}::${storeKey}`;
+      const key = `${dateKey}::${storeKey}::${item.purchaseSessionId || ""}`;
       if (!acc.has(key)) {
         const purchasedByName = item.purchasedBy && isValidObjectId(item.purchasedBy)
           ? purchaserById.get(String(item.purchasedBy)) || "Usuario"
@@ -320,15 +321,18 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
         .filter((id) => id && isValidObjectId(String(id)))
     : [];
   const completedGroupSessions = groupSessionIds.length
-    ? await PurchaseSession.find({ _id: { $in: groupSessionIds }, status: "completed" })
-        .select("_id amount")
+    ? await PurchaseSession.find({ householdId:effectiveHouseholdId, _id: { $in: groupSessionIds }, status: "completed" })
+        .select("_id amount receiptDate")
         .lean()
     : [];
   const completedGroupSessionById = new Map(completedGroupSessions.map((s) => [String(s._id), s]));
 
+  const history = budgetFeatureEnabled ? await PurchaseSession.find({householdId:effectiveHouseholdId,status:"completed"})
+    .sort({completedAt:-1}).limit(30).select("issuer aliases storeId amount").lean() : [];
   return {
     list,
     stores,
+    receiptPreferences: preferences(history,storeById),
     budget,
     featureAvailability: {
       budget: budgetFeatureEnabled
@@ -345,7 +349,9 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
       return {
         ...groupRest,
         purchaseSessionId: budgetFeatureEnabled && purchaseSessionId ? String(purchaseSessionId) : null,
-        sessionAmount: completedSession ? normalizeBudgetNumber(completedSession.amount) : null
+        completed: Boolean(completedSession),
+        receiptDate: completedSession?.receiptDate || null,
+        sessionAmount: completedSession?.amount != null ? normalizeBudgetNumber(completedSession.amount) : null
       };
     }),
     pendingPurchaseSessions: await Promise.all(pendingPurchaseSessions.map((session) => buildPurchaseSessionSummary(session, storeById))),
@@ -871,7 +877,11 @@ router.post("/purchase-sessions/:sessionId/complete", requireAuth, async (req, r
       return res.status(400).json({ ok: false, error: "Debes indicar un importe válido." });
     }
     const validatedStoreId = await validateStoreSelection(req.body?.storeId, effectiveHouseholdId);
+    let receipt;
+    try { receipt=reviewedReceipt(req.body); }
+    catch (err) { return res.status(400).json({ok:false,error:err.message}); }
     const session = await completePurchaseSession({
+      receipt,
       householdId: effectiveHouseholdId,
       sessionId: req.params.sessionId,
       userId: req.kitchenUser._id,
@@ -971,10 +981,15 @@ router.put("/:weekStart/purchased/group-store", requireAuth, async (req, res) =>
     for (const item of list.items) {
       if (item.status !== "purchased") continue;
       if (toDateGroup(item.purchasedAt) !== purchasedDate) continue;
+      if (req.body.sessionId && String(item.purchaseSessionId) !== req.body.sessionId) continue;
+      if ("previousStoreId" in req.body && String(item.storeId || "") !== String(req.body.previousStoreId || "")) continue;
       item.storeId = validatedStoreId;
       changed = true;
     }
 
+    if (changed && isValidObjectId(req.body.sessionId)) {
+      await PurchaseSession.updateOne({_id:req.body.sessionId,householdId:effectiveHouseholdId,weekStart:monday},{$set:{storeId:validatedStoreId}});
+    }
     if (changed) await list.save();
     const payload = await getShoppingPayload(monday, effectiveHouseholdId);
     return res.json({ ok: true, updated: changed, ...payload });

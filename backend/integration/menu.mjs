@@ -70,4 +70,23 @@ test("personal and shared preferences, joint generation, scaling and household b
   await checkAmount(300);
   await send(a,prefs,"PUT",{scope:"home",allergens:["milk"]});
   assert.equal((await send(a,week+"/randomize","POST",{both:true,overwriteAll:true})).status,422);
+
+  const path="/shopping/2032-01-05";
+  const list=await send(a,path,"GET");
+  const ingredient=list.pendingByCategory[0].items[0];
+  const checked=await send(a,path+"/item","PUT",{itemId:ingredient.itemId,canonicalName:ingredient.canonicalName,status:"purchased"});
+  const sessionId=checked.currentPurchaseSession.id;
+  const store=(await send(b,"/shopping/stores","POST",{name:"Mi tienda"})).store;
+  const endpoint="/shopping/purchase-sessions/"+sessionId+"/complete";
+  const details={storeId:store._id,amount:14.11,issuer:"A11111111",aliases:[["arr","arroz"]],receiptDate:"2025-05-28"};
+  assert.equal((await send(a,endpoint,"POST",{...details,receiptDate:"2025-02-31"})).status,400);
+  const completed=await send(a,endpoint,"POST",details);
+  assert.ok(completed.ok,completed.error);
+  const saved=await send(b,path,"GET");
+  assert.equal(saved.purchasedByStoreDay[0].sessionAmount,14.11);
+  assert.equal(saved.purchasedByStoreDay[0].receiptDate,"2025-05-28");
+  assert.equal(saved.receiptPreferences.aliases.arr,"arroz");
+  assert.equal(saved.receiptPreferences.issuers.A11111111,"Mi tienda");
+  assert.equal(saved.currentPurchaseSession,null);
+  assert.equal((await send(a,endpoint,"POST",details)).status,404);
 });

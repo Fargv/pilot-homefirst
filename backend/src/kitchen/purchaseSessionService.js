@@ -161,7 +161,7 @@ export async function markPurchaseSessionPendingConfirmation({ householdId, sess
   return session;
 }
 
-export async function completePurchaseSession({ householdId, sessionId, userId, storeId = null, amount }) {
+export async function completePurchaseSession({ householdId, sessionId, userId, storeId = null, amount, receipt = {} }) {
   const session = await PurchaseSession.findOne({
     _id: sessionId,
     householdId,
@@ -169,6 +169,7 @@ export async function completePurchaseSession({ householdId, sessionId, userId, 
   });
   if (!session) return null;
 
+  Object.assign(session, receipt);
   session.status = "completed";
   session.storeId = storeId || null;
   session.amount = amount;
