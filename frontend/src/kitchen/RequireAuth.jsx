@@ -90,7 +90,7 @@ export default function RequireAuth({
     );
   }
 
-  if (!isAuthenticated && lastAuthError && (lastAuthError.status >= 500 || ["NETWORK_ERROR", "INVALID_RESPONSE"].includes(lastAuthError.code))) {
+  if (!isAuthenticated && lastAuthError && (lastAuthError.status >= 500 || ["NETWORK_ERROR", "INVALID_RESPONSE", "TIMEOUT"].includes(lastAuthError.code))) {
     return <ClerkApiUnavailableScreen network onRetry={() => refreshUser({ authMode: clerkSignedIn ? "clerk" : "auto" })} />;
   }
 

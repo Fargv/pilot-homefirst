@@ -1,4 +1,4 @@
-const SHOP_SHELL = "lf-shop-v1";
+const SHOP_SHELL = "lf-shop-v2";
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(SHOP_SHELL).then(cache => cache.addAll(["/compra-offline.html", "/compra-local.js"])));
 });
