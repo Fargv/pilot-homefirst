@@ -1137,7 +1137,6 @@ export default function DishesPage() {
               <input
                 className="phdr-search-input"
                 type="search"
-                aria-label={isIngredientsTab ? "Buscar producto" : "Buscar por plato o producto"}
                 placeholder="Buscar"
                 value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm}
                 onChange={(event) =>
