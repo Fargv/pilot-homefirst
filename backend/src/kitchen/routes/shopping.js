@@ -528,6 +528,21 @@ router.delete("/:weekStart/items/:itemId", requireAuth, async (req, res) => {
   }
 });
 
+// Counts only. Physical quantities come from recipes and are never multiplied here.
+export async function changeOccurrences(householdId, weekStart, id, delta) {
+  const itemId = new KitchenShoppingList.base.Types.ObjectId(id);
+  const items = { $map: { input: "$items", as: "row", in: {
+    $cond: [{ $eq: ["$$row.itemId", itemId] },
+      { $mergeObjects: ["$$row", { occurrences: { $add: [{ $ifNull: ["$$row.occurrences", 1] }, delta] } }] },
+      "$$row"]
+  } } };
+  const result = await KitchenShoppingList.updateOne({ householdId, weekStart, "items.itemId": itemId },
+    [{ $set: { items: { $filter: { input: items, as: "row", cond: { $or: [
+      { $ne: ["$$row.itemId", itemId] }, { $gt: ["$$row.occurrences", 0] }
+    ] } } }, __v: { $add: [{ $ifNull: ["$__v", 0] }, 1] } } }], { updatePipeline: true });
+  return result.matchedCount;
+}
+
 router.put("/:weekStart/items/:itemId/occurrences", requireAuth, async (req, res) => {
   try {
     const weekStart = parseISODate(req.params.weekStart);
@@ -540,26 +555,11 @@ router.put("/:weekStart/items/:itemId/occurrences", requireAuth, async (req, res
 
     const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
     const monday = getWeekStart(weekStart);
-    const list = await ensureShoppingList(monday, effectiveHouseholdId);
-    await repairShoppingListItems(list, effectiveHouseholdId, {
-      context: "update-item-occurrences"
-    });
-
-    const index = list.items.findIndex((item) => String(item.itemId || item._id || "") === String(req.params.itemId));
-    if (index === -1) {
-      return res.status(404).json({ ok: false, error: "Item no encontrado en la lista." });
+    if (!/^[a-f0-9]{24}$/i.test(req.params.itemId) || !Number.isSafeInteger(delta)) {
+      return res.status(400).json({ ok: false, error: "Cantidad o producto no válido." });
     }
-
-    const item = list.items[index];
-    const nextOccurrences = Number(item.occurrences || 1) + delta;
-
-    if (nextOccurrences <= 0) {
-      list.items.splice(index, 1);
-    } else {
-      item.occurrences = Math.max(1, Math.trunc(nextOccurrences));
-    }
-
-    await list.save();
+    const updated = await changeOccurrences(effectiveHouseholdId, monday, req.params.itemId, delta);
+    if (!updated) return res.status(404).json({ ok: false, error: "El producto ya no está en la lista." });
     const payload = await getShoppingPayload(monday, effectiveHouseholdId);
     return res.json({ ok: true, ...payload });
   } catch (error) {

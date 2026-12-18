@@ -4242,21 +4242,24 @@ function BitesEconomySection({ householdContext, onClearHouseholdContext }) {
     }
   };
 
+  const grantAttempt = useRef(null);
+  async function sendAdjustment(payload) {
+    const key = JSON.stringify(payload);
+    if (grantAttempt.current?.key !== key) grantAttempt.current = { key, requestId: crypto.randomUUID() };
+    const attempt = grantAttempt.current;
+    const data = await apiRequest("/api/kitchen/bites/admin/grant", {
+      method: "POST", body: JSON.stringify({ ...payload, requestId: attempt.requestId })
+    });
+    if (grantAttempt.current === attempt) grantAttempt.current = null;
+    return data;
+  }
   const submitGrant = async () => {
     setSavingGrant(true);
     setGrantMsg("");
     try {
-      const res = await apiRequest("/api/kitchen/bites/admin/grant", {
-        method: "POST",
-        body: JSON.stringify({
-          householdId: grantForm.householdId,
-          amount: Number(grantForm.amount),
-          bucket: grantForm.bucket,
-          reason: grantForm.reason
-        })
-      });
+      const res = await sendAdjustment({ ...grantForm, amount: Number(grantForm.amount) });
       const w = res.wallet;
-      setGrantMsg(`OK — gratuitos: ${w?.freeBitesBalance ?? "?"} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
+      setGrantMsg(`Ajuste aplicado: ${res.applied ?? grantForm.amount} Bites · gratuitos: ${w?.freeBitesBalance ?? "?"} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
       await load();
     } catch (err) {
       setGrantMsg(`Error: ${err.message}`);
@@ -4273,12 +4276,9 @@ function BitesEconomySection({ householdContext, onClearHouseholdContext }) {
     setResettingFree(true);
     setGrantMsg("");
     try {
-      const res = await apiRequest("/api/kitchen/bites/admin/grant", {
-        method: "POST",
-        body: JSON.stringify({ householdId, amount: -current, bucket: "free", reason: "Reset bites gratuitos (admin)" })
-      });
+      const res = await sendAdjustment({ householdId, amount: -current, bucket: "free", reason: "Reset bites gratuitos (admin)" });
       const w = res.wallet;
-      setGrantMsg(`Vaciado — gratuitos: ${w?.freeBitesBalance ?? 0} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
+      setGrantMsg(`Saldo actualizado · gratuitos: ${w?.freeBitesBalance ?? 0} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
       await load();
     } catch (err) {
       setGrantMsg(`Error: ${err.message}`);

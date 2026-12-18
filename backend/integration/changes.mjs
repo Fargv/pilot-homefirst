@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import mongoose from "mongoose";
+import { Household } from "../src/kitchen/models/Household.js";
+import { BitesTransaction } from "../src/kitchen/models/BitesTransaction.js";
+import { KitchenShoppingList } from "../src/kitchen/models/KitchenShoppingList.js";
+import { adminGrantBites, getBitesConfig } from "../src/kitchen/bitesService.js";
+import { changeOccurrences } from "../src/kitchen/routes/shopping.js";
+
+test("concurrent grants, replays, reductions and independent shopping counts", async t => {
+  assert.equal(process.env.NODE_ENV, "test");
+  const name = "hf_operations_" + new mongoose.Types.ObjectId();
+  await mongoose.connect(`mongodb://127.0.0.1:${Number(process.env.TEST_MONGO_PORT || 27017)}/${name}?directConnection=true`);
+  t.after(async () => {
+    if (mongoose.connection.name === name) await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  const actor = new mongoose.Types.ObjectId();
+  const home = await Household.create({ name: "QA", ownerUserId: actor, freeBitesBalance: 480 });
+  await getBitesConfig();
+  await BitesTransaction.init();
+  const adjust = (n, key) => adminGrantBites(home.id, n, "free", "QA adjustment", actor, key);
+  const receipts = await Promise.all(["first-001","first-002","first-001"].map(key => adjust(15, key)));
+  assert.equal(String(receipts[0].transaction.id), String(receipts[2].transaction.id));
+  assert.equal((await Household.findById(home.id)).freeBitesBalance, 500);
+  assert.equal((await BitesTransaction.find()).reduce((s,r)=>s+r.amount,0), 20);
+  await assert.rejects(adjust(7, "first-001"), { statusCode: 409 });
+  assert.equal((await adjust(-900, "remove-01")).applied, -500);
+  assert.equal((await adjust(-900, "remove-02")).applied, 0);
+  assert.equal((await Household.findById(home.id)).totalBitesSpent, 500);
+  const week = new Date("2026-12-14");
+  const list = await KitchenShoppingList.create({ householdId: home.id, weekStart: week,
+    items: [{ displayName:"Ajo",canonicalName:"ajo",occurrences:1 },{displayName:"Pan",canonicalName:"pan"}] });
+  const id = list.items[0].itemId;
+  await Promise.all(Array.from({length:12}, () => changeOccurrences(home.id,week,id,1)));
+  assert.equal(await changeOccurrences(actor,week,id,1),0);
+  assert.equal((await KitchenShoppingList.findById(list.id)).items[0].occurrences,13);
+  await changeOccurrences(home.id,week,id,-13);
+  assert.deepEqual((await KitchenShoppingList.findById(list.id)).items.map(i=>i.canonicalName),["pan"]);
+});

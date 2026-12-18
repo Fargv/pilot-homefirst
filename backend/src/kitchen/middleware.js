@@ -50,9 +50,9 @@ export function createToken(user) {
 
 async function authenticateLegacyToken(token) {
   try {
-    const payload = jwt.verify(token, config.jwtSecret);
+    const payload = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] });
     const user = await KitchenUser.findById(payload.sub);
-    if (!user) return null;
+    if (!user || user.isPlaceholder || user.hasLogin === false || user.type === "placeholder") return null;
 
     return {
       authType: "legacy",
@@ -131,6 +131,8 @@ export function requireRole(...roles) {
     if (!req.kitchenUser) return res.status(401).json({ ok: false, error: "No hay sesión activa." });
     if (req.kitchenUser.globalRole === "diod") return next();
 
+    // Household administrators share day-to-day settings, as in SettingsPage.
+    // Ownership transfers must check ownerUserId separately.
     const normalizedRoles = roles.map((role) => normalizeRoleForAuthorization(role));
     const userRole = normalizeRoleForAuthorization(req.kitchenUser.role);
     if (!normalizedRoles.includes(userRole)) {

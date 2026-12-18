@@ -417,58 +417,41 @@ export async function grantPurchasedBites(householdId, amount, reason, metadata 
   };
 }
 
-export async function adminGrantBites(householdId, amount, bucket, reason, adminUserId) {
-  if (!["free", "purchased"].includes(bucket)) {
-    throw Object.assign(new Error("bucket debe ser 'free' o 'purchased'."), { statusCode: 400 });
-  }
-  if (typeof amount !== "number" || amount === 0 || !Number.isFinite(amount)) {
-    throw Object.assign(new Error("amount debe ser un número no-cero."), { statusCode: 400 });
-  }
+export function effectiveAdjustment(balance, amount, ceiling = Infinity) {
+  return amount > 0 ? Math.min(amount, Math.max(0, ceiling - balance)) : -Math.min(balance, -amount) || 0;
+}
 
-  const household = await Household.findById(householdId).lean();
-  if (!household) throw Object.assign(new Error("Hogar no encontrado."), { statusCode: 404 });
-
+export async function adminGrantBites(householdId, amount, bucket, reason, adminUserId, requestId = crypto.randomUUID()) {
+  if (!["free", "purchased"].includes(bucket) || !Number.isSafeInteger(amount) || !amount ||
+      typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{8,100}$/.test(requestId)) {
+    throw Object.assign(new Error("Revisa el tipo de saldo y la cantidad entera de Bites."), { statusCode: 400 });
+  }
+  const key = `admin:${householdId}:${adminUserId}:${requestId}`;
   const config = await getBitesConfig();
-  const plan = normalizeSubscriptionPlan(household.subscriptionPlan);
-
-  let newFree = household.freeBitesBalance ?? 0;
-  let newPurchased = household.purchasedBitesBalance ?? 0;
-  let newSpent = household.totalBitesSpent ?? 0;
-
-  if (bucket === "free") {
-    if (amount > 0) {
-      const maxCarryOver = getMaxCarryOver(config, plan);
-      newFree = Math.min(newFree + amount, maxCarryOver);
-    } else {
-      newFree = Math.max(0, newFree + amount);
+  // Keep the receipt and balance in one transaction. Retry write conflicts with a fresh balance.
+  return Household.db.transaction(async session => {
+    const household = await Household.findById(householdId).session(session).lean();
+    if (!household) throw Object.assign(new Error("Hogar no encontrado."), { statusCode: 404 });
+    const existing = await BitesTransaction.findById(transactionIdFor(key)).session(session);
+    if (existing) {
+      if (existing.metadata?.requestedAmount !== amount || existing.metadata.bucket !== bucket || existing.reason !== reason)
+        throw Object.assign(new Error("Esta operación ya se usó para otro ajuste."), { statusCode: 409 });
+      return { wallet: getWalletFromHousehold(household), transaction: { id: existing._id }, applied: existing.amount };
     }
-  } else {
-    newPurchased = Math.max(0, newPurchased + amount);
-  }
-
-  if (amount < 0) {
-    newSpent += Math.abs(amount);
-  }
-
-  await Household.updateOne(
-    { _id: household._id },
-    { $set: { freeBitesBalance: newFree, purchasedBitesBalance: newPurchased, totalBitesSpent: newSpent } }
-  );
-
-  const txType = amount > 0 ? "admin_grant" : "admin_remove";
-  const transaction = await BitesTransaction.create({
-    householdId: household._id,
-    type: txType,
-    amount,
-    balanceAfterFree: newFree,
-    balanceAfterPurchased: newPurchased,
-    reason: reason || `Admin ${txType}`,
-    createdBy: adminUserId || null,
-    metadata: { bucket }
+    const field = bucket === "free" ? "freeBitesBalance" : "purchasedBitesBalance";
+    const limit = bucket === "free" ? getMaxCarryOver(config, household.subscriptionPlan) : Infinity;
+    const applied = effectiveAdjustment(household[field] ?? 0, amount, limit);
+    if (!Number.isSafeInteger((household[field] ?? 0) + applied))
+      throw Object.assign(new Error("La cantidad supera el límite."), { statusCode: 400 });
+    const updated = await Household.findByIdAndUpdate(householdId,
+      { $inc: { [field]: applied, totalBitesSpent: Math.max(0, -applied) } },
+      { session, returnDocument: "after" }).lean();
+    const wallet = getWalletFromHousehold(updated);
+    const [receipt] = await BitesTransaction.create([{
+      _id: transactionIdFor(key), householdId, type: amount > 0 ? "admin_grant" : "admin_remove",
+      amount: applied, balanceAfterFree: wallet.freeBitesBalance, balanceAfterPurchased: wallet.purchasedBitesBalance,
+      reason, createdBy: adminUserId, metadata: { idempotencyKey: key, bucket, requestedAmount: amount, actualAmount: applied }
+    }], { session });
+    return { wallet, transaction: { id: receipt._id }, applied };
   });
-
-  return {
-    wallet: getWalletFromHousehold({ ...household, freeBitesBalance: newFree, purchasedBitesBalance: newPurchased, totalBitesSpent: newSpent }),
-    transaction: { id: transaction._id }
-  };
 }
