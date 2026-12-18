@@ -1,3 +1,4 @@
+import { priceTable, publicPack } from "../utils/catalogDisplay.js";
 import { useNavigate } from "react-router-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countUp, glowPulse } from "../motion.js";
@@ -304,7 +305,7 @@ function CatalogBitesStore({ bundles, onClose, onBuyBundle }) {
               </button>
             </div>
           )) : (
-            <div className="catalog-bites-store-empty">No hay bundles activos ahora mismo.</div>
+            <div className="catalog-bites-store-empty">Ahora mismo no hay recargas disponibles.</div>
           )}
         </div>
 
@@ -341,7 +342,7 @@ function InsufficientBitesModal({ pack, onClose, onBuyBites, onPayDirect }) {
           </button>
           {canPayDirect ? (
             <button type="button" className="kitchen-btn" onClick={() => onPayDirect(pack)}>
-              Pagar {formatPrice(directPrice)}
+              Compra directa por {formatPrice(directPrice)}
             </button>
           ) : null}
           <button type="button" className="kitchen-btn" onClick={onClose}>Cerrar</button>
@@ -394,7 +395,7 @@ function getPackPriceLine(entitlement = {}) {
   const hasBites = bitesCost > 0 && (canRedeemWithBites || entitlement.needsBitesPurchase || !entitlement.canPayDirect);
   const hasDirect = directPrice > 0 && entitlement.canPayDirect;
   if (canRedeemWithBites) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"}`;
-  if (hasBites && hasDirect) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"} · o ${formatPrice(directPrice)}`;
+  if (hasBites && hasDirect) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"} · compra directa por ${formatPrice(directPrice)}`;
   if (hasBites) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"}`;
   if (hasDirect) return formatPrice(directPrice);
   return "";
@@ -408,7 +409,7 @@ function PackPriceLine({ entitlement }) {
   const hasDirect = directPrice > 0 && entitlement?.canPayDirect;
   if (canRedeemWithBites) return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"}</>;
   if (hasBites && hasDirect) {
-    return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"} · o {formatPrice(directPrice)}</>;
+    return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"} · compra directa por {formatPrice(directPrice)}</>;
   }
   if (hasBites) return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"}</>;
   if (hasDirect) return <>{formatPrice(directPrice)}</>;
@@ -659,6 +660,9 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
 
         <div className="pk2-modal-body">
           <h2 className="pk2-modal-title">{pack.title}</h2>
+          {pack.reference && !entitlement.isFree && !entitlement.owned && !entitlement.includedInPlan ?
+            <p>Recarga de {pack.entitlement?.bitesCost ?? pack.bitesCost} Bites: {formatPrice(pack.reference / 100)}. El precio de compra directa puede ser distinto.</p> : null}
+          <small>Información culinaria. Revisa los ingredientes y las posibles trazas.</small>
           {pack.subtitle ? <p className="pk2-modal-subtitle">{pack.subtitle}</p> : null}
           {pack.description ? <p className="pk2-modal-desc">{pack.description}</p> : null}
 
@@ -916,7 +920,8 @@ export default function CatalogPage() {
     setError("");
     try {
       const data = await fetchCached(catalogQuery(user));
-      setPacks(data.packs || []);
+      const prices = priceTable(data.bitesConfig?.bundles || []);
+      setPacks((data.packs || []).map(pack => publicPack(pack, prices)));
       setPlan(data.plan || "basic");
       if (data.wallet) setWallet(data.wallet);
       if (data.bitesConfig) setBitesConfig(data.bitesConfig);
@@ -1255,6 +1260,7 @@ export default function CatalogPage() {
             </div>
           )}
         </PageHeader>
+        <p className="kitchen-muted">Las recetas son ideas para cocinar. No sustituyen el asesoramiento médico o nutricional. Revisa los ingredientes antes de cocinar.</p>
 
         {!loading && error && (
           <div className="kitchen-alert error catalog-error" role="alert">{error}
