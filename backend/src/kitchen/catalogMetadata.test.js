@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { catalogMetadataHash, catalogRecipeContentHash, copyPersonalizationFromTemplate } from "./catalogMetadata.js";
+import { recipeMeasures, catalogMetadataHash, catalogRecipeContentHash, copyPersonalizationFromTemplate } from "./catalogMetadata.js";
 
 const normalize = (template) => ({ name: template.name, isDinner: Boolean(template.isDinner), ingredients: template.ingredients || [] });
 
@@ -31,4 +31,11 @@ test("template copy round-trips metadata while preserving customization and over
   assert.equal(copied.userModified, true);
   assert.equal(copied.masterId, "master-1");
   assert.equal(copied.scope, "override");
+});
+
+test("template installation keeps reference yield and times, including zero", () => {
+  assert.deepEqual(recipeMeasures({baseServings:6, servings:4, prepMinutes:0, cookMinutes:25}),
+    {servings:6, prepMinutes:0, cookMinutes:25});
+  assert.equal(recipeMeasures({servings:2}).servings,2);
+  assert.equal(recipeMeasures(null).servings,null);
 });

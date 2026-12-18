@@ -41,3 +41,13 @@ export function catalogRecipeContentHash(template = {}) {
 function createHash(value) {
   return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
+
+// KitchenDish stores the reference yield as servings, older packs also use baseServings.
+export function recipeMeasures(recipe = {}) {
+  const values = recipe || {};
+  return {
+    servings: values.baseServings > 0 ? values.baseServings : values.servings || null,
+    prepMinutes: values.prepMinutes ?? null,
+    cookMinutes: values.cookMinutes ?? null
+  };
+}

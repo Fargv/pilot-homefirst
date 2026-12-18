@@ -1,3 +1,4 @@
+import { recipeMeasures } from "../catalogMetadata.js";
 import express from "express";
 import mongoose from "mongoose";
 import crypto from "crypto";
@@ -85,9 +86,7 @@ function dishFieldsFromCatalogTemplate(template) {
     recipe: {
       ingredients: Array.isArray(template.recipe?.ingredients) ? template.recipe.ingredients : [],
       steps: template.recipe?.steps ?? null,
-      servings: template.recipe?.servings || null,
-      prepMinutes: template.recipe?.prepMinutes || null,
-      cookMinutes: template.recipe?.cookMinutes || null
+      ...recipeMeasures(template.recipe)
     }
   };
 }

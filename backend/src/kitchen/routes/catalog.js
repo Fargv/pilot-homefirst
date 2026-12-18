@@ -41,7 +41,7 @@ import {
 import { unlockPackWithBites } from "../bitesPackUnlockCore.js";
 import { syncPackToStripe, isStripeSyncAvailable } from "../stripeSync.js";
 import { assertValidPersonalization } from "../personalizationContract.js";
-import { catalogMetadataHash, copyPersonalizationFromTemplate } from "../catalogMetadata.js";
+import { recipeMeasures, catalogMetadataHash, copyPersonalizationFromTemplate } from "../catalogMetadata.js";
 import { propagatePublishedCatalogTemplates } from "../catalogSync.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -155,8 +155,7 @@ function dishFieldsFromTemplate(template, robotType = null) {
     recipe: {
       ingredients: Array.isArray(template.recipe?.ingredients) ? template.recipe.ingredients : [],
       steps,
-      servings: template.recipe?.servings || null,
-      baseServings: template.recipe?.baseServings || null
+      ...recipeMeasures(template.recipe)
     }
   });
 }
