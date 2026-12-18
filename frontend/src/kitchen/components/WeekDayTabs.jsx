@@ -1,7 +1,8 @@
 import React from "react";
+import { usePillGlide } from "../hooks/usePillGlide.js";
 
 const DAY_ABBR = ["D", "L", "M", "X", "J", "V", "S"];
-const DAY_LONG = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+const DAY_LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
 function parseDayKey(isoKey) {
   const [year, month, day] = String(isoKey || "").split("-").map(Number);
@@ -26,6 +27,7 @@ export default function WeekDayTabs({
   onSelectDay,
   weekendChips = null,
 }) {
+  const glide = usePillGlide(selectedDay);
   const hasSat = weekendChips?.hasSaturday ?? false;
   const hasSun = weekendChips?.hasSunday ?? false;
   const busy = weekendChips?.busy ?? false;
@@ -51,7 +53,7 @@ export default function WeekDayTabs({
   };
 
   return (
-    <div className="kitchen-weekday-tabs" role="tablist" aria-label="Dias de la semana">
+    <div ref={glide} className="kitchen-weekday-tabs lf-glide" role="tablist" aria-label="Días de la semana">
       {days.map((day) => {
         const dayKey = day?.date?.slice(0, 10);
         if (!dayKey) return null;

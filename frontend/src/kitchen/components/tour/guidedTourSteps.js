@@ -283,7 +283,20 @@ export const TOUR_STEPS = [
 
 // Steps counted in the "3/12" progress indicator (welcome + finish excluded),
 // after applying skipIf against the runtime context.
+// Keep the full sequence available to households already partway through it.
+export const QUICK_TOUR = [
+  { id: "quick-welcome", kind: "welcome", route: "/kitchen/semana",
+    title: "Tu primera semana", command: "Te enseñamos dónde elegir platos, preparar la compra y guardar tus recetas." },
+  { id: "quick-week", route: "/kitchen/semana", target: "week-controls",
+    title: "Organiza la semana", command: "Elige la semana y añade un plato a cada día. Ajusta los comensales para calcular las cantidades." },
+  { id: "quick-shopping", placement: "top", target: () => ['a[href="/kitchen/compra"]', '[data-tour-id="nav-compra"]'],
+    title: "Lista de la compra", command: "Aquí encontrarás la compra del menú. Marca lo que ya tienes y añade lo que falte." },
+  { id: "quick-dishes", placement: "top", target: () => ['a[href="/kitchen/platos"]', '[data-tour-id="nav-platos"]'],
+    title: "Mi Cocina", command: "Empieza con los platos incluidos o crea los tuyos. El corazón guarda favoritos en este dispositivo." }
+];
+
 export function getActiveSteps(ctx = {}) {
+  if (ctx.quick) return QUICK_TOUR;
   return TOUR_STEPS.filter((s) => !(typeof s.skipIf === "function" && s.skipIf(ctx)));
 }
 

@@ -84,14 +84,19 @@ export function GuidedTourProvider({ children }) {
   // ── Auto-launch / resume ────────────────────────────────────────────────────
   useEffect(() => {
     if (launchedRef.current || isTourActive) return;
-    if (!user || !tour || !globallyEnabled || !onKitchenRoute) return;
+    if (!user || user.consentAcceptedAt === null || !tour || !globallyEnabled || !onKitchenRoute) return;
     if (tour.status !== "pending" && tour.status !== "active") return;
 
-    launchedRef.current = true;
+    let cancelled = false;
     // Small delay: lets first paint + consent gate settle before the overlay.
     const timer = setTimeout(async () => {
-      const demo = await findOnboardingRecipeApi();
+
+      const quick = tour.status === "pending" || tour.currentStepId?.startsWith("quick-") ||
+        (!tour.currentStepId && !tour.currentStepIndex);
+      const demo = quick ? null : await findOnboardingRecipeApi();
+      if (cancelled) return;
       const nextCtx = {
+        quick,
         demoRecipe: demo?.dish ?? null,
         demoRecipeHasTimer: Boolean(demo?.hasTimer),
         demoRecipeIsPreferred: Boolean(demo?.matchedPreferred)
@@ -102,12 +107,14 @@ export function GuidedTourProvider({ children }) {
         ? Math.min(Math.max(tour.currentStepIndex || 0, 0), steps.length - 1)
         : 0;
       if (tour.status === "pending") await startTourApi();
+      if (cancelled) return;
       setActionDone(false);
+      launchedRef.current = true;
       setStepIndex(resumeIndex);
       setIsTourActive(true);
       // The onboarding recipe SHOULD always exist (backend seeds a master
       // "Pollo al horno") — report as a data issue when it doesn't.
-      if (!demo?.matchedPreferred) {
+      if (!quick && !demo?.matchedPreferred) {
         progressTourApi({
           currentStepId: steps[resumeIndex]?.id,
           missingTarget: demo
@@ -116,7 +123,11 @@ export function GuidedTourProvider({ children }) {
         });
       }
     }, 900);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+
+    };
   }, [user, tour, globallyEnabled, onKitchenRoute, isTourActive]);
 
   // Reset launch guard on logout so a different account can get its own tour.
@@ -149,6 +160,7 @@ export function GuidedTourProvider({ children }) {
         return;
       }
       if (nextIndex >= activeSteps.length) {
+        await completeTourApi();
         endTour();
         return;
       }
@@ -214,8 +226,8 @@ export function GuidedTourProvider({ children }) {
       let el = null;
       if (routeReady) {
         for (const selector of selectors) {
-          const found = document.querySelector(selector);
-          if (found && isElementVisible(found)) { el = found; break; }
+          const found = [...document.querySelectorAll(selector)].find(isElementVisible);
+          if (found) { el = found; break; }
         }
       }
       if (el) {
@@ -225,7 +237,7 @@ export function GuidedTourProvider({ children }) {
         try {
           // Bottom-of-screen targets come up to the center so the bubble has
           // room around them (clear of sticky header and bottom nav).
-          el.scrollIntoView({ block: "center", behavior: "smooth" });
+          el.scrollIntoView({ block: "nearest", behavior: "instant" });
         } catch { /* older browsers */ }
         return;
       }
@@ -235,8 +247,8 @@ export function GuidedTourProvider({ children }) {
       }
     };
 
-    tryResolve();
     pollTimerRef.current = setInterval(tryResolve, TARGET_POLL_MS);
+    tryResolve();
     return () => clearInterval(pollTimerRef.current);
     // location.pathname included so we re-check right after navigation lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps

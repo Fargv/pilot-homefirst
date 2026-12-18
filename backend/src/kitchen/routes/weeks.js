@@ -862,6 +862,15 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
     });
     const candidatesNoDishAndRecent = candidatesNoDishRepeat.filter((dish) => !recentDishIds.has(String(dish._id)));
 
+    if (req.body?.alternatives === true) {
+      // Only return IDs. The client already has the household's visible recipes.
+      const ids = [...new Set([
+        ...candidatesNoDishAndCategoryAndRecent, ...candidatesNoDishAndCategory,
+        ...candidatesNoDishAndRecent, ...candidatesNoDishRepeat
+      ].map(dish => String(dish._id)))];
+      return res.json({ ok: true, ids });
+    }
+
     if (candidatesNoDishAndCategoryAndRecent.length) {
       const dish = pickRandomItem(candidatesNoDishAndCategoryAndRecent);
       return res.json({
@@ -1410,6 +1419,7 @@ router.post("/:weekStart/day/:date/move", requireAuth, async (req, res) => {
       leftoversSourceDishName: sourceDay.leftoversSourceDishName || null,
       ingredientOverrides: cloneIngredientOverrides(sourceDay.ingredientOverrides),
       baseIngredientExclusions: normalizeBaseIngredientExclusions(sourceDay.baseIngredientExclusions),
+      attendanceEdited: sourceDay.attendanceEdited,
       attendeeIds: cloneAttendeeIds(sourceDay.attendeeIds),
       extraGuests: normalizeExtraGuests(sourceDay.extraGuests)
     };
@@ -1431,12 +1441,14 @@ router.post("/:weekStart/day/:date/move", requireAuth, async (req, res) => {
       leftoversSourceDishName: targetDay.leftoversSourceDishName || null,
       ingredientOverrides: cloneIngredientOverrides(targetDay.ingredientOverrides),
       baseIngredientExclusions: normalizeBaseIngredientExclusions(targetDay.baseIngredientExclusions),
+      attendanceEdited: targetDay.attendanceEdited,
       attendeeIds: cloneAttendeeIds(targetDay.attendeeIds),
       extraGuests: normalizeExtraGuests(targetDay.extraGuests)
     };
 
     sourceDay.cookUserId = targetSnapshot.cookUserId;
     sourceDay.cookTiming = targetSnapshot.cookTiming;
+    sourceDay.attendanceEdited = targetSnapshot.attendanceEdited;
     sourceDay.servings = targetSnapshot.servings;
     sourceDay.mainDishId = targetSnapshot.mainDishId;
     sourceDay.includeMainIngredients = targetSnapshot.includeMainIngredients;
@@ -1453,6 +1465,7 @@ router.post("/:weekStart/day/:date/move", requireAuth, async (req, res) => {
 
     targetDay.cookUserId = sourceSnapshot.cookUserId;
     targetDay.cookTiming = sourceSnapshot.cookTiming;
+    targetDay.attendanceEdited = sourceSnapshot.attendanceEdited;
     targetDay.servings = sourceSnapshot.servings;
     targetDay.mainDishId = sourceSnapshot.mainDishId;
     targetDay.includeMainIngredients = sourceSnapshot.includeMainIngredients;

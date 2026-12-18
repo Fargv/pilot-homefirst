@@ -15,72 +15,10 @@ import { canUseDinnersFeature } from "../subscription.js";
 const BASIC_PLAN = "basic";
 const LOGIN_PATH = "/login";
 
-// Steps 1 (Cuenta) and 2 (Verificación) are now handled externally by Clerk.
-// This page starts at step Hogar (household).
-const STEP_LABELS = [
-  { step: 1, label: "Hogar", short: "Hogar" },
-  { step: 2, label: "Plan", short: "Plan" },
-  { step: 3, label: "Perfil", short: "Perfil" },
-  { step: 4, label: "Preferencias", short: "Prefs." },
-];
-
-const PHASE_STEP = {
-  household: 1,
-  plan: 2,
-  profile: 3,
-  preferences: 4,
-};
-
-const PHASE_TITLE = {
-  household: "Tu hogar",
-  plan: "Elige tu plan",
-  profile: "Tu perfil",
-  preferences: "Tus preferencias",
-};
-
-const PHASE_SUBTITLE = {
-  household: "Elige si creas tu propio hogar o te unes a uno existente.",
-  plan: "Empieza gratis y amplía cuando lo necesites.",
-  profile: "¿Cómo quieres que te vea tu hogar?",
-  preferences: "Ajusta tus preferencias antes de entrar.",
-};
-
-const PLANS = [
-  {
-    id: "basic",
-    name: "Basic",
-    price: "Gratis",
-    features: [
-      "Hasta 3 miembros del hogar",
-      "Hasta 4 comensales sin cuenta",
-      "Planificación semanal completa",
-      "Lista de la compra",
-    ],
-    available: true,
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    price: "Próximamente",
-    features: [
-      "Hasta 8 miembros",
-      "Hasta 12 comensales",
-      "Presupuesto de compra",
-      "Randomización avanzada del menú",
-    ],
-    available: false,
-  },
-  {
-    id: "premium",
-    name: "Premium",
-    price: "Próximamente",
-    features: [
-      "Miembros y comensales ilimitados",
-      "Todo lo de Pro",
-      "Paquetes de recetas del catálogo",
-    ],
-    available: false,
-  },
+const phases = [
+  ["household", "Hogar", "Tu hogar", "Elige si creas tu propio hogar o te unes a uno existente."],
+  ["profile", "Perfil", "Tu perfil", "¿Cómo quieres que te vea tu hogar?"],
+  ["preferences", "Cocina", "Tu cocina", "Indica quién come y quién cocina habitualmente."]
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -96,35 +34,16 @@ function buildDefaultHouseholdName(name) {
 
 // ─── Stable sub-components ───────────────────────────────────────────────────
 
-function StepIndicator({ currentStep, skipHousehold, skipPlan }) {
+function StepIndicator({ currentStep }) {
   return (
-    <div className="kitchen-onboarding-stepper" aria-label="Progreso del registro">
-      {STEP_LABELS.map(({ step, label, short }) => {
-        const isSkipped = (skipHousehold && step === 1) || (skipPlan && step === 2);
-        const isCurrent = currentStep === step;
-        const isDone = currentStep > step && !isSkipped;
-        return (
-          <div
-            key={step}
-            className={[
-              "kitchen-onboarding-step",
-              isCurrent ? "is-current" : "",
-              isDone ? "is-complete" : "",
-              isSkipped ? "is-disabled" : "",
-            ].filter(Boolean).join(" ")}
-            aria-label={label}
-          >
-            <span className="kitchen-onboarding-step-index">
-              {isDone ? "✓" : step}
-            </span>
-            <span className="kitchen-onboarding-step-label">
-              <span className="kitchen-onboarding-step-label-full">{label}</span>
-              <span className="kitchen-onboarding-step-label-short">{short}</span>
-            </span>
-          </div>
-        );
-      })}
-    </div>
+    <ol className="lf-setup-steps" aria-label="Progreso del registro">
+      {phases.map(([id, label], index) => (
+        <li key={id} aria-current={index === currentStep ? "step" : undefined}
+          className={index < currentStep ? "done" : ""}>
+          <span>{index < currentStep ? "✓" : index + 1}</span> {label}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -132,7 +51,7 @@ function Toggle({ id, label, description, checked, onChange }) {
   return (
     <div className="kitchen-field kitchen-toggle-field">
       <div className="kitchen-toggle-row">
-        <span className="kitchen-label">{label}</span>
+        <label htmlFor={id} className="kitchen-label">{label}</label>
         <label className="kitchen-toggle" htmlFor={id}>
           <input
             id={id}
@@ -213,8 +132,17 @@ export default function ClerkOnboardingPage() {
   const inviteInvalid = isInviteFlow && inviteLoaded && !inviteDetails?.householdName;
   const isCreateMode = form.householdMode === "create";
   const isJoinMode = form.householdMode === "join";
-  const skipPlan = !isCreateMode;
-  const currentStep = PHASE_STEP[phase] ?? 1;
+  const currentStep = phases.findIndex(([id]) => id === phase);
+  const titleRef = useRef(null);
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error || betaError) errorRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [error, betaError]);
+  const resumePhase = useRef(null);
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true });
+    titleRef.current?.closest(".kitchen-onboarding-card")?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [phase]);
 
   // ─── Effects ──────────────────────────────────────────────────────────────
 
@@ -307,6 +235,10 @@ export default function ClerkOnboardingPage() {
     try {
       const draft = JSON.parse(sessionStorage.getItem(draftKey));
       if (draft) {
+        resumePhase.current = draft.phase;
+        if (draft.householdMode === "create") {
+          setForm(prev => prev.inviteToken || prev.inviteCode ? prev : { ...prev, householdMode: "create" });
+        }
         const { displayName, householdName, selectedPlan, dinnersEnabled, avoidRepeatsEnabled,
           avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear } = draft;
         setForm(prev => ({ ...prev, displayName, householdName, selectedPlan, dinnersEnabled,
@@ -320,7 +252,7 @@ export default function ClerkOnboardingPage() {
     const { displayName, householdName, selectedPlan, dinnersEnabled, avoidRepeatsEnabled,
       avoidRepeatsWeeks, active, canCook, dinnerActive, dinnerCanCook, birthYear } = form;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ displayName, householdName, selectedPlan,
+      sessionStorage.setItem(draftKey, JSON.stringify({ phase, householdMode: form.householdMode, displayName, householdName, selectedPlan,
         dinnersEnabled, avoidRepeatsEnabled, avoidRepeatsWeeks, active, canCook,
         dinnerActive, dinnerCanCook, birthYear }));
     } catch { /* The in-memory form still works. */ }
@@ -399,6 +331,7 @@ export default function ClerkOnboardingPage() {
           method: "POST", authMode: "clerk", body: JSON.stringify({ betaToken })
         });
         updateField("betaToken", betaToken);
+        if (betaToken) sessionStorage.setItem(CLERK_STORAGE_BETA_INVITE_KEY, betaToken);
       } catch (err) {
         setError(err.message || "No pudimos comprobar la invitación.");
         return;
@@ -406,17 +339,9 @@ export default function ClerkOnboardingPage() {
         setCheckingAccess(false);
       }
     }
-    setPhase(isCreateMode ? "plan" : "profile");
+    setPhase(resumePhase.current === "preferences" && canContinueProfile ? "preferences" : "profile");
+    resumePhase.current = null;
   };
-
-  // ── Step 2: Plan (create mode only) ──────────────────────────────────────
-
-  const submitPlan = () => {
-    setError("");
-    setPhase("profile");
-  };
-
-  // ── Step 3: Profile ───────────────────────────────────────────────────────
 
   const currentYear = new Date().getFullYear();
   const birthYearNum = Number(form.birthYear);
@@ -426,14 +351,14 @@ export default function ClerkOnboardingPage() {
   const submitProfile = (event) => {
     event.preventDefault();
     if (!canContinueProfile) {
-      setError("El nombre visible es obligatorio.");
+      setError(!form.displayName.trim() ? "Escribe tu nombre." : "Selecciona un año de nacimiento válido.");
       return;
     }
     setError("");
     setPhase("preferences");
   };
 
-  // ── Step 4: Preferences + finalize ───────────────────────────────────────
+  // Preferences and final submission
 
   const canSubmitFinal = useMemo(() => {
     if (!canContinueProfile) return false;
@@ -487,12 +412,13 @@ export default function ClerkOnboardingPage() {
       navigate("/kitchen/semana", { replace: true });
     } catch (err) {
       finalStartedRef.current = false;
-      const isBetaError = err.message && (
+      const isBetaError = isCreateMode && err.message && (
         err.message.includes("beta privada") ||
         err.message.includes("invitación") ||
         err.message.includes("invitacion")
       );
       if (isBetaError) {
+        resumePhase.current = phase;
         setBetaError(err.message);
         setPhase("household");
         setError("");
@@ -508,12 +434,11 @@ export default function ClerkOnboardingPage() {
 
   const goBack = () => {
     setError("");
-    if (phase === "plan") { setPhase("household"); return; }
-    if (phase === "profile") { setPhase(isCreateMode ? "plan" : "household"); return; }
+    if (phase === "profile") { setPhase("household"); return; }
     if (phase === "preferences") { setPhase("profile"); }
   };
 
-  const canGoBack = phase === "plan" || phase === "profile" || phase === "preferences";
+  const canGoBack = phase === "profile" || phase === "preferences";
 
   const goToLogin = async () => {
     if (loginRedirecting) return;
@@ -552,15 +477,15 @@ export default function ClerkOnboardingPage() {
 
           <header className="kitchen-auth-header">
             <span className="kitchen-auth-kicker">Configura tu cocina</span>
-            <h2 className="kitchen-login-title">{PHASE_TITLE[phase]}</h2>
+            <h2 className="kitchen-login-title" ref={titleRef} tabIndex={-1}>{phases[currentStep][2]}</h2>
             <p className="kitchen-login-subtitle">
-              {isInviteFlow && phase === "household"
+              {isInviteFlow && !inviteInvalid && phase === "household"
                 ? "Confirma que quieres unirte a este hogar."
-                : PHASE_SUBTITLE[phase]}
+                : phases[currentStep][3]}
             </p>
           </header>
 
-          <StepIndicator currentStep={currentStep} skipHousehold={isInviteFlow} skipPlan={skipPlan} />
+          <StepIndicator currentStep={currentStep} />
 
           {isInviteFlow && inviteDetails?.householdName && phase !== "household" ? (
             <div className="kitchen-alert info">
@@ -569,14 +494,14 @@ export default function ClerkOnboardingPage() {
           ) : null}
 
           {betaError ? (
-            <div className="kitchen-alert error" role="alert" style={{ marginBottom: 12 }}>
+            <div ref={errorRef} className="kitchen-alert error" role="alert" style={{ marginBottom: 12 }}>
               <strong>Beta privada</strong>
               <br />
               {betaError}
             </div>
           ) : null}
 
-          {error ? <div className="kitchen-alert error" role="alert">{error}</div> : null}
+          {error ? <div ref={errorRef} className="kitchen-alert error" role="alert">{error}</div> : null}
 
           {/* ── HOUSEHOLD ──────────────────────────────────────────────── */}
           {phase === "household" ? (
@@ -589,34 +514,15 @@ export default function ClerkOnboardingPage() {
                     Cargando tu invitación...
                   </p>
                 ) : inviteInvalid ? (
-                  // Token invalid/expired: show error then fallback to normal choice
-                  <>
-                    <div className="kitchen-alert error">
-                      La invitación no es válida o ha expirado. Elige cómo continuar:
-                    </div>
-                    <div className="kitchen-onboarding-choice-grid">
-                      <button
-                        type="button"
-                        className={`kitchen-onboarding-choice-card${isCreateMode ? " is-selected" : ""}`}
-                        disabled={checkingAccess}
-                      onClick={() => { setBetaError(""); updateField("householdMode", "create"); }}
-                      >
-                        <span className="kitchen-onboarding-choice-kicker">Opción A</span>
-                        <strong>Crear un hogar nuevo</strong>
-                        <p>Empezarás con tu propio hogar y el plan Basic.</p>
-                      </button>
-                      <button
-                        type="button"
-                        className={`kitchen-onboarding-choice-card${isJoinMode ? " is-selected" : ""}`}
-                        disabled={checkingAccess}
-                      onClick={() => { setBetaError(""); updateField("householdMode", "join"); }}
-                      >
-                        <span className="kitchen-onboarding-choice-kicker">Opción B</span>
-                        <strong>Unirme a un hogar existente</strong>
-                        <p>Entra con el código de 6 dígitos que te compartió tu hogar.</p>
-                      </button>
-                    </div>
-                  </>
+                  <div className="kitchen-alert error" role="alert">
+                    Esta invitación no está disponible.
+                    <button type="button" className="kitchen-button secondary" onClick={() => {
+                      sessionStorage.removeItem(CLERK_STORAGE_INVITE_TOKEN_KEY);
+                      sessionStorage.removeItem(CLERK_STORAGE_INVITE_CODE_KEY);
+                      setForm(prev => ({ ...prev, inviteToken: "", inviteCode: "", householdMode: "" }));
+                      navigate("/onboarding/clerk", { replace: true });
+                    }}>Usar otro código o crear un hogar</button>
+                  </div>
                 ) : (
                   // Valid invite: confirmed household, no manual selection needed
                   <div className="kitchen-onboarding-resolved-card">
@@ -631,16 +537,20 @@ export default function ClerkOnboardingPage() {
                     <button
                       type="button"
                       className={`kitchen-onboarding-choice-card${isCreateMode ? " is-selected" : ""}`}
-                      onClick={() => updateField("householdMode", "create")}
+                      disabled={checkingAccess || codeValidating}
+                      aria-pressed={form.householdMode === "create"}
+                      onClick={() => { setBetaError(""); updateField("householdMode", "create"); }}
                     >
                       <span className="kitchen-onboarding-choice-kicker">Opción A</span>
                       <strong>Crear un hogar nuevo</strong>
-                      <p>Empezarás con tu propio hogar. Elegirás el plan en el siguiente paso.</p>
+                      <p>Empieza con Basic gratis. Podrás invitar a tu familia después.</p>
                     </button>
                     <button
                       type="button"
                       className={`kitchen-onboarding-choice-card${isJoinMode ? " is-selected" : ""}`}
-                      onClick={() => updateField("householdMode", "join")}
+                      disabled={checkingAccess || codeValidating}
+                      aria-pressed={form.householdMode === "join"}
+                      onClick={() => { setBetaError(""); updateField("householdMode", "join"); }}
                     >
                       <span className="kitchen-onboarding-choice-kicker">Opción B</span>
                       <strong>Unirme a un hogar existente</strong>
@@ -657,7 +567,7 @@ export default function ClerkOnboardingPage() {
                           id="su-hcode"
                           className="kitchen-ui-input"
                           inputMode="numeric"
-                          placeholder="123456"
+                          placeholder="123456" disabled={codeValidating}
                           maxLength={6}
                           value={normalizedInviteCode}
                           onChange={(e) => updateField("inviteCode", e.target.value)}
@@ -692,18 +602,23 @@ export default function ClerkOnboardingPage() {
 
                   {isCreateMode ? (
                     <p className="kitchen-auth-hint">
-                      Podrás invitar a miembros de tu hogar después de entrar.
+                      Los miembros tienen su propia cuenta. También puedes contar a quienes comen en casa sin que tengan que registrarse.
                     </p>
                   ) : null}
                 </>
               )}
 
+              {resumePhase.current && canContinueHousehold && <p className="kitchen-auth-hint">Hemos guardado tus respuestas en esta pestaña. Continúa para retomarlas.</p>}
+              {!canContinueHousehold && <p id="setup-help" className="kitchen-auth-hint">
+                {isInviteFlow ? "Necesitas una invitación válida." : isJoinMode ? "Introduce y comprueba el código de seis cifras." : "Selecciona una de las dos opciones para continuar."}
+              </p>}
               <div className="kitchen-onboarding-footer">
                 <div />
                 <button
                   type="button"
                   className="kitchen-ui-button kitchen-login-submit"
-                  disabled={!canContinueHousehold || checkingAccess}
+                  aria-describedby={!canContinueHousehold ? "setup-help" : undefined}
+                  disabled={!canContinueHousehold || checkingAccess || codeValidating}
                   onClick={submitHousehold}
                 >
                   {checkingAccess ? "Comprobando acceso…" : "Continuar"}
@@ -712,60 +627,6 @@ export default function ClerkOnboardingPage() {
             </div>
           ) : null}
 
-          {/* ── PLAN ───────────────────────────────────────────────────── */}
-          {phase === "plan" ? (
-            <div className="kitchen-onboarding-panel">
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {PLANS.map((plan) => {
-                  const isSelected = form.selectedPlan === plan.id;
-                  return (
-                    <button
-                      key={plan.id}
-                      type="button"
-                      className={`kitchen-onboarding-choice-card${isSelected ? " is-selected" : ""}`}
-                      disabled={!plan.available}
-                      onClick={() => plan.available && updateField("selectedPlan", plan.id)}
-                      style={{
-                        textAlign: "left",
-                        opacity: plan.available ? 1 : 0.52,
-                        cursor: plan.available ? "pointer" : "not-allowed",
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                        <strong style={{ fontSize: 15 }}>{plan.name}</strong>
-                        {plan.available ? (
-                          <span style={{ fontSize: 13, fontWeight: 700, color: "#16a34a" }}>{plan.price}</span>
-                        ) : (
-                          <span style={{ fontSize: 10, fontWeight: 700, background: "#f3f4f6", color: "#6b7280", padding: "2px 9px", borderRadius: 999 }}>
-                            Próximamente
-                          </span>
-                        )}
-                      </div>
-                      <ul style={{ margin: 0, padding: "0 0 0 16px", fontSize: 12, color: "#4b5563", lineHeight: 1.7 }}>
-                        {plan.features.map((f) => <li key={f}>{f}</li>)}
-                      </ul>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="kitchen-onboarding-footer">
-                <button type="button" className="kitchen-button secondary" onClick={goBack}>
-                  Volver
-                </button>
-                <button
-                  type="button"
-                  className="kitchen-ui-button kitchen-login-submit"
-                  disabled={!form.selectedPlan}
-                  onClick={submitPlan}
-                >
-                  Continuar
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {/* ── PROFILE ────────────────────────────────────────────────── */}
           {phase === "profile" ? (
             <form className="kitchen-onboarding-form" onSubmit={submitProfile} noValidate>
               <label className="kitchen-ui-input-group" htmlFor="su-displayname">
@@ -793,7 +654,7 @@ export default function ClerkOnboardingPage() {
                   value={form.birthYear}
                   onChange={(e) => updateField("birthYear", e.target.value)}
                 >
-                  <option value="">-- Selecciona tu año de nacimiento --</option>
+                  <option value="">Elige el año</option>
                   {Array.from({ length: currentYear - 1900 - 15 }, (_, i) => currentYear - 16 - i).map((y) => (
                     <option key={y} value={y}>{y}</option>
                   ))}
@@ -805,6 +666,9 @@ export default function ClerkOnboardingPage() {
                 </p>
               ) : null}
 
+              {!canContinueProfile && <small className="kitchen-auth-hint">
+                {!form.displayName.trim() ? "Escribe tu nombre para continuar." : "Elige tu año de nacimiento para continuar."}
+              </small>}
               <div className="kitchen-onboarding-footer">
                 {canGoBack ? (
                   <button type="button" className="kitchen-button secondary" onClick={goBack}>
@@ -943,6 +807,11 @@ export default function ClerkOnboardingPage() {
                   </label>
                 </div>
               </section>
+              {!canSubmitFinal && <small className="kitchen-auth-hint" role="status">
+                {isCreateMode && !form.householdName.trim() ? "Pon un nombre a tu hogar."
+                  : !form.termsAccepted || !form.privacyAccepted ? "Revisa y acepta ambos documentos para entrar."
+                  : "Comprueba las semanas sin repetir (de 1 a 12)."}
+              </small>}
 
               <div className="kitchen-onboarding-footer">
                 <button
@@ -958,7 +827,7 @@ export default function ClerkOnboardingPage() {
                   className="kitchen-ui-button kitchen-login-submit"
                   disabled={!canSubmitFinal || loading}
                 >
-                  {loading ? "Entrando..." : "Entrar en Lunchfy"}
+                  {loading ? "Preparando tu cocina…" : "Entrar en Lunchfy"}
                 </button>
               </div>
             </form>

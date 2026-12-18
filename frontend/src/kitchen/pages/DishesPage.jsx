@@ -10,6 +10,8 @@ import { catalogQuery, createSyncedApi, dishesQuery, fetchCached, queryClient } 
 const apiSync = createSyncedApi([["kitchen", "dishes"], ["planning"], ["shopping"]]);
 import KitchenLayout from "../Layout.jsx";
 import { useAuth } from "../auth";
+import QuickActions from "../components/QuickActions.jsx";
+import HoldConfirm from "../components/HoldConfirm.jsx";
 import DishModal from "../components/DishModal.jsx";
 import IngredientModal from "../components/IngredientModal.jsx";
 import RecipeModal from "../components/RecipeModal.jsx";
@@ -819,6 +821,10 @@ export default function DishesPage() {
     }
   };
 
+  const closeDelete = () => {
+    if (!deleteDishModal.deleting) setDeleteDishModal({ open: false, dish: null, deleting: false });
+  };
+  const deleteRef = useDialogFocus(deleteDishModal.open, closeDelete);
   const confirmDeleteDish = async () => {
     if (!deleteDishModal.dish?._id || deleteDishModal.deleting) return;
     try {
@@ -1468,16 +1474,7 @@ export default function DishesPage() {
             })}
           </div>
         )}
-        <button
-          className="dishes-fab"
-          type="button"
-          onClick={headerActionHandler}
-          aria-label={`+ ${headerActionLabel}`}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" width="24" height="24" fill="none">
-            <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-          </svg>
-        </button>
+        <QuickActions label={headerActionLabel} create={headerActionHandler} />
         {dishError ? <div className="kitchen-alert error">{dishError}</div> : null}
         {dishSuccess ? <div className="kitchen-alert success">{dishSuccess}</div> : null}
         {ingredientsError && isIngredientsTab ? (
@@ -1746,8 +1743,8 @@ export default function DishesPage() {
         </div>
       ) : null}
       {deleteDishModal.open ? (
-        <div className="kitchen-modal-backdrop" role="presentation" onClick={() => setDeleteDishModal({ open: false, dish: null, deleting: false })}>
-          <div
+        <div className="kitchen-modal-backdrop" role="presentation" onClick={closeDelete}>
+          <div ref={deleteRef}
             className="kitchen-modal kitchen-context-modal small"
             role="dialog"
             aria-modal="true"
@@ -1758,7 +1755,7 @@ export default function DishesPage() {
               <div>
                 <h3>Eliminar plato</h3>
                 <p className="kitchen-muted">
-                  ¿Estas seguro de eliminar <strong>{deleteDishModal.dish?.name || "este plato"}</strong>?
+                  ¿Eliminar <strong>{deleteDishModal.dish?.name || "este plato"}</strong>? Mantén pulsado y suelta, o pulsa dos veces para confirmar.
                 </p>
               </div>
             </div>
@@ -1771,14 +1768,7 @@ export default function DishesPage() {
               >
                 Cancelar
               </button>
-              <button
-                type="button"
-                className="kitchen-button danger"
-                onClick={confirmDeleteDish}
-                disabled={deleteDishModal.deleting}
-              >
-                {deleteDishModal.deleting ? "Eliminando..." : "Eliminar"}
-              </button>
+              <HoldConfirm busy={deleteDishModal.deleting} confirm={confirmDeleteDish} />
             </div>
           </div>
         </div>

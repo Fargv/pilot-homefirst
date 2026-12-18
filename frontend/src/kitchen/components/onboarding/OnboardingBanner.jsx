@@ -255,6 +255,7 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
   const totalCount = state.totalCount ?? 0;
   const progressPercent = state.progressPercent ?? 0;
 
+  if (!totalCount && !next) return null;
   if (collapsed) {
     return (
       <>

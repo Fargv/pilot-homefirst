@@ -11,12 +11,13 @@
  *    bottom coach bar is used instead — the target stays visible and tappable
  *  - small fallback panel with one-line copy when there is no valid target
  *  - welcome / finish are compact centered cards; finish hands off to the
- *    challenge onboarding ("Abrir onboarding") — the tutorial grants NO bites
+ *    challenge onboarding ("Ver retos") — the tutorial grants NO bites
  *
  * Portal at document.body, above every app surface (z 10500+).
  */
 
 import React, { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "../../hooks/useDialogFocus.js";
 import { createPortal } from "react-dom";
 import {
   progressLabelFor,
@@ -121,6 +122,10 @@ export default function GuidedTourOverlay() {
   const bubbleRef = useRef(null);
   const [bubbleSize, setBubbleSize] = useState(null);
 
+  const guideRef = useDialogFocus(Boolean(ctx.quick), skip);
+  useLayoutEffect(() => {
+    if (ctx.quick) guideRef.current?.querySelector(".gt-primary, .gt-coach-bar button")?.focus({ preventScroll: true });
+  }, [ctx.quick, stepIndex, resolvingTarget, targetMissing, bubbleSize, guideRef]);
   const isWelcome = step?.kind === "welcome";
   const isFinish = step?.kind === "finish";
   const isActionStep = stepCompletionEvents(step).length > 0;
@@ -166,7 +171,10 @@ export default function GuidedTourOverlay() {
       useCoachBar = true;
     } else {
       bubbleStyle = { top: pos.top, left: pos.left };
+      // Viewport clamping can put a bottom placement above the target.
       arrow = pos.arrow;
+      if (pos.top + bubbleSize.height <= spotRect.top) arrow = { side: "bottom", offset: Math.max(18, Math.min(bubbleSize.width - 18, spotRect.left + spotRect.width / 2 - pos.left)) };
+      else if (pos.top >= spotRect.top + spotRect.height) arrow = { side: "top", offset: Math.max(18, Math.min(bubbleSize.width - 18, spotRect.left + spotRect.width / 2 - pos.left)) };
     }
   }
 
@@ -190,7 +198,7 @@ export default function GuidedTourOverlay() {
         </button>
       ) : (
         <button type="button" className="kitchen-ui-button gt-primary" onClick={next}>
-          {activeSteps[stepIndex + 1]?.kind === "finish" ? "Terminar" : "Continuar"}
+          {!activeSteps[stepIndex + 1] || activeSteps[stepIndex + 1]?.kind === "finish" ? "Terminar" : "Continuar"}
         </button>
       )}
     </div>
@@ -215,7 +223,7 @@ export default function GuidedTourOverlay() {
   );
 
   return createPortal(
-    <div className="gt-root" role="dialog" aria-modal="false" aria-label="Tutorial guiado">
+    <div ref={guideRef} tabIndex={-1} className="gt-root" role="dialog" aria-modal={Boolean(ctx.quick)} aria-label="Tutorial guiado">
       {/* Click control: info/welcome/finish get a full blocker; action steps
           with blockOutside get strips AROUND the spotlight so only the
           intended target is clickable. Scrolling always works. */}
@@ -278,7 +286,7 @@ export default function GuidedTourOverlay() {
             {actionDone ? "✓ ¡Hecho!" : commandText || titleText}
           </span>
           <button type="button" className="gt-text-btn gt-skip-step" onClick={skipStep} disabled={actionDone}>
-            Omitir
+            {isActionStep ? "Omitir" : "Continuar"}
           </button>
           <button type="button" className="gt-text-btn" onClick={skip} aria-label="Saltar tutorial">
             ✕

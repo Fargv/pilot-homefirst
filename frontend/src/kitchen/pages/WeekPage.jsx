@@ -1,8 +1,10 @@
+import { usePillGlide } from "../hooks/usePillGlide.js";
+import DishAlternatives from "../components/DishAlternatives.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
 import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery, userQuery } from "../queryClient.js";
 
@@ -282,6 +284,7 @@ function isOptionalWeekendDayKey(dayKey, weekStart) {
 export default function WeekPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { notify: notifyOnboarding } = useOnboarding();
   const { notify: notifyWeekly } = useWeeklyChallenge();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -347,6 +350,11 @@ export default function WeekPage() {
   const [swapTargetDate, setSwapTargetDate] = useState("");
   const [swapBusy, setSwapBusy] = useState(false);
   const [undoDish, setUndoDish] = useState(null);
+  const [alternativeDate, setAlternativeDate] = useState(null);
+  const [previewDate, setPreviewDate] = useState(null);
+  const dragSource = useRef(null);
+  const [dropDate, setDropDate] = useState(null);
+  const swipeStart = useRef(null);
   useEffect(() => {
     if (!undoDish) return;
     const timer = setTimeout(() => setUndoDish(null), 6500);
@@ -482,9 +490,17 @@ export default function WeekPage() {
   const isOwnerAdmin = user?.role === "owner" || user?.role === "admin";
   const undoDay = undoDish && plan?._id === undoDish.planId && plan.updatedAt === undoDish.updatedAt &&
     selectedMealType === undoDish.mealType && visibleDays.find(day => day.date.slice(0, 10) === undoDish.dayKey);
+  const alternativeDay = alternativeDate && visibleDays.find(d => d.date?.slice(0, 10) === alternativeDate);
+  useEffect(() => {
+    setAlternativeDate(null);
+    setPreviewDate(null);
+    setDropDate(null);
+    dragSource.current = null;
+  }, [weekStart, selectedMealType, user?.activeHouseholdId]);
   const canManageAttendees = isOwnerAdmin;
   const isDiodGlobalMode = user?.globalRole === "diod" && !user?.activeHouseholdId;
   const hasIncompleteVisibleDays = visibleDays.some((day) => !day?.mainDishId && !day?.isLeftovers);
+  const mealGlide = usePillGlide(selectedMealType);
   const canShowWeekRandomize = Boolean(plan && visibleDays.length && hasIncompleteVisibleDays);
   const canUseFullWeekRandomization = canRandomizeFullWeek(subscriptionAccess);
   const currentHouseholdId = user?.activeHouseholdId || user?.householdId || null;
@@ -664,6 +680,12 @@ export default function WeekPage() {
     setSelectedCatalogPackId("");
     setRandomizeMenuOpen((prev) => (dayCtx ? true : !prev));
   }, []);
+
+  useEffect(() => {
+    if (!location.state?.suggestMenu || loading || !dishesReadyForCurrentHousehold) return;
+    if (canShowWeekRandomize && canUseFullWeekRandomization) setRandomizeMenuOpen(true);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location, loading, dishesReadyForCurrentHousehold, canShowWeekRandomize, canUseFullWeekRandomization, navigate]);
 
   const openCatalogRandomizePanel = useCallback(() => {
     setRandomizeCatalogPanelOpen(true);
@@ -1630,6 +1652,7 @@ export default function WeekPage() {
     setSwapTargetDate("");
   };
 
+  const swapRef = useDialogFocus(Boolean(swapDialogDay), closeSwapDialog);
   const confirmSwapDay = async () => {
     if (!swapDialogDay || !swapTargetDate || swapBusy) return;
     const sourceDay = visibleDays.find((item) => item?.date?.slice(0, 10) === swapDialogDay);
@@ -2456,13 +2479,13 @@ export default function WeekPage() {
             }}>Deshacer</button>
           </div>}
           {isNavLoading ? <div className="kitchen-week-nav-progress" aria-hidden="true" /> : null}
-          <section className="kitchen-week-header">
+          <section className="kitchen-week-header" data-tour-id="week-controls">
             <PageHeader
               className="kitchen-week-page-header"
               title="Planificación"
               primaryAction={
                 canUseDinners ? (
-                  <div className="phdr-seg-group" role="group" aria-label="Tipo de comida">
+                  <div ref={mealGlide} className="phdr-seg-group lf-glide" role="group" aria-label="Tipo de comida">
                     <button
                       type="button"
                       className={`phdr-seg${selectedMealType === "lunch" ? " is-active" : ""}`}
@@ -2732,6 +2755,20 @@ export default function WeekPage() {
             <div
               key={day.date}
               id={`daycard-${dayKey}`}
+              data-drop={dropDate === dayKey || undefined}
+              onDragOver={event => {
+                if (!isOwnerAdmin || !dragSource.current || dragSource.current === dayKey || swapBusy) return;
+                event.preventDefault();
+                setDropDate(dayKey);
+              }}
+              onDrop={event => {
+                if (!isOwnerAdmin || !dragSource.current || dragSource.current === dayKey || swapBusy) return;
+                event.preventDefault();
+                setSwapDialogDay(dragSource.current);
+                setSwapTargetDate(dayKey);
+                setDropDate(null);
+                dragSource.current = null;
+              }}
               style={{
                 "--day-card-bg": cardColors.background,
                 "--day-card-text": cardColors.text,
@@ -2754,6 +2791,17 @@ export default function WeekPage() {
               <div className="dc2-header">
                 <div className="dc2-header-main">
                   <h3 className="dc2-day-name">
+                    {isOwnerAdmin && isPlanned && !isMobileViewport && !isEditing && (
+                      <button type="button" className="lf-grip" draggable
+                        aria-label="Intercambiar día" title="Arrastra a otro día o pulsa para intercambiar"
+                        onClick={() => startSwapDialog(day)}
+                        onDragStart={event => {
+                          dragSource.current = dayKey;
+                          event.dataTransfer.setData("text/plain", dayKey);
+                          event.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragEnd={() => { dragSource.current = null; setDropDate(null); }}>⠿</button>
+                    )}
                     <span className="dc2-day-name-text">
                       {dayTitleSecondary ? `${dayTitlePrimary}, ${dayTitleSecondary}` : formattedDayLabel}
                     </span>
@@ -2965,11 +3013,20 @@ export default function WeekPage() {
                         {canRerandomizeInView ? (
                           <button
                             type="button"
-                            className="dc2-title-rerandom"
-                            onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)}
+                            className="dc2-title-rerandom lf-swipe"
+                            onPointerDown={event => {
+                              swipeStart.current = event.clientX;
+                              event.currentTarget.setPointerCapture(event.pointerId);
+                            }}
+                            onPointerCancel={() => { swipeStart.current = null; }}
+                            onPointerUp={event => {
+                              if (swipeStart.current != null && Math.abs(event.clientX - swipeStart.current) > 36) setAlternativeDate(dayKey);
+                              swipeStart.current = null;
+                            }}
+                            onClick={() => setAlternativeDate(dayKey)}
                             disabled={randomDisabled}
                             aria-label="Probar otra sugerencia"
-                            title={randomTitle}
+                            title="Pulsa o desliza para elegir otra opción"
                           >
                             <DiceIcon />
                           </button>
@@ -3000,14 +3057,17 @@ export default function WeekPage() {
                           ) : null}
                         </div>
                       ) : null}
-                      {hasDishStats ? (
-                        <div className="dc2-stats">
-                          <div className="dc2-stat">
-                            <span className="dc2-stat-value">{recipeServings}</span>
-                            <span className="dc2-stat-label">Raciones</span>
-                          </div>
-                        </div>
-                      ) : null}
+                      {mainDish && (hasDishStats || mainDish.ingredients?.length > 0) && (
+                        <button className="lf-flip" type="button" aria-expanded={previewDate === dayKey}
+                          onClick={() => setPreviewDate(prev => prev === dayKey ? null : dayKey)}>
+                          <span key={String(previewDate === dayKey)}>
+                            {previewDate === dayKey
+                              ? (mainDish.ingredients || []).map(item => item.displayName || item.name).filter(Boolean).join(" · ") || "Sin ingredientes guardados"
+                              : recipeServings ? `${recipeServings} ${recipeServings === 1 ? "ración" : "raciones"}` : "Ver detalles"}
+                          </span>
+                          <small>{previewDate === dayKey ? "Volver" : "Ingredientes"} ↻</small>
+                        </button>
+                      )}
                     </div>
                     <div className="dc2-actions">
                       <button
@@ -4022,22 +4082,33 @@ export default function WeekPage() {
           </div>
         </div>
       ) : null}
+      {alternativeDay && (
+        <DishAlternatives week={weekStart} day={alternativeDay} mealType={selectedMealType}
+          dishes={dishMap} close={() => setAlternativeDate(null)}
+          choose={dish => {
+            setAlternativeDate(null);
+            setPreviewDate(null);
+            void applyMainDishSelection(alternativeDay, dish._id, dish.name, { closeOnSuccess: true });
+          }} />
+      )}
       {swapDialogDay ? (
         <div className="kitchen-modal-backdrop" role="presentation" onClick={closeSwapDialog}>
           <div
             className="kitchen-modal"
             role="dialog"
             aria-modal="true"
+            ref={swapRef}
             aria-label="Intercambiar planificación de día"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="kitchen-modal-header">
               <h3>Intercambiar día</h3>
-              <p className="kitchen-muted">Selecciona con qué día de la misma semana quieres intercambiar.</p>
+              <p className="kitchen-muted">Intercambia el menú, los comensales y el turno del {formatDateLabel(swapDialogDay)} con otro día.</p>
             </div>
             <div className="kitchen-field">
               <select
                 className="kitchen-select"
+                aria-label="Día de destino"
                 value={swapTargetDate}
                 onChange={(event) => setSwapTargetDate(event.target.value)}
                 disabled={swapBusy}
