@@ -98,7 +98,7 @@ function isDuplicateKeyError(error) {
   return error?.code === 11000;
 }
 
-export async function createOrGetWeekPlan(weekStartDate, effectiveHouseholdId) {
+export async function createOrGetWeekPlan(weekStartDate, effectiveHouseholdId, guests = 0) {
   const filter = buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate });
   const existingPlan = await KitchenWeekPlan.findOne(filter);
   if (existingPlan) {
@@ -129,6 +129,12 @@ export async function createOrGetWeekPlan(weekStartDate, effectiveHouseholdId) {
         includeSideIngredients: dinnerIncludeInShopping
       })) : [])
     ];
+    if (guests) for (const day of days) {
+      if (day.mealType === "lunch") {
+        day.extraGuests = guests;
+        day.servings = day.attendeeCount = day.attendeeIds.length + guests;
+      }
+    }
     const createdPlan = await KitchenWeekPlan.create({
       weekStart: weekStartDate,
       householdId: effectiveHouseholdId,
@@ -154,8 +160,8 @@ export async function createOrGetWeekPlan(weekStartDate, effectiveHouseholdId) {
   }
 }
 
-export async function ensureWeekPlan(weekStartDate, effectiveHouseholdId) {
-  const { plan } = await createOrGetWeekPlan(weekStartDate, effectiveHouseholdId);
+export async function ensureWeekPlan(weekStartDate, effectiveHouseholdId, guests = 0) {
+  const { plan } = await createOrGetWeekPlan(weekStartDate, effectiveHouseholdId, guests);
   return plan;
 }
 

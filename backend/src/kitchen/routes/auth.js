@@ -1,3 +1,5 @@
+import { isOldEnough } from "../age.js";
+import { parseChoices } from "../menuChoices.js";
 import express from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
@@ -973,6 +975,16 @@ router.post("/clerk/onboarding", async (req, res) => {
       privacyAccepted
     } = req.body || {};
 
+    if (!isOldEnough(Number(birthYear), req.body.birthDate)) {
+      return res.status(400).json({ok:false,error:"Debes haber cumplido 16 años. Revisa tu fecha de nacimiento."});
+    }
+    const guests = Number(req.body.initialGuests ?? 0);
+    if (!Number.isInteger(guests) || guests < 0 || guests > 11)
+      return res.status(400).json({ok:false,error:"Puedes añadir hasta 11 comensales sin cuenta."});
+    let choices;
+    try { choices = parseChoices(req.body); }
+    catch (err) { return res.status(400).json({ok:false,error:err.message}); }
+
     const safeFirstName = String(firstName || identity.clerkUser?.firstName || "").trim();
     const safeLastName = String(lastName || identity.clerkUser?.lastName || "").trim();
     const safeDisplayName = buildDisplayName({
@@ -1058,7 +1070,7 @@ router.post("/clerk/onboarding", async (req, res) => {
         isPlaceholder: false,
         globalRole: null,
         birthYear: birthYear ? Number(birthYear) : null,
-        ageVerified: Boolean(birthYear && Number(birthYear) <= new Date().getFullYear() - 16),
+        ageVerified: true,
         ageVerifiedAt: birthYear ? new Date() : null
       });
       userCreatedNow = true;
@@ -1083,7 +1095,7 @@ router.post("/clerk/onboarding", async (req, res) => {
       user.dinnerCanCook = parseBooleanWithDefault(dinnerCanCook, user.dinnerCanCook ?? true);
       if (birthYear && !user.birthYear) {
         user.birthYear = Number(birthYear);
-        user.ageVerified = Number(birthYear) <= new Date().getFullYear() - 16;
+        user.ageVerified = true;
         user.ageVerifiedAt = new Date();
       }
     }
@@ -1155,12 +1167,15 @@ router.post("/clerk/onboarding", async (req, res) => {
       }
     }
 
+    for (const key of ["avoid","allergens"]) {
+      if (choices[key].length) user.menuChoices = {...user.menuChoices, [key]:choices[key]};
+    }
     await user.save();
 
     // The first week must see the owner in the household query.
     if (onboardingTarget.mode === "create") {
         try {
-          await ensureWeekPlan(getWeekStart(new Date()), household._id.toString());
+          await ensureWeekPlan(getWeekStart(new Date()), household._id.toString(), guests);
         } catch (error) {
           console.error("[clerk/onboarding] No se pudo crear el plan semanal:", error?.message || error);
         }

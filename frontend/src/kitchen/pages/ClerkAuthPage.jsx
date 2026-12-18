@@ -104,6 +104,8 @@ function ClerkAuthContent({ mode }) {
     || window.sessionStorage.getItem(CLERK_STORAGE_BETA_INVITE_KEY)
     || ""
   ).trim();
+  const [inviteFailure,setInviteFailure] = useState("");
+  const [typedCode,setTypedCode] = useState(()=>sessionStorage.getItem(CLERK_STORAGE_INVITE_CODE_KEY) || "");
   const [betaInviteEmail, setBetaInviteEmail] = useState("");
   const inviteSearch = useMemo(
     () => ({
@@ -178,9 +180,10 @@ function ClerkAuthContent({ mode }) {
     window.sessionStorage.setItem(CLERK_STORAGE_BETA_INVITE_KEY, betaInviteToken);
     const controller = new AbortController();
     setBetaInviteEmail("");
+    setInviteFailure("");
     apiRequest(`/api/kitchen/beta/validate?token=${encodeURIComponent(betaInviteToken)}`, { authMode: "none", signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted && data.valid) setBetaInviteEmail(data.email); })
-      .catch(() => { /* Se valida de nuevo con la cuenta al crear el hogar. */ });
+      .then(data => { if (!controller.signal.aborted) data.valid ? setBetaInviteEmail(data.email) : setInviteFailure("Este enlace no es válido o ha caducado. Abre el último correo de invitación."); })
+      .catch(() => { if (!controller.signal.aborted) setInviteFailure("No hemos podido comprobar el enlace. Vuelve a intentarlo al crear el hogar."); });
     return () => controller.abort();
   }, [betaInviteToken]);
 
@@ -345,6 +348,7 @@ function ClerkAuthContent({ mode }) {
       title={pageCopy.title}
       subtitle={pageCopy.subtitle}
     >
+      {searchParams.get("deleted")==="1" && <p role="status">{searchParams.has("warning") ? "Perfil eliminado. Queda pendiente cerrar la cuenta de acceso. Contacta con soporte." : "Tu perfil se ha eliminado."}</p>}
       {inviteToken || inviteCode ? (
         <div className="kitchen-alert info">
           {inviteDetails?.householdName
@@ -355,15 +359,23 @@ function ClerkAuthContent({ mode }) {
       ) : null}
 
       {betaInviteToken && mode === "sign-up" ? (
-        <div className="kitchen-alert success" style={{ marginBottom: 8 }}>
-          {betaInviteEmail
+        <div role="status" className={inviteFailure ? "kitchen-alert" : "kitchen-alert success"}>
+          {inviteFailure || (betaInviteEmail
             ? `Invitación confirmada. Crea tu cuenta con ${betaInviteEmail}.`
-            : "Usa el correo al que llegó tu invitación. La comprobaremos al crear el hogar."}
+            : "Usa el correo al que llegó tu invitación. La comprobaremos al crear el hogar.")}
         </div>
       ) : null}
 
       {mode === "sign-up" && !inviteToken && !inviteCode && !betaInviteToken && (
-        <p className="kitchen-auth-hint">Si tu acceso es por invitación, abre el enlace del correo o guarda el código de tu hogar para el siguiente paso.</p>
+        <label className="kitchen-ui-input-group">Código de hogar (opcional)
+          <input className="kitchen-ui-input" inputMode="numeric" value={typedCode} onChange={e=>{
+            const code=e.target.value.replace(/[^0-9]/g,"").slice(0,6);
+            setTypedCode(code);
+            if(code.length===6) sessionStorage.setItem(CLERK_STORAGE_INVITE_CODE_KEY,code);
+            else sessionStorage.removeItem(CLERK_STORAGE_INVITE_CODE_KEY);
+          }}/>
+          <small>{typedCode && typedCode.length!==6 ? "El código debe tener seis cifras." : "Comprobaremos el código después del registro. Para la beta, abre el enlace del correo."}</small>
+        </label>
       )}
       <ClerkWidgetMount>
         {mode === "sign-up" ? (

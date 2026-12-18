@@ -343,10 +343,22 @@ export default function ClerkOnboardingPage() {
     resumePhase.current = null;
   };
 
-  const currentYear = new Date().getFullYear();
+  const today = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Madrid"}).format(new Date());
+  const currentYear = Number(today.slice(0,4));
+  const [birthDate,setBirthDate] = useState("");
+  const [replaceInvite,setReplaceInvite] = useState(false);
   const birthYearNum = Number(form.birthYear);
-  const birthYearValid = birthYearNum >= 1900 && birthYearNum <= currentYear - 16;
+  const birthYearValid = birthYearNum >= 1900 && (birthYearNum < currentYear - 16 ||
+    (birthYearNum === currentYear - 16 && birthDate.startsWith(birthYearNum+"-") && birthDate.slice(5) <= today.slice(5)));
   const canContinueProfile = Boolean(String(form.displayName || "").trim()) && birthYearValid;
+  const resumed = useRef(false);
+  useEffect(()=>{
+    if (phase === "household" && canContinueHousehold && resumePhase.current && !checkingAccess && !resumed.current) {
+      resumed.current = true;
+      void submitHousehold();
+    }
+  },[phase,canContinueHousehold,checkingAccess,submitHousehold]);
+
 
   const submitProfile = (event) => {
     event.preventDefault();
@@ -397,7 +409,11 @@ export default function ClerkOnboardingPage() {
           inviteCode: isJoinMode && !form.inviteToken ? normalizedInviteCode : undefined,
           inviteToken: form.inviteToken || undefined,
           betaToken: isCreateMode ? (form.betaToken || undefined) : undefined,
-          birthYear: birthYearNum || undefined,
+          birthYear: birthYearNum,
+          birthDate: birthYearNum === currentYear-16 ? birthDate : undefined,
+          initialGuests: isCreateMode ? form.initialGuests : 0,
+          avoid: (form.avoid || "").split(",").filter(Boolean),
+          allergens: (form.allergens || "").split(",").filter(Boolean),
           termsAccepted: form.termsAccepted,
           privacyAccepted: form.privacyAccepted,
         }),
@@ -592,7 +608,8 @@ export default function ClerkOnboardingPage() {
                     </div>
                   ) : null}
 
-                  {isCreateMode && (
+                  {isCreateMode && form.betaToken && !replaceInvite && <p>Invitación recibida. <button type="button" className="kitchen-button secondary" onClick={()=>setReplaceInvite(true)}>Cambiar enlace</button></p>}
+                  {isCreateMode && (!form.betaToken || replaceInvite) && (
                     <label className="kitchen-ui-input-group">
                       {form.betaToken ? "Invitación detectada. Puedes sustituirla aquí." : "Enlace de invitación si estás en la beta privada"}
                       <input className="kitchen-ui-input" value={inviteInput} disabled={checkingAccess}
@@ -660,7 +677,20 @@ export default function ClerkOnboardingPage() {
                   ))}
                 </select>
               </label>
-              {form.birthYear && !birthYearValid ? (
+              {birthYearNum === currentYear-16 && <label className="kitchen-ui-input-group">Fecha de nacimiento para comprobar si ya has cumplido 16 años. Solo guardamos el año.
+                <input type="date" className="kitchen-ui-input" min={birthYearNum+"-01-01"} max={birthYearNum+"-12-31"} value={birthDate} onChange={e=>setBirthDate(e.target.value)}/>
+              </label>}
+              {isCreateMode && <label className="kitchen-ui-input-group">Personas sin cuenta que se suman a las comidas de esta primera semana
+                <select className="kitchen-ui-input" value={form.initialGuests || 0} onChange={e=>updateField("initialGuests",Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i}>{i}</option>)}</select>
+              </label>}
+              <label className="kitchen-ui-input-group">Prefiero evitar (opcional)
+                <input className="kitchen-ui-input" placeholder="Pimiento, cebolla" value={form.avoid || ""} onChange={e=>updateField("avoid",e.target.value)}/>
+              </label>
+              <label className="kitchen-ui-input-group">Alergias (opcional)
+                <input className="kitchen-ui-input" placeholder="Leche, huevo" value={form.allergens || ""} onChange={e=>updateField("allergens",e.target.value)}/>
+                <small>Solo sugeriremos recetas con información verificada si indicas alergias. Revisa siempre los ingredientes.</small>
+              </label>
+              {form.birthYear && !birthYearValid && birthDate ? (
                 <p className="kitchen-auth-hint" style={{ color: "var(--danger-text, #dc2626)" }}>
                   Debes tener al menos 16 años para usar Lunchfy.
                 </p>

@@ -565,7 +565,7 @@ export default function SettingsPage() {
     const preview = deleteProfileModal.preview;
     if (!preview) return false;
     if (preview.mustTransferOwner && !deleteProfileModal.promoteUserId) return false;
-    if (preview.willDeleteHousehold && deleteProfileModal.confirmDeleteHousehold !== true) return false;
+    if (deleteProfileModal.confirmDeleteHousehold !== true) return false;
     return true;
   }, [deleteProfileModal]);
 
@@ -1070,11 +1070,8 @@ export default function SettingsPage() {
         method: "DELETE",
         body: JSON.stringify(body)
       });
-      if (data?.clerkDeletionWarning) {
-        console.warn("[clerk] Profile deleted in Mongo but Clerk cleanup needs attention", data);
-      }
       logout();
-      navigate(data?.clerkDeletionWarning ? `/login?deleted=1&warning=${encodeURIComponent(data.clerkDeletionWarning)}` : "/login?deleted=1", { replace: true });
+      navigate(data?.clerkDeletionWarning ? "/login?deleted=1&warning=1" : "/login?deleted=1", { replace: true });
     } catch (err) {
       setError(err.message || "No se pudo eliminar el perfil.");
     }
@@ -2436,6 +2433,8 @@ export default function SettingsPage() {
                     <svg className="settings-nav-row-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </span>
                 </button>
+                <button type="button" className="settings-nav-row" onClick={()=>logout()}>Cerrar sesión</button>
+                <button type="button" className="settings-nav-row danger" onClick={openDeleteProfileFlow}>Eliminar mi perfil</button>
               </div>
             </div>
 
@@ -2933,6 +2932,7 @@ export default function SettingsPage() {
                 </select>
               </label>
             ) : null}
+            {!deleteProfileModal.preview.willDeleteHousehold && <label><input type="checkbox" checked={deleteProfileModal.confirmDeleteHousehold} onChange={e=>setDeleteProfileModal(prev=>({...prev,confirmDeleteHousehold:e.target.checked}))}/> Entiendo que perderé mi perfil y mi acceso al hogar.</label>}
             {deleteProfileModal.preview.willDeleteHousehold ? (
               <div className="settings-delete-disclaimer">
                 <p>Atención. No hay otra persona con correo electrónico que pueda hacerse cargo del hogar. Si eliminas tu perfil, también se borrará el hogar.</p>
