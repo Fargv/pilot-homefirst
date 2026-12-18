@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { scheduleTimers, claimDue } from "../src/kitchen/cookingAlarms.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
@@ -17,6 +19,21 @@ test("concurrent grants, replays, reductions and independent shopping counts", a
   });
   const actor = new mongoose.Types.ObjectId();
   const home = await Household.create({ name: "QA", ownerUserId: actor, freeBitesBalance: 480 });
+  await t.test("paused timers reject stale writes and each deadline has a single worker", async () => {
+    const device = randomUUID();
+    const now = Date.now();
+    const save = (revision, deadlines) => scheduleTimers(actor, home.id, { device, revision, deadlines }, now);
+    await assert.rejects(save(1, [now + 9e7]), { status: 400 });
+    await save(1, [now + 1]);
+    await save(3, []);
+    await save(2, [now + 2]);
+    assert.equal(await claimDue(new Date(now + 3)), null);
+    await save(4, [now + 20, now + 10]);
+    const claims = await Promise.all([1,2].map(() => claimDue(new Date(now + 10))));
+    assert.equal(claims.filter(Boolean).length, 1);
+    assert.equal(+(await claimDue(new Date(now + 22))).due, now + 20);
+    assert.equal(await claimDue(new Date(now + 23)), null);
+  });
   await getBitesConfig();
   await BitesTransaction.init();
   const adjust = (n, key) => adminGrantBites(home.id, n, "free", "QA adjustment", actor, key);

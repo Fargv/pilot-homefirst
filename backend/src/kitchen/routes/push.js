@@ -3,7 +3,22 @@ import { requireAuth } from "../middleware.js";
 import { KitchenPushSubscription } from "../models/PushSubscription.js";
 import { sendPushNotification, isWebPushConfigured } from "../../services/pushService.js";
 
+import { scheduleTimers } from "../cookingAlarms.js";
 const router = express.Router();
+
+router.put("/timers", requireAuth, async (req,res) => {
+  const userId = req.kitchenUser._id;
+  const householdId = req.user.globalRole === "diod" ? req.user.activeHouseholdId : req.user.householdId;
+  if (!householdId || req.body?.scope !== [userId,householdId].join("/"))
+    return res.status(403).json({error:"Comprueba tu hogar activo."});
+  try {
+    const enabled = isWebPushConfigured() && Boolean(await KitchenPushSubscription.exists({userId,householdId}));
+    if (enabled || !req.body.deadlines?.length) await scheduleTimers(userId, householdId, req.body);
+    return res.json({ok:true,enabled});
+  } catch (error) {
+    return res.status(error.status === 400 ? 400 : 500).json({error:"No se pudo registrar el aviso."});
+  }
+});
 
 function getEffectiveHouseholdId(user) {
   return user?.activeHouseholdId || user?.householdId || null;

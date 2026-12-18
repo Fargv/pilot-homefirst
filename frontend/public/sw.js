@@ -78,6 +78,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || "Lunchfy", {
       body: payload.body || "",
+      ...(payload.data?.type === "COOK_TIMER" ? { tag: payload.data.tag } : {}),
       data: payload.data || {},
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png"

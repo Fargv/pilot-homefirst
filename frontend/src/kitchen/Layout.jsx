@@ -434,7 +434,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   const userColors = getUserColorById(user?.colorId, user?.id || user?.email || user?.username || "");
 
   return (
-    <CookingSessionProvider>
+    <CookingSessionProvider key={[user?.id,user?.activeHouseholdId || user?.householdId].join("/")}>
     <div className="kitchen-app">
       <Header
         left={(

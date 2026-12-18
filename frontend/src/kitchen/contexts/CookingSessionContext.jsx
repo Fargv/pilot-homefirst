@@ -1,3 +1,5 @@
+import { useAuth } from "../auth.jsx";
+import { useCookingAlarms } from "../hooks/useCookingAlarms.js";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { parseRecipeSteps } from "../utils/recipeStepParser.js";
 import { getRecipeBaseServings } from "../utils/recipeScaling.js";
@@ -23,16 +25,19 @@ export function useCookingSession() {
 }
 
 export function CookingSessionProvider({ children }) {
+  const { user } = useAuth();
+  const scope = [user?.id,user?.activeHouseholdId || user?.householdId].join("/");
   const [session, setSession] = useState(() => {
     const saved = loadSession();
-    return saved ? { ...saved, executionId: saved.executionId || createExecutionId() } : null;
+    return saved?.scope === scope ? { ...saved, executionId: saved.executionId || createExecutionId() } : null;
   });
   const [timerTick, setTimerTick] = useState(0);
   const [isStepperOpen, setIsStepperOpen] = useState(() => {
     const saved = loadSession();
-    if (!saved) return false;
+    if (!saved || saved.scope !== scope) return false;
     try { return localStorage.getItem(STEPPER_OPEN_KEY) !== "false"; } catch { return true; }
   });
+  const alarmMessage = useCookingAlarms(session,scope);
   const notifiedRef = useRef(new Set());
 
   // Persist to localStorage
@@ -106,6 +111,7 @@ export function CookingSessionProvider({ children }) {
 
     notifiedRef.current.clear();
     setSession({
+      scope,
       recipeId:        String(dish?._id || ""),
       executionId:     createExecutionId(),
       recipeName:      dish?.name || "Receta",
@@ -122,7 +128,7 @@ export function CookingSessionProvider({ children }) {
     });
     setIsStepperOpen(true);
     try { localStorage.setItem(STEPPER_OPEN_KEY, "true"); } catch {}
-  }, []);
+  }, [scope]);
 
   const endSession = useCallback(() => {
     notifiedRef.current.clear();
@@ -201,6 +207,7 @@ export function CookingSessionProvider({ children }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const value = {
+    alarmMessage,
     session,
     isStepperOpen,
     startSession,

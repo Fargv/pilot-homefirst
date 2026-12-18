@@ -371,7 +371,7 @@ export default function CookingSessionStepper() {
     completeSession,
     minimizeStepper,
     timerAction,
-    timerTick,
+    timerTick, alarmMessage,
   } = useCookingSession();
 
   // Keyboard navigation
@@ -550,6 +550,7 @@ export default function CookingSessionStepper() {
 
           {/* ── Scrollable step content ── */}
           <div className="cm-step-scroll">
+            {alarmMessage && <p role="status" className="kitchen-muted">{alarmMessage}</p>}
             <ActiveTimersPanel
               session={session}
               tick={timerTick}
