@@ -1,3 +1,4 @@
+import Delayed from "../components/Delayed.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1107,7 +1108,7 @@ export default function DishesPage() {
   if (loading && !isIngredientsTab) {
     return (
       <KitchenLayout>
-        <DishesPageSkeleton />
+        <Delayed><DishesPageSkeleton /></Delayed>
       </KitchenLayout>
     );
   }
@@ -1178,6 +1179,7 @@ export default function DishesPage() {
                     ? setIngredientSearchTerm(event.target.value)
                     : setDishSearchTerm(event.target.value)
                 }
+                onKeyDown={event=>{if(event.key==="Escape") (isIngredientsTab ? setIngredientSearchTerm : setDishSearchTerm)("");}}
                 aria-label={isIngredientsTab ? "Buscar producto" : "Buscar plato"}
               />
             </div>
@@ -1788,7 +1790,7 @@ export default function DishesPage() {
               <div>
                 <h3>Eliminar plato</h3>
                 <p className="kitchen-muted">
-                  ¿Eliminar <strong>{deleteDishModal.dish?.name || "este plato"}</strong>? Mantén pulsado y suelta, o pulsa dos veces para confirmar.
+                  ¿Eliminar <strong>{deleteDishModal.dish?.name || "este plato"}</strong>? Esta acción no se puede deshacer.
                 </p>
               </div>
             </div>

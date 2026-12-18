@@ -216,7 +216,8 @@ body {
   /* ── Motion tokens ── */
   --motion-fast: 120ms;
   --motion-normal: 200ms;
-  --motion-slow: 350ms;
+  --motion-instant: 0ms;
+  --motion-slow: 320ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);

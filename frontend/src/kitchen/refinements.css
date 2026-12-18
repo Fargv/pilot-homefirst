@@ -97,7 +97,7 @@
 .lf-hold { position: relative; overflow: hidden; touch-action: manipulation; user-select: none; }
 .lf-hold[data-holding=true]::before { content: ""; position: absolute; inset: 0; background: #fff3; transform-origin: left; }
 @media (prefers-reduced-motion: no-preference) {
-  .lf-hold[data-holding=true]::before { animation: lf-countdown .85s linear reverse; }
+  .lf-hold[data-holding=true]::before { animation: lf-countdown .9s linear reverse; }
   .lf-flip span { animation: lf-turn .23s ease-out; }
   .lf-dial, .lf-options.kitchen-modal, .dfc-menu-wrap .dfc-menu { animation: lf-open .16s ease-out; }
   .dfc-menu-wrap .dfc-menu { transform-origin: top right; }
@@ -207,3 +207,14 @@
 .kitchen-weekday-tabs.lf-glide > button { flex:1 0 44px; min-width:44px; padding-inline:2px; }
 .kitchen-day-card.lf-past { filter:saturate(.38); }
 .lf-history { border:none; background:none; color:var(--hf-brand); font:inherit; font-size:.8rem; min-height:44px; cursor:pointer; text-decoration:underline; }
+.lf-danger-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.lf-danger-actions button { min-height:44px; }
+.lf-handoff progress { width: 4rem; max-width:100%; height:.4rem; }
+@media (prefers-reduced-motion:no-preference) {
+  .lf-handoff { animation:lf-handoff var(--motion-fast) ease-out; }
+  .phdr-search-wrap { transition:flex-grow var(--motion-normal) ease-out; }
+  .phdr-search-wrap:focus-within { flex-grow:2; }
+  .dishes-fab svg { transition:transform var(--motion-normal) ease-out; }
+  .dishes-fab[aria-expanded=true] svg { transform:rotate(45deg); }
+}
+@keyframes lf-handoff { from {opacity:0} to {opacity:1} }

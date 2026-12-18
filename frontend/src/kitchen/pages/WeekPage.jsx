@@ -1,3 +1,5 @@
+import QuickActions from "../components/QuickActions.jsx";
+import Delayed from "../components/Delayed.jsx";
 import { getRecipeBaseServings, displayIngredientQuantity } from "../utils/recipeScaling.js";
 import { usePillGlide } from "../hooks/usePillGlide.js";
 import DishAlternatives from "../components/DishAlternatives.jsx";
@@ -393,7 +395,7 @@ export default function WeekPage() {
       dayKey,
       closing: false,
       anchor: rect
-        ? { top: rect.bottom, right: Math.max(window.innerWidth - rect.right, 8) }
+        ? { top: rect.bottom, above: rect.top, right: Math.max(window.innerWidth - rect.right, 8) }
         : null
     });
   };
@@ -2281,7 +2283,7 @@ export default function WeekPage() {
   if (loading) {
     return (
       <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
-        <WeekPageSkeleton showTabs />
+        <Delayed><WeekPageSkeleton showTabs /></Delayed>
       </KitchenLayout>
     );
   }
@@ -2480,6 +2482,7 @@ export default function WeekPage() {
 
   return (
     <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
+      {canShowWeekRandomize && canUseFullWeekRandomization && !weekRandomizing && <QuickActions planning label="Proponer menú" create={()=>{setRandomizeDayContext(null);setRandomizeMenuOpen(true);window.scrollTo(0,0);}}/>}
       <div className={["kitchen-week-controls", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
         <div className="kitchen-week-mobile-frame" data-tour-id="planning-week">
           {proposal?.week === weekStart && proposal.version === plan?.updatedAt && proposal.rows.length > 0 &&
@@ -2579,7 +2582,7 @@ export default function WeekPage() {
                           aria-expanded={randomizeMenuOpen && !randomizeDayContext}
                           aria-controls="week-randomize-accordion"
                         >
-                          <DiceIcon /> {weekRandomizing ? "Preparando…" : "Sugerir"}
+                          <DiceIcon /> {weekRandomizing ? <>Preparando…<Delayed ms={400}><progress aria-label="Generando menú"/></Delayed></> : "Sugerir"}
                           <ChevronDownIcon className={`kitchen-week-randomize-chevron ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`} width="14" height="14" />
                         </button>
                         <div className={`kitchen-randomize-accordion-shell ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`}>
@@ -3628,8 +3631,11 @@ export default function WeekPage() {
               role="menu"
               aria-label={`Acciones de ${menuDishName}`}
               style={{
-                top: (dayCardMenu.anchor?.top ?? 96) + 6,
-                right: dayCardMenu.anchor?.right ?? 16
+                ...(window.innerHeight - dayCardMenu.anchor?.top < 280 && dayCardMenu.anchor?.above > window.innerHeight/2
+                  ? {top:"auto",bottom:window.innerHeight-dayCardMenu.anchor.above+6,maxHeight:dayCardMenu.anchor.above-16,transformOrigin:"bottom right"}
+                  : {top:(dayCardMenu.anchor?.top ?? 96)+6,maxHeight:window.innerHeight-(dayCardMenu.anchor?.top ?? 96)-16,transformOrigin:"top right"}),
+                overflowY:"auto",maxWidth:"calc(100vw - 20px)",
+                right: Math.min(dayCardMenu.anchor?.right ?? 16,Math.max(10,window.innerWidth-300))
               }}
               onClick={(event) => event.stopPropagation()}
             >

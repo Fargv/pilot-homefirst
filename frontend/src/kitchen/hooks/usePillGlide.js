@@ -1,3 +1,4 @@
+import { DURATION } from "../motion.js";
 import { useLayoutEffect, useRef } from "react";
 
 // Move only the highlight. Text and touch targets stay stationary.
@@ -15,7 +16,7 @@ export function usePillGlide(value) {
     const motion = active.animate([
       { transform: `translateX(${delta}px) scaleX(${from.offsetWidth / active.offsetWidth})` },
       { transform: "none" }
-    ], { duration: 180, easing: "ease-out", pseudoElement: "::before" });
+    ], { duration: DURATION.normal, easing: "ease-out", pseudoElement: "::before" });
     return () => motion.cancel();
   }, [value]);
   return group;

@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 
-export default function QuickActions({ label, create }) {
+export default function QuickActions({ label, create, planning }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const ref = useDialogFocus(open, close);
@@ -15,7 +15,7 @@ export default function QuickActions({ label, create }) {
       <div role="dialog" aria-modal="true" aria-label="Acciones rápidas" ref={ref}
         className="lf-dial" onClick={event => event.stopPropagation()}>
         <button type="button" onClick={() => { close(); create(); }}>{label}</button>
-        <button type="button" onClick={() => navigate("/kitchen/semana", { state: { suggestMenu: true } })}>Planificar menú</button>
+        {planning ? <button type="button" onClick={()=>navigate("/kitchen/platos")}>Mi Cocina</button> : <button type="button" onClick={() => navigate("/kitchen/semana", { state: { suggestMenu: true } })}>Planificar menú</button>}
         <button type="button" onClick={() => navigate("/kitchen/compra")}>Ir a la compra</button>
         <button type="button" onClick={close}>Cerrar</button>
       </div>

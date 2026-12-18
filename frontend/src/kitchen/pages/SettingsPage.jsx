@@ -1,3 +1,4 @@
+import ConfirmHold from "../components/HoldConfirm.jsx";
 ﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuChoices from "../components/MenuChoices.jsx";
 import { useTheme } from "../../context/ThemeContext.jsx";
@@ -1338,8 +1339,8 @@ export default function SettingsPage() {
   const removeCategory = async (kind, category) => {
     setConfirmModal({
       open: true,
-      title: "Eliminar categoria",
-      message: `Se eliminara la categoria "${category.name}".`,
+      title: "Eliminar categoría",
+      message: `Se eliminará la categoría "${category.name}".`,
       dangerLabel: "Eliminar",
       onConfirm: async () => {
         const endpoint = kind === "dish"
@@ -2167,7 +2168,7 @@ export default function SettingsPage() {
                   </div>
                   <div className="settings-row-actions">
                     <button type="button" className="settings-mini-icon" onClick={() => openEditCategoryModal("dish", category)} aria-label="Editar categoria de plato"><PencilIcon /></button>
-                    <button type="button" className="settings-mini-icon danger" onClick={() => removeCategory("dish", category)} aria-label="Eliminar categoria de plato"><TrashIcon /></button>
+                    <button type="button" className="settings-mini-icon danger" onClick={() => removeCategory("dish", category)} aria-label="Eliminar categoría de plato"><TrashIcon /></button>
                   </div>
                 </div>
               ))}
@@ -2915,7 +2916,7 @@ export default function SettingsPage() {
         open={deleteProfileModal.open}
         title="Eliminar mi perfil"
         onClose={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}
-        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}>Cancelar</button><button type="button" className="kitchen-button danger" onClick={confirmDeleteProfile} disabled={!canConfirmDeleteProfile}>Eliminar</button></>}
+        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}>Cancelar</button><ConfirmHold confirm={confirmDeleteProfile} busy={!canConfirmDeleteProfile} /></>}
       >
         {deleteProfileModal.loading ? <p className="kitchen-muted">Preparando la confirmación…</p> : null}
         {!deleteProfileModal.loading && deleteProfileModal.preview ? (
@@ -2949,7 +2950,7 @@ export default function SettingsPage() {
         ) : null}
       </ModalSheet>
 
-      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</button><button type="button" className="kitchen-button" onClick={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la acción."); } }}>{confirmModal.dangerLabel}</button></>}>
+      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</button><ConfirmHold confirm={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la acción."); } }} /></>}>
         <p className="kitchen-muted">{confirmModal.message}</p>
       </ModalSheet>
     </KitchenLayout>

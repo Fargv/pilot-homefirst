@@ -1,3 +1,4 @@
+import Delayed from "../components/Delayed.jsx";
 import { deviceList, syncDeviceList } from "../offlineShopping.js";
 import { localDay, mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1109,7 +1110,7 @@ export default function ShoppingPage() {
   if (isInitialShoppingLoading) {
     return (
       <KitchenLayout>
-        <ShoppingPageSkeleton />
+        <Delayed><ShoppingPageSkeleton /></Delayed>
       </KitchenLayout>
     );
   }
