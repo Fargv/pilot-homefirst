@@ -1,9 +1,26 @@
-self.addEventListener("install", () => {
-  self.skipWaiting();
+const SHOP_SHELL = "lf-shop-v1";
+self.addEventListener("install", event => {
+  event.waitUntil(caches.open(SHOP_SHELL).then(cache => cache.addAll(["/compra-offline.html", "/compra-local.js"])));
 });
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) if (key.startsWith("lf-shop-") && key !== SHOP_SHELL) await caches.delete(key);
+    await self.clients.claim();
+  })());
+});
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (["/compra-local.js","/compra-offline.html"].includes(url.pathname)) {
+    event.respondWith(caches.open(SHOP_SHELL).then(async cache => await cache.match(url.pathname) || fetch(request)));
+  } else if (request.mode === "navigate" && ["/", "/kitchen/compra", "/kitchen/compra/"].includes(url.pathname)) {
+    if (self.navigator.onLine === false) {
+      event.respondWith(caches.open(SHOP_SHELL).then(cache => cache.match("/compra-offline.html")));
+      return;
+    }
+    event.respondWith(fetch(request, { cache: "no-store" }).catch(async () => (await caches.open(SHOP_SHELL)).match("/compra-offline.html")));
+  }
 });
 
 function buildNotificationPayload(event) {

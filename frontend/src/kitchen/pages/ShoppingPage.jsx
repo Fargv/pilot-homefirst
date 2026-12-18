@@ -1,3 +1,4 @@
+import { deviceList, syncDeviceList } from "../offlineShopping.js";
 import { localDay, mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -359,6 +360,12 @@ export default function ShoppingPage() {
   const openPurchaseSessionRef = useRef(null);
   const pendingSortOrderRef = useRef(null);
   const pendingTabRef = useRef(null);
+  const [deviceEnabled, setDeviceEnabled] = useState(false);
+  const [syncMessage, setSyncMessage] = useState("");
+  useEffect(() => {
+    deviceList().then(db => setDeviceEnabled(Boolean(db.currentScope()) && db.currentScope() === db.scopeOf(user)))
+      .catch(() => setSyncMessage("El almacenamiento local no está disponible."));
+  }, [user]);
   const [quantityChanges, setQuantityChanges] = useState([]);
   const pendingStatusMutationsRef = useRef(new Map());
   const categoryInfoByIdRef = useRef(new Map());
@@ -438,6 +445,8 @@ export default function ShoppingPage() {
     if (activeWeekRef.current !== weekStart) return;
     const reconciledData = reconcileShoppingPayloadWithPendingMutations(data, pendingStatusMutationsRef.current);
     primeCache(shoppingQuery(weekStart, user), reconciledData);
+    if (data.list) deviceList().then(db => db.snapshot(db.scopeOf(user), weekStart, data.list))
+      .catch(() => setSyncMessage("No se pudo actualizar la copia local."));
     const nextStores = Array.isArray(reconciledData?.stores) ? reconciledData.stores : [];
     const nextBudgetFeatureEnabled = reconciledData?.featureAvailability?.budget !== false;
     const nextBudget = nextBudgetFeatureEnabled ? {
@@ -532,6 +541,12 @@ export default function ShoppingPage() {
     try {
       await shoppingWrites.drain();
       if (version !== loadVersion.current) return;
+      try {
+        const message = await syncDeviceList(user);
+        if (message) setSyncMessage(message);
+      } catch (error) {
+        setSyncMessage(error.message || "Hay cambios sin sincronizar.");
+      }
       const data = await fetchCached(shoppingQuery(weekStart, user));
       if (version !== loadVersion.current) return;
       setLoadError("");
@@ -548,6 +563,13 @@ export default function ShoppingPage() {
 
   useEffect(() => {
     void loadList();
+    const refresh = () => { if (!document.hidden && navigator.onLine) void loadList({ silent: true }); };
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [weekStart, isDiodGlobalMode]);
 
   useEffect(() => {
@@ -1380,6 +1402,7 @@ export default function ShoppingPage() {
         }
         className="shopping-header-card"
       >
+        {syncMessage && <p role="status">{syncMessage}</p>}
         {Number.isFinite(pendingCount) && pendingCount + (purchasedCount || 0) > 0 ? (
           <div
             className="shopping-progress"
@@ -2096,6 +2119,27 @@ export default function ShoppingPage() {
         </div>,
         document.body
       )}
+      {"serviceWorker" in navigator && "indexedDB" in window && <div className="lf-local">
+        <label><input type="checkbox" checked={deviceEnabled} onChange={async event => {
+          const enabled = event.target.checked;
+          try {
+            const db = await deviceList();
+            if (enabled) {
+              setDeviceEnabled(true);
+              await db.enable(db.scopeOf(user));
+              await loadList({ silent: true });
+            } else {
+              if ((await db.readWeeks(db.scopeOf(user))).some(w => w.changes.length) &&
+                  !window.confirm("Se borrarán los cambios pendientes de sincronización. ¿Continuar?")) return;
+              await db.forgetShopping();
+            }
+            setDeviceEnabled(enabled);
+            setSyncMessage(enabled ? "Copia local activada." : "Copia local eliminada.");
+          } catch { setDeviceEnabled(!enabled); setSyncMessage("No se pudo cambiar el almacenamiento local."); }
+        }} /> Usar la lista sin conexión</label>
+        <small>Solo en dispositivos de confianza. Las listas que abras estarán disponibles sin iniciar sesión durante 24 horas.</small>
+        {deviceEnabled && <a href={"/compra-offline.html?week=" + weekStart}>Abrir copia local</a>}
+      </div>}
     </KitchenLayout>
   );
 }

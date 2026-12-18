@@ -1,3 +1,4 @@
+import { clearForeignShopping } from "./offlineShopping.js";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth as useClerkAuth, useClerk } from "@clerk/react";
 import { apiRequest, getToken, hasLegacyToken, registerClerkTokenGetter, setToken } from "./api.js";
@@ -179,7 +180,12 @@ export function AuthProvider({ children, clerk = null }) {
     setLoading(false);
   }, [cancelBootstrap]);
 
+  useEffect(() => {
+    if (!loading && (user || !lastAuthError || [401,403].includes(lastAuthError.status))) clearForeignShopping(user);
+  }, [loading, user, lastAuthError]);
+
   const clearSession = useCallback(() => {
+    clearForeignShopping(null);
     cancelBootstrap();
     setToken(null);
     setUser(null);

@@ -616,6 +616,14 @@ router.put("/:weekStart/item", requireAuth, async (req, res) => {
     if (!item) return res.status(404).json({ ok: false, error: "Ingrediente no encontrado en la lista." });
 
     const normalizedStatus = status === "purchased" ? "purchased" : "pending";
+    if (req.body.offlineScope) {
+      if (req.body.offlineScope !== String(req.kitchenUser._id) + "/" + String(effectiveHouseholdId))
+        return res.status(403).json({ ok: false, error: "El hogar activo ha cambiado." });
+      if (item.status === normalizedStatus) return res.json({ ok: true, unchanged: true });
+      if (item.status !== req.body.expectedStatus || item.purchaseSessionId)
+        return res.status(409).json({ ok: false, error: "Compra modificada. Revisa la lista antes de cambiarla." });
+      list.$where = { updatedAt: list.updatedAt };
+    }
     item.status = normalizedStatus;
     if (normalizedStatus === "purchased") {
       const validatedStoreId = await validateStoreSelection(storeId, effectiveHouseholdId);
