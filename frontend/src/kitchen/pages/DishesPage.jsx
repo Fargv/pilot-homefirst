@@ -45,13 +45,7 @@ function isDishIncludedInRandomization(dish) {
     && typeof dish.isDinner === "boolean";
 }
 
-function upsertVisibleById(items, item) {
-  if (!item?._id) return items;
-  const itemId = String(item._id);
-  const withoutItem = items.filter((entry) => String(entry?._id || "") !== itemId);
-  const visible = item.active !== false && item.isArchived !== true && item.deletedAt == null;
-  return visible ? [item, ...withoutItem] : withoutItem;
-}
+import { upsertVisibleById } from "../utils/visibleItems.js";
 
 function addDaysToISO(dateString, days) {
   const [year, month, day] = dateString.split("-").map(Number);
@@ -383,7 +377,7 @@ export default function DishesPage() {
       try {
         const savedDish = await persistDishUpdate(dish, { allowRandom: nextAllowRandom });
         if (savedDish?._id) {
-          setDishes((prev) => prev.map((entry) => (entry._id === savedDish._id ? savedDish : entry)));
+          setDishes((prev) => upsertVisibleById(prev, savedDish));
           if (activeDish?._id === savedDish._id) {
             setActiveDish(savedDish);
           }
@@ -427,7 +421,26 @@ export default function DishesPage() {
     () => normalizeIngredientName(dishSearchTerm),
     [dishSearchTerm]
   );
-  const tabFilteredDishes = useMemo(() => dishes, [dishes]);
+  const favoriteScope = JSON.stringify([user?.id, user?.activeHouseholdId || user?.householdId]);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favorites, setFavorites] = useState(() => new Set());
+  useEffect(() => {
+    try {
+      setFavorites(new Set(JSON.parse(localStorage.getItem("lunchfy:favorites:" + favoriteScope) || "[]")));
+    } catch { setFavorites(new Set()); }
+    setFavoritesOnly(false);
+  }, [favoriteScope]);
+  const favoriteId = dish => String(dish.masterId || dish._id);
+  function toggleFavorite(dish) {
+    const next = new Set(favorites);
+    const id = favoriteId(dish);
+    if (!next.delete(id)) next.add(id);
+    setFavorites(next);
+    try { localStorage.setItem("lunchfy:favorites:" + favoriteScope, JSON.stringify([...next])); }
+    catch { /* Sigue disponible en memoria si el navegador bloquea el almacenamiento. */ }
+  }
+  const tabFilteredDishes = useMemo(() => favoritesOnly
+    ? dishes.filter(dish => favorites.has(favoriteId(dish))) : dishes, [dishes, favoritesOnly, favorites]);
   const mealFilteredDishes = useMemo(() => {
     if (dinnerOnly) return tabFilteredDishes.filter((dish) => dish.isDinner === true);
     return tabFilteredDishes;
@@ -1118,7 +1131,8 @@ export default function DishesPage() {
               <input
                 className="phdr-search-input"
                 type="search"
-                placeholder={isIngredientsTab ? "Buscar producto…" : "Buscar por plato o producto…"}
+                aria-label={isIngredientsTab ? "Buscar producto" : "Buscar por plato o producto"}
+                placeholder="Buscar"
                 value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm}
                 onChange={(event) =>
                   isIngredientsTab
@@ -1136,10 +1150,12 @@ export default function DishesPage() {
               aria-expanded={filterPanelOpen}
             >
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+
               {(isIngredientsTab ? selectedIngredientCategoryId !== "" : mineOnly || dinnerOnly || randomIncludedOnly || selectedDishCategoryId !== "" || catalogOnly || selectedCatalogPackId) ? (
                 <span className="phdr-filter-dot" aria-hidden="true" />
               ) : null}
             </button>
+            {!isIngredientsTab && <button type="button" className="lf-favorite" aria-label="Mostrar solo favoritos" title="Solo favoritos" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(value => !value)}>{favoritesOnly ? "♥" : "♡"}</button>}
             <button
               type="button"
               className="phdr-cta-btn"
@@ -1327,6 +1343,10 @@ export default function DishesPage() {
                   {/* header: name + badges */}
                   <div className="dfc-hd">
                     <h3 className="dfc-name">{dish.name}</h3>
+                    <button type="button" className="lf-favorite" aria-label={`Favorito en este dispositivo: ${dish.name}`}
+                      aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
+                      {favorites.has(favoriteId(dish)) ? "♥" : "♡"}
+                    </button>
                     <div className="dfc-badges">
                       {dish.isDinner ? (
                         <span className="dfc-badge dfc-badge--dinner" title="Plato de cena">

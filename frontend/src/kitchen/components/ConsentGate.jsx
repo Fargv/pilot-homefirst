@@ -54,11 +54,11 @@ export default function ConsentGate({ children }) {
                       onChange={(e) => setTermsAccepted(e.target.checked)}
                       disabled={loading}
                     />
-                    He leído y acepto los{" "}
+                    <span>He leído y acepto los{" "}
                     <a href="/terminos" target="_blank" rel="noopener noreferrer">
                       Términos y Condiciones
                     </a>{" "}
-                    de uso de Lunchfy.
+                    de uso de Lunchfy.</span>
                   </label>
                   <label className="consent-check-label">
                     <input
@@ -67,11 +67,11 @@ export default function ConsentGate({ children }) {
                       onChange={(e) => setPrivacyAccepted(e.target.checked)}
                       disabled={loading}
                     />
-                    He leído y acepto la{" "}
+                    <span>He leído y acepto la{" "}
                     <a href="/privacidad" target="_blank" rel="noopener noreferrer">
                       Política de Privacidad
                     </a>{" "}
-                    y el tratamiento de mis datos personales.
+                    y el tratamiento de mis datos personales.</span>
                   </label>
                 </div>
 

@@ -4,6 +4,7 @@ import { ArrowRight, Play, Plus, X } from "lucide-react";
 import icon from "../../assets/brand/Lunchfy_icon.png";
 import { useMonetization } from "../monetization.jsx";
 import "../landing.css";
+import { apiRequest } from "../api.js";
 
 const steps = [
   ["menu", "Elige qué vais a comer", "Busca el pollo al horno en Mi Cocina, pulsa «Programar» y elige el jueves. En Planificación verás el plato y a quién le toca cocinar.", "Pollo al horno programado para el jueves, con Luis como cocinero."],
@@ -12,7 +13,7 @@ const steps = [
 ];
 
 const questions = [
-  ["¿Cómo empiezo si aún no tengo recetas?", "En Mi Cocina puedes guardar tus platos de siempre. También puedes añadir colecciones desde Catálogo y elegir un plato de ahí para estrenar la semana."],
+  ["¿Cómo empiezo si aún no tengo recetas?", "Ya tienes platos de Lunchfy para empezar sin escribir recetas. En Mi Cocina también puedes guardar los tuyos. También puedes añadir colecciones desde Catálogo y elegir un plato de ahí para estrenar la semana."],
   ["¿Podemos repartirnos los turnos?", "Sí. Si el jueves le toca cocinar a Luis y le viene mal, puede abrir Cambios, elegir su turno de comida y proponer otro. Cuando la otra persona acepta, el menú se actualiza."],
   ["¿Puedo organizar también las cenas?", "Sí, si tu plan incluye cenas. En Planificación puedes alternar entre Comidas y Cenas para organizar cada una por separado."],
   ["¿Qué son los Bites?", "Son puntos que consigues al completar retos. En la sección de recompensas puedes consultar tu saldo y ver qué tienes disponible."],
@@ -61,6 +62,15 @@ function Tutorial() {
 export default function LandingPage() {
   const { subscriptionsEnabled } = useMonetization();
   const [step, setStep] = useState(0);
+  const [beta, setBeta] = useState(null);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    apiRequest("/api/kitchen/beta/status", { authMode: "none", signal: controller.signal })
+      .then(data => setBeta(data.betaEnabled))
+      .catch(() => setBeta(null));
+    return () => controller.abort();
+  }, []);
+  const signupLabel = beta ? "Tengo invitación" : beta === false ? "Crear cuenta" : "Cómo empezar";
   return (
     <div className="lf" id="top">
       <header className="lf-wrap lf-head">
@@ -76,9 +86,10 @@ export default function LandingPage() {
         <section className="lf-wrap lf-hero">
           <div>
             <h1>¿Qué comemos<br /><em>esta semana?</em></h1>
-            <p>Planifica las comidas en familia, reparte los turnos de cocina y deja que Lunchfy prepare la lista de la compra.</p>
+            <p>Elige entre los platos que ya vienen incluidos, reparte los turnos en casa y lleva al súper una lista para toda la semana.</p>
+            {beta && <p><strong>Beta privada.</strong> Para crear un hogar necesitas una invitación. Si ya hay uno en casa, pide el código a tu familia.</p>}
             <div className="lf-actions">
-              <Link className="lf-cta" to="/signup">Crear cuenta <ArrowRight size={18} /></Link>
+              <Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
               <Tutorial />
             </div>
           </div>
@@ -114,7 +125,7 @@ export default function LandingPage() {
             {plans.map(([name, price, copy]) => (
               <div key={name}><h3>{name}</h3><p>{copy}</p><strong>{price}</strong></div>
             ))}
-            <Link to="/signup">Crear cuenta <ArrowRight size={18} /></Link>
+            <Link to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
           </section>
         )}
 
@@ -130,7 +141,7 @@ export default function LandingPage() {
           ))}</div>
         </section>
         <section className="lf-end"><h2>¿Qué ponemos el lunes?</h2>
-          <Link className="lf-cta" to="/signup">Crear cuenta <ArrowRight size={18} /></Link>
+          <Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
         </section>
       </main>
       <footer className="lf-wrap"><Brand />

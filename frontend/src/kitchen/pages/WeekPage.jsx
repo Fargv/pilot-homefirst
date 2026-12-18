@@ -346,6 +346,12 @@ export default function WeekPage() {
   const [swapDialogDay, setSwapDialogDay] = useState(null);
   const [swapTargetDate, setSwapTargetDate] = useState("");
   const [swapBusy, setSwapBusy] = useState(false);
+  const [undoDish, setUndoDish] = useState(null);
+  useEffect(() => {
+    if (!undoDish) return;
+    const timer = setTimeout(() => setUndoDish(null), 6500);
+    return () => clearTimeout(timer);
+  }, [undoDish]);
   const [moveDialogDay, setMoveDialogDay] = useState(null);
   const [moveDialogBusy, setMoveDialogBusy] = useState(false);
   const [deleteDialogDay, setDeleteDialogDay] = useState(null);
@@ -474,6 +480,8 @@ export default function WeekPage() {
   );
   const isCurrentWeek = weekStart === getMondayISO();
   const isOwnerAdmin = user?.role === "owner" || user?.role === "admin";
+  const undoDay = undoDish && plan?._id === undoDish.planId && plan.updatedAt === undoDish.updatedAt &&
+    selectedMealType === undoDish.mealType && visibleDays.find(day => day.date.slice(0, 10) === undoDish.dayKey);
   const canManageAttendees = isOwnerAdmin;
   const isDiodGlobalMode = user?.globalRole === "diod" && !user?.activeHouseholdId;
   const hasIncompleteVisibleDays = visibleDays.some((day) => !day?.mainDishId && !day?.isLeftovers);
@@ -542,10 +550,16 @@ export default function WeekPage() {
         method: "POST",
         body: JSON.stringify(reqBody)
       });
-      notifyWeekly("week_randomized", { randomizedWeekStart: targetWeek });
+      if (data.targetCount === 0) {
+        if (weekStartRef.current === targetWeek) {
+          setWeekNotice({ type: "info", message: "No quedan días por completar desde hoy. Puedes editar los días anteriores a mano." });
+        }
+        return;
+      }
+      if (data.assignedCount > 0) notifyWeekly("week_randomized", { randomizedWeekStart: targetWeek });
       if (weekStartRef.current !== targetWeek) return;
       setPlan(data.plan || null);
-      emitOnboardingEvent(ONBOARDING_EVENTS.DAY_RANDOMIZED);
+      if (data.assignedCount > 0) emitOnboardingEvent(ONBOARDING_EVENTS.DAY_RANDOMIZED);
       const warningMessages = Array.isArray(data.warnings)
         ? data.warnings.filter((item) => String(item || "").trim())
         : [];
@@ -554,7 +568,9 @@ export default function WeekPage() {
         : [];
       const hasWarnings = warningMessages.length > 0;
       const hasOnlySpecialWarning = warningCodes.includes("only_special_excluded");
-      if (data.insufficient) {
+      if (warningCodes.includes("missing_diners")) {
+        setWeekNotice({ type: "error", message: warningMessages.join(" ") });
+      } else if (data.insufficient) {
         const message = hasOnlySpecialWarning
           ? "No hay platos disponibles para elegir al azar (los platos especiales están excluidos)."
           : hasWarnings
@@ -760,6 +776,16 @@ export default function WeekPage() {
 
   useEffect(() => {
     if (!randomizeMenuOpen || randomizeDayContext) return undefined;
+    const wrapper = weekRandomizeRef.current;
+    const panel = wrapper?.querySelector(".kitchen-randomize-accordion-shell");
+    const alignPanel = () => {
+      if (!panel) return;
+      const { right } = wrapper.getBoundingClientRect();
+      const end = Math.min(window.innerWidth - 16, Math.max(right, panel.offsetWidth + 16));
+      panel.style.right = `${right - end}px`;
+    };
+    alignPanel();
+    window.addEventListener("resize", alignPanel);
     const handlePointerDown = (event) => {
       if (weekRandomizing) return;
       if (weekRandomizeRef.current?.contains(event.target)) return;
@@ -773,6 +799,7 @@ export default function WeekPage() {
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.removeEventListener("resize", alignPanel);
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
@@ -993,6 +1020,7 @@ export default function WeekPage() {
     const map = new Map();
     dishes.forEach((dish) => {
       if (dish?._id) map.set(dish._id, dish);
+      if (dish?.masterId) map.set(String(dish.masterId), dish);
     });
     return map;
   }, [dishes]);
@@ -1101,7 +1129,7 @@ export default function WeekPage() {
     const targetWeekStart = options.weekStart || weekStartRef.current;
     const dayKey = day.date.slice(0, 10);
     const editingDayKey = editingDayKeyRef.current;
-    const shouldKeepPersistedCook =
+    const shouldKeepPersistedCook = !options.undo &&
       editingDayKey === dayKey
       && !Object.prototype.hasOwnProperty.call(updates || {}, "cookUserId");
     const requestUpdates = shouldKeepPersistedCook
@@ -1147,7 +1175,15 @@ export default function WeekPage() {
         method: "PUT",
         body: JSON.stringify({ ...requestUpdates, mealType })
       });
-      if (targetWeekStart === weekStartRef.current) setPlan(data.plan);
+      if (targetWeekStart === weekStartRef.current) {
+        setPlan(data.plan);
+        if (!options.undo && day.mainDishId && !day.isLeftovers && requestUpdates.mainDishId &&
+            requestUpdates.mainDishId !== day.mainDishId && data.plan?.updatedAt) {
+          setUndoDish({ dayKey, mealType, updatedAt: data.plan.updatedAt, planId: data.plan._id,
+            fields: { mainDishId: day.mainDishId, baseIngredientExclusions: day.baseIngredientExclusions || [],
+              includeMainIngredients: day.includeMainIngredients, expectedPlanUpdate: data.plan.updatedAt } });
+        }
+      }
       setDayStatus((prev) => ({ ...prev, [dayKey]: "saved" }));
       if (saveTimers.current[dayKey]) {
         clearTimeout(saveTimers.current[dayKey]);
@@ -1363,7 +1399,7 @@ export default function WeekPage() {
     setAttendeeDialogEditable(Boolean(editable));
     setAttendeeDialogBusy(false);
     setAttendeeDialogError("");
-    setAttendeeDraftIds(resolveDayAttendees(day, users));
+    setAttendeeDraftIds(resolveDayAttendees(day, users, dayMealType(day)));
     setAttendeeDraftExtraGuests(resolveDayExtraGuests(day));
   };
 
@@ -2411,6 +2447,14 @@ export default function WeekPage() {
     <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
       <div className={["kitchen-week-controls", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
         <div className="kitchen-week-mobile-frame" data-tour-id="planning-week">
+          {undoDay && <div className="lf-undo" role="status" key={undoDish.updatedAt}>
+            <span>Plato cambiado</span>
+            <button type="button" onClick={async () => {
+              setUndoDish(null);
+              const restored = await updateDay(undoDay, undoDish.fields, { undo: true });
+              if (restored) setMainDishQueries(prev => ({ ...prev, [undoDish.dayKey]: dishMap.get(undoDish.fields.mainDishId)?.name || "" }));
+            }}>Deshacer</button>
+          </div>}
           {isNavLoading ? <div className="kitchen-week-nav-progress" aria-hidden="true" /> : null}
           <section className="kitchen-week-header">
             <PageHeader
@@ -2478,11 +2522,12 @@ export default function WeekPage() {
                           onClick={() => openRandomizeMenu(null)}
                           disabled={weekRandomizing || !dishesReadyForCurrentHousehold}
                           title={!dishesReadyForCurrentHousehold ? "Actualizando platos..." : "Proponer menú semanal"}
-                          aria-label="Proponer menú semanal"
+                          aria-label={weekRandomizing ? "Preparando el menú" : "Proponer menú semanal"}
+                          aria-busy={weekRandomizing}
                           aria-expanded={randomizeMenuOpen && !randomizeDayContext}
                           aria-controls="week-randomize-accordion"
                         >
-                          <DiceIcon /> Sugerir
+                          <DiceIcon /> {weekRandomizing ? "Preparando…" : "Sugerir"}
                           <ChevronDownIcon className={`kitchen-week-randomize-chevron ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`} width="14" height="14" />
                         </button>
                         <div className={`kitchen-randomize-accordion-shell ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`}>
@@ -2526,7 +2571,7 @@ export default function WeekPage() {
               }
             >
               {weekNotice ? (
-                <div className={`kitchen-alert ${weekNotice.type === "success" ? "success" : "error"}`}>
+                <div className={`kitchen-alert ${weekNotice.type}`}>
                   {weekNotice.message}
                 </div>
               ) : null}
@@ -2635,7 +2680,7 @@ export default function WeekPage() {
                 const recipeMinutes = Math.round(
                   recipeSteps.reduce((total, step) => total + (Number(step?.durationSeconds) || 0), 0) / 60
                 );
-                const recipeServings = Number(mainDish?.recipe?.servings) || null;
+                const recipeServings = attendeeCount || null;
                 const hasDishStats = Boolean(recipeServings);
                 const hasCookAccent = Boolean(isAssigned && cookUser);
                 const cookAccent = hasCookAccent
@@ -2716,7 +2761,7 @@ export default function WeekPage() {
                   </h3>
                   <div className="dc2-attendees">
                     <span className="dc2-attendees-text">
-                      <span aria-hidden="true">👤</span> {attendeeCount} {attendeeCount === 1 ? "persona" : "personas"}
+                      <span aria-hidden="true">👤</span> {attendeeCount ? `${attendeeCount} ${attendeeCount === 1 ? "persona" : "personas"}` : "Sin comensales"}
                     </span>
                     <button
                       type="button"

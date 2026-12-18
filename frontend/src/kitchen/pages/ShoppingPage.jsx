@@ -14,8 +14,8 @@ const apiSync = createSyncedApi([["shopping"]]);
 import { useAuth } from "../auth";
 import ShareWhatsAppButton from "../components/ShareWhatsAppButton.jsx";
 import { buildShoppingShareUrl, normalizeWeekParam } from "../deepLinks.js";
-import { canUseBasicsFeature, isBudgetFeatureUnavailableError } from "../subscription.js";
-import { useSubscriptionsEnabled } from "../monetization.jsx";
+import { isBudgetFeatureUnavailableError } from "../subscription.js";
+
 import { useActiveWeek } from "../weekContext.jsx";
 import ModalSheet from "../components/ui/ModalSheet.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
@@ -242,7 +242,7 @@ function resolvePathnameFromTo(to, currentPathname = "") {
 
 export default function ShoppingPage() {
   const { user } = useAuth();
-  const subscriptionsEnabled = useSubscriptionsEnabled();
+
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -339,6 +339,19 @@ export default function ShoppingPage() {
   });
   const dismissedBannerIdsRef = useRef(dismissedBannerIds);
   const quickInputRef = useRef(null);
+  const enterQuery = useRef(null);
+  const [undoPurchase, setUndoPurchase] = useState(null);
+  useEffect(() => {
+    if (!undoPurchase) return;
+    const timeout = setTimeout(() => setUndoPurchase(null), 6500);
+    return () => clearTimeout(timeout);
+  }, [undoPurchase]);
+  const submitQuickQuery = (matches) => {
+    enterQuery.current = null;
+    const exact = matches.find(item => normalizeQuery(item.name) === normalizeQuery(quickQuery));
+    if (exact) void handleQuickSelect(exact);
+    else openQuickCreateModal();
+  };
   const quickCategoryFieldRef = useRef(null);
   const quickCategoryMenuRef = useRef(null);
   const pendingNavigationRef = useRef(null);
@@ -510,7 +523,7 @@ export default function ShoppingPage() {
     console.error(`[shopping] ${context} failed`, { endpoint, message: err?.message || err });
   };
 
-  const loadList = async ({ silent = false, checkBasicsPopup = false } = {}) => {
+  const loadList = async ({ silent = false } = {}) => {
     if (isDiodGlobalMode) return;
     const version = ++loadVersion.current;
     if (!silent) setLoadError("");
@@ -521,18 +534,7 @@ export default function ShoppingPage() {
       if (version !== loadVersion.current) return;
       setLoadError("");
       applyPayload(data);
-      if (checkBasicsPopup) {
-        if (canUseBasicsFeature({ ...user, subscriptionsEnabled: subscriptionsEnabled === true })) {
-          const householdId = user?.activeHouseholdId || user?.householdId || "";
-          const popupKey = `lunchfy_basics_popup_${householdId}_${weekStart}`;
-          try {
-            if (!localStorage.getItem(popupKey)) {
-              localStorage.setItem(popupKey, "1");
-              setBasicsPopupOpen(true);
-            }
-          } catch { /* ignore */ }
-        }
-      }
+
     } catch (err) {
       if (version !== loadVersion.current) return;
       logShoppingApiError("loadList", `/api/kitchen/shopping/${weekStart}`, err);
@@ -543,7 +545,7 @@ export default function ShoppingPage() {
   };
 
   useEffect(() => {
-    void loadList({ checkBasicsPopup: true });
+    void loadList();
   }, [weekStart, isDiodGlobalMode]);
 
   useEffect(() => {
@@ -698,10 +700,16 @@ export default function ShoppingPage() {
       try {
         const data = await apiSync(`/api/kitchenIngredients?q=${encodeURIComponent(quickQuery)}&limit=20`, { signal: controller.signal });
         if (!active) return;
-        setQuickSuggestions(data.ingredients || []);
+        const matches = [...new Map((data.ingredients || []).map(item => [normalizeQuery(item.name), item])).values()];
+        setQuickSuggestions(matches);
+        if (enterQuery.current === quickQuery) submitQuickQuery(matches);
       } catch {
         if (!active) return;
         setQuickSuggestions([]);
+        if (enterQuery.current === quickQuery) {
+          enterQuery.current = null;
+          pushToast({ type: "error", message: "No pudimos buscar el producto. Vuelve a intentarlo." });
+        }
       } finally {
         if (active) setQuickSearching(false);
       }
@@ -937,6 +945,7 @@ export default function ShoppingPage() {
       pendingStatusMutationsRef.current.delete(key);
       applyPayload(data);
       if (status === "purchased") {
+        setUndoPurchase({ key, weekStart, name: item.displayName });
         notifyOnboarding("mark_purchased");
         notifyWeekly("item_purchased", { itemKey: key });
         emitOnboardingEvent(ONBOARDING_EVENTS.ITEM_MARKED_BOUGHT);
@@ -1200,6 +1209,9 @@ export default function ShoppingPage() {
     ...group,
     items: filterShoppingItems(group.items, selectedDays, weekStart)
   })).filter((group) => group.items.length), [purchasedByStoreDay, selectedDays, weekStart]);
+  const undoItem = undoPurchase && undoPurchase.weekStart === weekStart
+    ? purchasedByStoreDay?.filter(group => group.sessionAmount == null).flatMap(group => group.items || []).find(item => itemKey(item) === undoPurchase.key)
+    : null;
   const hasExactSuggestion = Array.isArray(quickSuggestions) && quickSuggestions.some((item) => normalizeQuery(item?.name) === normalizeQuery(quickQuery));
   const currentPendingCanonicals = useMemo(() => {
     if (!Array.isArray(pendingByCategory)) return new Set();
@@ -1296,7 +1308,7 @@ export default function ShoppingPage() {
           />
         }
         secondaryLeft={
-          <div className="phdr-seg-group" role="tablist" aria-label="Estado de la compra">
+          <div className="phdr-seg-group shopping-tabs-compact" role="tablist" aria-label="Estado de la compra">
             <button
               className={`phdr-seg${tab === "pending" ? " is-active" : ""}`}
               role="tab"
@@ -1399,6 +1411,13 @@ export default function ShoppingPage() {
         </section>
       </PageHeader>
       <div className="shopping-page-shell" data-tour-id="shopping-list">
+        {undoItem && <div className="lf-undo" role="status" key={undoPurchase.key}>
+          <span>{undoPurchase.name} · Comprado</span>
+          <button type="button" onClick={() => {
+            setUndoPurchase(null);
+            void setItemStatus(undoItem, "pending");
+          }}>Deshacer</button>
+        </div>}
         <div className="kitchen-card shopping-main-card">
           <div
             className={`shopping-week-content ${contentSlideClass}`}
@@ -1413,9 +1432,20 @@ export default function ShoppingPage() {
                     ref={quickInputRef}
                     className="kitchen-input shopping-add-input"
                     value={quickQuery}
-                    onChange={(event) => setQuickQuery(event.target.value)}
+                    onChange={(event) => {
+                      enterQuery.current = null;
+                      setQuickSearching(Boolean(event.target.value.trim()));
+                      setQuickQuery(event.target.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat) return;
+                      event.preventDefault();
+                      if (!quickQuery.trim() || quickBusy) return;
+                      if (quickSearching) enterQuery.current = quickQuery;
+                      else submitQuickQuery(quickSuggestions);
+                    }}
                     aria-label="Añadir producto a la lista"
-                    placeholder="¿Qué necesitas comprar?"
+                    placeholder="Añadir producto"
                   />
                   {!quickCreateOpen && quickQuery ? (
                     <div className="shopping-quick-suggestions">
@@ -1509,7 +1539,7 @@ export default function ShoppingPage() {
                                         <span className="shopping-source-summary">Sin día asignado</span>
                                       )}
                                     </div>
-                                    {!selectedDays.size ? <div className="shopping-item-controls">
+                                    {!selectedDays.size && !shoppingQuantity(item) ? <div className="shopping-item-controls">
                                     <button
                                       className="shopping-qty-button"
                                       type="button"
@@ -1645,7 +1675,7 @@ export default function ShoppingPage() {
                           <span className="shopping-item-text">{item.displayName}{!selectedDays.size && shoppingQuantity(item) && <strong className="shopping-measure"> · {shoppingQuantity(item)}</strong>}</span>
                           {isManualShoppingItem(item) ? <span className="shopping-day-item-note">Añadidos manualmente</span> : null}
                           {!isManualShoppingItem(item) && selectedDays.size && !hasReliableShoppingDays(item) ? <span className="shopping-day-item-note">Sin día asignado</span> : null}
-                          {!selectedDays.size && item.occurrences > 1 ? <span className="shopping-item-amount">x{item.occurrences}</span> : null}
+                          {!selectedDays.size && !shoppingQuantity(item) && item.occurrences > 1 ? <span className="shopping-item-amount">x{item.occurrences}</span> : null}
                           <button className="shopping-remove-item" type="button" onClick={() => removeItem(item)} aria-label={`Eliminar ${item.displayName}`} title="Eliminar">
                             <MinusIcon />
                           </button>

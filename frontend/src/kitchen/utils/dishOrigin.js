@@ -45,7 +45,7 @@ export function getDishOrigin(dish) {
     };
   }
   if (dish.scope === "master") {
-    return { type: "master", label: "Master", canRevert: false, originalDishId: getObjectId(dish._id) };
+    return { type: "master", label: "Lunchfy", canRevert: false, originalDishId: getObjectId(dish._id) };
   }
   return { type: "user", label: "Propio", canRevert: false, originalDishId: null };
 }

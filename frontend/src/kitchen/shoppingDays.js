@@ -134,8 +134,10 @@ export function getDayCoverage(items, dayKey, weekStart) {
 const quantityFormat = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
 
 export function shoppingQuantity(item) {
-  return Number.isFinite(item.quantity) && item.quantity > 0 && item.unit
-    ? `${quantityFormat.format(item.quantity)} ${item.unit}` : "";
+  if (!Number.isFinite(item.quantity) || item.quantity <= 0 || !item.unit) return "";
+  const plural = { unidad: "unidades", rama: "ramas", diente: "dientes", cucharada: "cucharadas" };
+  const unit = item.quantity > 1 ? plural[item.unit] || item.unit : item.unit;
+  return `${quantityFormat.format(item.quantity)} ${unit}`;
 }
 
 export function getShoppingSourceDetails(item) {

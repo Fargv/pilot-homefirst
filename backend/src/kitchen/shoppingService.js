@@ -161,9 +161,13 @@ export function mergeRebuiltShoppingItems(builtItems, previousItems = [], fallba
   return [...rebuiltItems, ...preservedManualItems];
 }
 
-export function mergeShoppingIngredientContribution(merged, ingredient) {
+export function mergeShoppingIngredientContribution(merged, ingredient, protectedNames = null) {
   const normalizedCanonical = normalizeIngredientName(ingredient.canonicalName || ingredient.displayName);
-  const key = getQuantityConsolidationKey(ingredient);
+  // Only combine planned contributions. Manual lines and stored purchase
+  // identities are reconciled separately by mergeRebuiltShoppingItems.
+  const key = getQuantityConsolidationKey(normalizedCanonical && !protectedNames?.has(normalizedCanonical)
+    ? { ...ingredient, ingredientId: null, canonicalName: normalizedCanonical }
+    : ingredient);
   if (!key) return merged;
 
   const current = merged.get(key) || {
@@ -178,6 +182,7 @@ export function mergeShoppingIngredientContribution(merged, ingredient) {
     sources: []
   };
 
+  if (!current.ingredientId && ingredient.ingredientId) current.ingredientId = ingredient.ingredientId;
   current.occurrences += Number(ingredient.occurrences) || 1;
   if (ingredient.quantity && ingredient.unit) {
     const nextQuantity = { amount: ingredient.quantity.amount, unit: ingredient.unit };
@@ -278,7 +283,7 @@ export async function resolveShoppingItemIngredientData(items, effectiveHousehol
   return { changed, resolvedItems };
 }
 
-export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId) {
+export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, previousItems = []) {
   const plan = await KitchenWeekPlan.findOne(
     buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate })
   );
@@ -291,7 +296,21 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
     ids: dishIds
   });
   const dishMap = new Map(dishes.map((dish) => [dish._id.toString(), dish]));
+  for (const dish of dishes) {
+    if (dish.masterId) dishMap.set(String(dish.masterId), dish);
+  }
 
+  // Keep distinct legacy rows when merging them would lose an existing purchase.
+  const identities = new Map();
+  const protectedNames = new Set();
+  for (const item of previousItems.filter(isPlanShoppingItem)) {
+    const name = normalizeIngredientName(item.canonicalName || item.displayName);
+    const group = identities.get(name) || { ids: new Set(), purchased: false };
+    group.ids.add(String(item.ingredientId || ""));
+    group.purchased ||= item.status === "purchased";
+    identities.set(name, group);
+    if (group.purchased && group.ids.size > 1) protectedNames.add(name);
+  }
   const merged = new Map();
   for (const day of plan.days) {
     if (day?.isLeftovers) {
@@ -342,7 +361,7 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
     }
 
     for (const ingredient of ingredients) {
-      mergeShoppingIngredientContribution(merged, ingredient);
+      mergeShoppingIngredientContribution(merged, ingredient, protectedNames);
     }
   }
 
@@ -353,7 +372,7 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
 export async function rebuildShoppingList(weekStartDate, effectiveHouseholdId) {
   const fallbackCategory = await ensureDefaultCategory({ Category, householdId: effectiveHouseholdId });
   const list = await ensureShoppingList(weekStartDate, effectiveHouseholdId);
-  const builtItems = await buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId);
+  const builtItems = await buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, list.items);
   const resolvedBuiltItems = await resolveShoppingItemIngredientData(builtItems, effectiveHouseholdId, {
     fallbackCategoryId: fallbackCategory?._id || null
   });

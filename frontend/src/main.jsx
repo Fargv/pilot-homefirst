@@ -2,6 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { ClerkProvider } from "@clerk/react";
 import "./font.css";
+import { esES } from "@clerk/localizations";
+import "./kitchen/refinements.css";
 import App from "./App.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 
@@ -174,6 +176,7 @@ const app = (
       <ClerkProvider
         publishableKey={clerkPublishableKey}
         appearance={clerkAppearance}
+        localization={{ ...esES, formFieldInputPlaceholder__emailAddress: "nombre@ejemplo.com" }}
         signInUrl="/login"
         signUpUrl="/signup"
         signInForceRedirectUrl="/auth/clerk/complete"

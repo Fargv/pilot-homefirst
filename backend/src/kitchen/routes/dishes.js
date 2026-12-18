@@ -109,9 +109,9 @@ async function resolveDishCategoryId(rawValue) {
   return category._id;
 }
 
-async function rebuildFutureShoppingListsSafe({ householdId, dishId, context }) {
+async function rebuildFutureShoppingListsSafe({ householdId, dishId, masterId, context }) {
   try {
-    await rebuildFutureShoppingLists({ householdId, dishId });
+    await rebuildFutureShoppingLists({ householdId, dishId, masterId });
     return null;
   } catch (error) {
     console.error(`[kitchen/dishes] ${context} rebuild shopping list failed`, {
@@ -212,14 +212,17 @@ async function repointDishInPlans({ householdId, fromDishId, toDishId }) {
 }
 
 
-async function rebuildFutureShoppingLists({ householdId, dishId }) {
+async function rebuildFutureShoppingLists({ householdId, dishId, masterId }) {
   if (!householdId || !dishId) return;
 
   const currentWeekStart = getWeekStart(new Date());
   const plans = await KitchenWeekPlan.find({
     householdId,
     weekStart: { $gte: currentWeekStart },
-    $or: [{ "days.mainDishId": dishId }, { "days.sideDishId": dishId }]
+    $or: [
+      { "days.mainDishId": { $in: [dishId, masterId].filter(Boolean) } },
+      { "days.sideDishId": { $in: [dishId, masterId].filter(Boolean) } }
+    ]
   });
 
   for (const plan of plans) {
@@ -408,6 +411,7 @@ router.put("/:id", requireAuth, async (req, res) => {
       const warning = await rebuildFutureShoppingListsSafe({
         householdId: requiredHouseholdId,
         dishId: override._id,
+        masterId: override.masterId,
         context: "update-master-override-dish"
       });
       return res.json({ ok: true, dish: override, overridden: true, ...(warning ? { warning } : {}) });
@@ -426,6 +430,7 @@ router.put("/:id", requireAuth, async (req, res) => {
     const warning = await rebuildFutureShoppingListsSafe({
       householdId: getEffectiveHouseholdId(req.user),
       dishId: dish._id,
+      masterId: dish.masterId,
       context: "update-household-dish"
     });
     return res.json({ ok: true, dish, ...(warning ? { warning } : {}) });
@@ -752,7 +757,7 @@ router.put("/:id/recipe", requireAuth, async (req, res) => {
       override.recipe = recipeData;
       await override.save();
       await clearHiddenMasterForHousehold({ householdId: requiredHouseholdId, type: getDishHiddenMasterType(dish), masterId: dish._id });
-      const warning = await rebuildFutureShoppingListsSafe({ householdId: requiredHouseholdId, dishId: override._id, context: "update-master-override-recipe" });
+      const warning = await rebuildFutureShoppingListsSafe({ householdId: requiredHouseholdId, dishId: override._id, masterId: override.masterId, context: "update-master-override-recipe" });
       return res.json({ ok: true, overridden: true, dish: { id: String(override._id), ingredients: override.ingredients, recipe: override.recipe }, ...(warning ? { warning } : {}) });
     }
 
@@ -775,7 +780,7 @@ router.put("/:id/recipe", requireAuth, async (req, res) => {
       dish.userModifiedAt = new Date();
     }
     await dish.save();
-    const warning = await rebuildFutureShoppingListsSafe({ householdId: requiredHouseholdId, dishId: dish._id, context: "update-household-recipe" });
+    const warning = await rebuildFutureShoppingListsSafe({ householdId: requiredHouseholdId, dishId: dish._id, masterId: dish.masterId, context: "update-household-recipe" });
     return res.json({ ok: true, dish: { id: String(dish._id), ingredients: dish.ingredients, recipe: dish.recipe }, ...(warning ? { warning } : {}) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);

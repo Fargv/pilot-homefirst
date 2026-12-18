@@ -920,6 +920,19 @@ function buildAdminResetPasswordEmail(resetUrl, expiresAt) {
   `;
 }
 
+// Check the signed-in identity without consuming the invitation.
+router.post("/clerk/beta-access", async (req, res) => {
+  try {
+    const identity = await resolveClerkIdentityFromToken(getBearerToken(req));
+    if (!identity) return res.status(401).json({ ok: false, error: "Inicia sesión para continuar." });
+    const check = await checkBetaAccess(identity.email, String(req.body?.betaToken || "").trim());
+    if (!check.allowed) return res.status(403).json({ ok: false, code: check.code, error: _betaErrorMessage(check.code) });
+    return res.json({ ok: true });
+  } catch (error) {
+    return res.status(error?.status === 401 ? 401 : 503).json({ ok: false, error: "No pudimos comprobar el acceso. Vuelve a intentarlo." });
+  }
+});
+
 router.post("/clerk/onboarding", async (req, res) => {
   try {
     const token = getBearerToken(req);
