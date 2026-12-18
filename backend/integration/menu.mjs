@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import mongoose from "mongoose";
+import { app } from "../src/index.js";
+import { createToken } from "../src/kitchen/middleware.js";
+import { KitchenUser } from "../src/kitchen/models/KitchenUser.js";
+import { KitchenDish } from "../src/kitchen/models/KitchenDish.js";
+import { KitchenShoppingList } from "../src/kitchen/models/KitchenShoppingList.js";
+import { Household } from "../src/kitchen/models/Household.js";
+
+test("personal and shared preferences, joint generation, scaling and household boundaries", async t => {
+  assert.equal(process.env.NODE_ENV,"test");
+  const name = "hf_menu_" + new mongoose.Types.ObjectId();
+  await mongoose.connect(`mongodb://127.0.0.1:${Number(process.env.TEST_MONGO_PORT || 27017)}/${name}?directConnection=true`);
+  t.after(async () => {
+    if (mongoose.connection.name === name) await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  const server = app.listen(0,"127.0.0.1");
+  t.after(()=>server.close());
+  await once(server,"listening");
+  const householdId = new mongoose.Types.ObjectId();
+  const [a,b] = await KitchenUser.create(["owner","member"].map(role => ({role,username:role,displayName:role,householdId})));
+  await Household.create({_id:householdId,name:"QA",ownerUserId:a.id,subscriptionPlan:"pro",subscriptionStatus:"active",
+    dinnersEnabled:true,weeklySchedule:{version:1,lunchDays:["mon"],dinnerDays:["mon"]}});
+  const [rice] = await KitchenDish.create([{name:"Arroz",householdId,ingredients:[{canonicalName:"arroz",displayName:"Arroz"}],
+    recipe:{servings:4,ingredients:[{name:"Arroz",quantity:{amount:600,unit:"g"}}]}},
+    {name:"Sopa",householdId,isDinner:true},{name:"Pasta",householdId}]);
+  async function send(user,path,method,body) {
+    const response = await fetch("http://127.0.0.1:"+server.address().port+"/api/kitchen"+path,{
+      method,headers:{authorization:"Bearer "+createToken(user),"content-type":"application/json"},body:JSON.stringify(body)
+    });
+    const data = await response.json();
+    return {status:response.status,...data};
+  }
+  const prefs="/household/preferences/menu";
+  const week="/weeks/2032-01-05";
+  assert.equal((await send(b,prefs,"PUT",{scope:"home",avoid:["pasta"]})).status,403);
+  assert.equal((await send(b,prefs,"PUT",{scope:"personal",avoid:["pasta"]})).status,200);
+  assert.deepEqual((await send(b,prefs,"GET")).personal.avoid,["pasta"]);
+  assert.equal((await send(a,prefs,"PUT",{scope:"home",likes:["arroz"]})).status,200);
+  const proposal = await send(a,week+"/randomize","POST",{both:true});
+  assert.equal(proposal.status,200,proposal.error);
+  assert.equal(proposal.assignedCount,2,JSON.stringify(proposal.warnings));
+  assert.equal(proposal.plan.days.find(d=>d.mealType==="lunch").mainDishId,rice.id);
+  const checkAmount = async n => {
+    const list = await KitchenShoppingList.findOne({householdId});
+    assert.equal(list.items.find(i=>i.canonicalName==="arroz")?.quantity,n);
+  };
+  await checkAmount(300);
+  const date = week+"/day/2032-01-05";
+  for (const extraGuests of [2,4,0]) {
+    const changed = await send(a,date,"PUT",{extraGuests});
+    assert.equal(changed.status,200,changed.error);
+    await checkAmount(150*(2+extraGuests));
+  }
+  const leftover = await send(a,date+"?mealType=dinner","PUT",{isLeftovers:true,leftoversSourceDate:"2032-01-05",leftoversSourceMealType:"lunch",leftoversSourceDishId:rice.id});
+  assert.equal(leftover.status,200,leftover.error);
+  await checkAmount(600);
+  await send(a,date+"?mealType=dinner","PUT",{isLeftovers:false, mainDishId:null});
+  await checkAmount(300);
+  await send(a,prefs,"PUT",{scope:"home",allergens:["milk"]});
+  assert.equal((await send(a,week+"/randomize","POST",{both:true,overwriteAll:true})).status,422);
+});

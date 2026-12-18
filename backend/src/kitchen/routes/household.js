@@ -3,6 +3,7 @@ import express from "express";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { Invitation } from "../models/Invitation.js";
+import { parseChoices } from "../menuChoices.js";
 import { KitchenUser } from "../models/KitchenUser.js";
 import { requireAuth, requireRole } from "../middleware.js";
 import { buildScopedFilter, getEffectiveHouseholdId, handleHouseholdError } from "../householdScope.js";
@@ -233,6 +234,36 @@ export async function patchWeeklySchedule(req, res) {
     return res.status(500).json({ ok: false, error: "No se pudo actualizar la agenda del hogar." });
   }
 }
+
+router.get("/preferences/menu", requireAuth, async (req, res) => {
+  try {
+    const id = getEffectiveHouseholdId(req.user);
+    const home = await Household.findById(id).select("menuChoices").lean();
+    if (!home) return res.status(404).json({ error: "Hogar no encontrado." });
+    return res.json({ personal: req.kitchenUser.menuChoices || {}, home: home.menuChoices || {} });
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({ error: "No se pudieron leer las preferencias." });
+  }
+});
+router.put("/preferences/menu", requireAuth, async (req,res) => {
+  try {
+    const id = getEffectiveHouseholdId(req.user);
+    const { scope } = req.body || {};
+    if (!["home","personal"].includes(scope)) return res.status(400).json({ error:"Indica a quién se aplican los cambios." });
+    if (scope === "home" && !["owner","admin"].includes(req.user.role) && req.user.globalRole !== "diod")
+      return res.status(403).json({ error:"Solo la administración del hogar puede cambiar las preferencias comunes." });
+    let choices;
+    try { choices = parseChoices(req.body); }
+    catch (error) { return res.status(400).json({ error:error.message }); }
+    const result = scope === "home"
+      ? await Household.updateOne({ _id:id }, { $set:{ menuChoices:choices } })
+      : await KitchenUser.updateOne({ _id:req.kitchenUser._id, householdId:id }, { $set:{ menuChoices:choices } });
+    if (!result.matchedCount) return res.status(404).json({ error:"Comprueba tu hogar activo." });
+    return res.json({ choices });
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({ error: "No se pudieron guardar las preferencias." });
+  }
+});
 
 router.get("/preferences/schedule", requireAuth, requireRole("owner"), getWeeklySchedule);
 router.patch("/preferences/schedule", requireAuth, requireRole("owner"), patchWeeklySchedule);

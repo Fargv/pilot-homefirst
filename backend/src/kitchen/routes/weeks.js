@@ -1,3 +1,4 @@
+import { rankDishes } from "../menuChoices.js";
 import express from "express";
 import mongoose from "mongoose";
 import { KitchenDish } from "../models/KitchenDish.js";
@@ -233,7 +234,7 @@ function snapshotAssignment(day) {
 
 async function loadHouseholdMembers(effectiveHouseholdId) {
   return KitchenUser.find(buildScopedFilter(effectiveHouseholdId, {}))
-    .select("_id active canCook dinnerActive dinnerCanCook isPlaceholder type")
+    .select("_id active canCook dinnerActive dinnerCanCook isPlaceholder type menuChoices")
     .lean();
 }
 
@@ -306,15 +307,6 @@ function pickRandomItem(items = []) {
   if (!items.length) return null;
   const index = Math.floor(Math.random() * items.length);
   return items[index] || null;
-}
-
-function shuffleArray(items = []) {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
 }
 
 function normalizeAvoidRepeatsWeeks(value) {
@@ -677,9 +669,17 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
     } else if (day.isLeftovers) {
-      day.leftoversSourceDate = leftoversSourceDate ? parseISODate(leftoversSourceDate) : null;
-      day.leftoversSourceMealType = leftoversSourceMealType ? normalizeMealType(leftoversSourceMealType) : null;
-      day.leftoversSourceDishId = leftoversSourceDishId || null;
+      if (leftoversSourceDate !== undefined) day.leftoversSourceDate = leftoversSourceDate ? parseISODate(leftoversSourceDate) : null;
+      if (leftoversSourceMealType !== undefined) day.leftoversSourceMealType = leftoversSourceMealType ? normalizeMealType(leftoversSourceMealType) : null;
+      if (leftoversSourceDishId !== undefined) day.leftoversSourceDishId = leftoversSourceDishId || null;
+      if (day.leftoversSourceDishId && leftoversSourceDishId !== undefined) {
+        const when = day.leftoversSourceDate;
+        const source = when && when >= monday && findDayByDateAndMeal(plan, when, day.leftoversSourceMealType);
+        if (!when || when > day.date || (when >= monday && (!source || source === day || source.isLeftovers ||
+            String(source.mainDishId) !== String(day.leftoversSourceDishId)))) {
+          return res.status(409).json({ ok:false, error:"El plato de origen ha cambiado. Elige otra preparación." });
+        }
+      }
       if (day.leftoversSourceDishId) {
         const [sourceDish] = await resolveDishCatalogForHousehold({
           Model: KitchenDish,
@@ -725,8 +725,10 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       plan.$where = { updatedAt: plan.updatedAt };
     }
 
+    const affectsShopping = plan.isModified("days") && plan.modifiedPaths({ includeChildren: true })
+      .some(path => /\.(mainDishId|sideDishId|servings|includeMainIngredients|includeSideIngredients|isLeftovers|leftoversSource\w+|ingredientOverrides|baseIngredientExclusions)(\.|$)/.test(path));
     await plan.save();
-    await notifyCookAssignments({
+    if (String(previousAssignment.cookUserId || "") !== String(day.cookUserId || "")) await notifyCookAssignments({
       effectiveHouseholdId,
       context: "update-day",
       assignments: [
@@ -737,11 +739,9 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       ]
     });
     await hydrateLeftoversDishNames(plan, effectiveHouseholdId);
-    const warning = await rebuildShoppingListBestEffort({
-      monday,
-      effectiveHouseholdId,
-      context: "update-day"
-    });
+    const warning = affectsShopping ? await rebuildShoppingListBestEffort({
+      monday, effectiveHouseholdId, context: "update-day"
+    }) : null;
     return res.json({ ok: true, plan, ...(warning ? { warning } : {}) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
@@ -792,7 +792,14 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
       householdId: effectiveHouseholdId,
       filter: buildRandomizableMainDishFilter({ isDinner: isDinnerMeal(mealType) })
     });
-    const allEligible = allEligibleRaw;
+    const [dayMembers, dayHome] = await Promise.all([
+      loadHouseholdMembers(effectiveHouseholdId), Household.findById(effectiveHouseholdId).select("menuChoices").lean()
+    ]);
+    const attendees = new Set((day.attendeeIds || []).map(String));
+    const profiles = [dayHome?.menuChoices, ...dayMembers.filter(m => attendees.has(String(m._id))).map(m => m.menuChoices)];
+    const allEligible = rankDishes(allEligibleRaw, profiles, req.body, formatDateISO(date)).map(r => r.dish);
+    if (allEligibleRaw.length && !allEligible.length)
+      return res.status(422).json({ error:"No hay platos que cumplan las preferencias y los filtros seleccionados." });
     if (!allEligible.length) {
       const allVisible = await resolveDishCatalogForHousehold({
         Model: KitchenDish,
@@ -817,6 +824,8 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
 
     // Apply diet filter for single-day randomization
     const householdAccess = await resolveHouseholdCapabilities(household);
+    if (!householdAccess.functional.singleDayRandomization || (isDinnerMeal(mealType) && !householdAccess.functional.dinners))
+      return res.status(403).json({ error: "Esta sugerencia no está incluida en el plan del hogar." });
     const singleDayDietEnabled = householdAccess.functional.dietRandomization
       && Boolean(household?.randomizationUseDietFilter);
     const singleDayDietPackIds = singleDayDietEnabled
@@ -945,12 +954,15 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       });
     }
     const plan = await ensureWeekPlan(monday, effectiveHouseholdId);
+    const both = req.body?.both === true;
     const overwriteAll = Boolean(req.body?.overwriteAll);
     const mealType = normalizeMealType(req.query?.mealType || req.body?.mealType || "lunch");
 
+    if ((both || isDinnerMeal(mealType)) && !householdAccess.functional.dinners)
+      return res.status(403).json({ error: "Las cenas no están incluidas en el plan del hogar." });
     const today = madridDay();
     const targetDays = plan.days.filter(day =>
-      dayMealType(day) === mealType && canSuggest(day, today, overwriteAll));
+      (both || dayMealType(day) === mealType) && canSuggest(day, today, overwriteAll));
 
     if (!targetDays.length) {
       return res.json({
@@ -963,7 +975,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
     }
 
     const alreadyAssignedDishIds = plan.days
-      .filter((day) => dayMealType(day) === mealType && !targetDays.includes(day))
+      .filter((day) => (both || dayMealType(day) === mealType) && !targetDays.includes(day))
       .map((day) => day?.mainDishId)
       .filter(Boolean)
       .map((dishId) => String(dishId));
@@ -974,7 +986,10 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       householdId: effectiveHouseholdId,
       filter: buildRandomizableMainDishFilter({ isDinner: isDinnerMeal(mealType) })
     });
-    const candidatesAll = candidatesRaw;
+    const candidatesAll = both ? candidatesRaw.concat(await resolveDishCatalogForHousehold({
+      Model: KitchenDish, householdId: effectiveHouseholdId,
+      filter: buildRandomizableMainDishFilter({ isDinner: !isDinnerMeal(mealType) })
+    })) : candidatesRaw;
 
     if (!candidatesAll.length) {
       const allVisible = await resolveDishCatalogForHousehold({
@@ -1040,7 +1055,13 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       candidates = dietCandidates;
     }
 
-    const allDishIds = candidates.map((dish) => String(dish._id));
+    if (both && avoidRepeatsEnabled) {
+      const other = await getRecentWeeksDishIds(effectiveHouseholdId, monday, avoidRepeatsWeeks, isDinnerMeal(mealType) ? "lunch" : "dinner");
+      for (const id of other) recentDishIds.add(id);
+    }
+    const settings = await Household.findById(effectiveHouseholdId).select("menuChoices").lean();
+    const explanations = [];
+    const seed = String(req.body?.seed || formatDateISO(monday)).slice(0, 80);
     const candidateById = new Map(candidates.map((dish) => [String(dish._id), dish]));
 
     const alreadyAssignedDishes = alreadyAssignedDishIds.length
@@ -1057,21 +1078,28 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
     );
 
     let missingDiners = false;
-    const randomizedDays = shuffleArray([...targetDays]);
+    const randomizedDays = [...targetDays].sort((a,b) => a.date-b.date || dayMealType(b).localeCompare(dayMealType(a)));
     const previousAssignments = new Map(
-      randomizedDays.map((day) => [String(day.date?.toISOString?.() || day.date), snapshotAssignment(day)])
+      randomizedDays.map((day) => [formatDateISO(day.date) + dayMealType(day), snapshotAssignment(day)])
     );
     let assignedCount = 0;
     let relaxedCrossWeekRule = false;
     let relaxedCategoryRule = false;
     let relaxedSameWeekRule = false;
     const members = await loadHouseholdMembers(effectiveHouseholdId);
-    const defaultAttendeeIds = buildDefaultAttendeeIds(members, mealType);
-    const uniqueDishCapacity = allDishIds.filter((dishId) => !usedInCurrentWeek.has(dishId)).length;
-    const mustKeepSameWeekUnique = uniqueDishCapacity >= targetDays.length;
-
+    const assigned = [];
     for (const day of randomizedDays) {
-      const baseEligible = candidates.filter((dish) => !usedInCurrentWeek.has(String(dish._id)));
+      const currentMeal = dayMealType(day);
+      const defaults = buildDefaultAttendeeIds(members, currentMeal);
+      const diners = dinersForAssignment(day, resolveDayAttendeeIds(day, defaults, currentMeal), defaults);
+      if (!diners.length && !day.extraGuests) { missingDiners = true; continue; }
+      const profiles = [settings?.menuChoices, ...members.filter(m => diners.map(String).includes(String(m._id))).map(m => m.menuChoices)];
+      const ranked = rankDishes(candidates.filter(d => Boolean(d.isDinner) === isDinnerMeal(currentMeal)), profiles,
+        req.body, seed + formatDateISO(day.date) + currentMeal);
+      if (!ranked.length) {
+        return res.status(422).json({ error: `No hay platos compatibles para la ${currentMeal === "dinner" ? "cena" : "comida"} del ${formatDateISO(day.date)}. Revisa las preferencias y el catálogo. No se ha modificado la semana.` });
+      }
+      const baseEligible = ranked.map(r => r.dish).filter(dish => !usedInCurrentWeek.has(String(dish._id)));
       const groupA = baseEligible.filter((dish) => {
         const categoryId = dishCategoryKey(dish);
         if (categoryId && usedCategoryIds.has(categoryId)) return false;
@@ -1085,44 +1113,33 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
 
       let pickedDishId = null;
       if (groupA.length) {
-        pickedDishId = String(pickRandomItem(groupA)?._id || "");
+        pickedDishId = String(groupA[0]?._id || "");
       } else if (groupB.length) {
-        pickedDishId = String(pickRandomItem(groupB)?._id || "");
+        pickedDishId = String(groupB[0]?._id || "");
         if (avoidRepeatsEnabled) relaxedCrossWeekRule = true;
       } else if (groupC.length) {
-        pickedDishId = String(pickRandomItem(groupC)?._id || "");
+        pickedDishId = String(groupC[0]?._id || "");
         relaxedCategoryRule = true;
       } else if (baseEligible.length) {
-        pickedDishId = String(pickRandomItem(baseEligible)?._id || "");
+        pickedDishId = String(baseEligible[0]?._id || "");
         relaxedCategoryRule = true;
         if (avoidRepeatsEnabled) relaxedCrossWeekRule = true;
       } else {
-        if (mustKeepSameWeekUnique) {
-          continue;
-        }
-        pickedDishId = String(pickRandomItem(candidates)?._id || "");
-        if (pickedDishId) {
-          relaxedCategoryRule = true;
-          if (avoidRepeatsEnabled) relaxedCrossWeekRule = true;
-          relaxedSameWeekRule = true;
-        }
+        pickedDishId = String(ranked[0].dish._id);
+        relaxedSameWeekRule = true;
       }
-
-      if (!pickedDishId) continue;
-
-      const diners = dinersForAssignment(day, resolveDayAttendeeIds(day, defaultAttendeeIds, mealType), defaultAttendeeIds);
-      if (!diners.length && !day.extraGuests) {
-        missingDiners = true;
-        continue;
-      }
+      const choice = ranked.find(r => String(r.dish._id) === pickedDishId);
+      explanations.push({ date: formatDateISO(day.date), meal: currentMeal, name: choice.dish.name,
+        reasons: [...choice.reasons, baseEligible.length ? "sin repetir plato esta semana" : "variedad limitada"] });
+      assigned.push(day);
       day.mainDishId = pickedDishId;
       day.isLeftovers = false;
       day.leftoversSourceDate = null;
       day.leftoversSourceMealType = null;
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
-      day.includeMainIngredients = isDinnerMeal(mealType) ? dinnerIncludeInShopping : true;
-      day.includeSideIngredients = isDinnerMeal(mealType) ? dinnerIncludeInShopping : true;
+      day.includeMainIngredients = isDinnerMeal(currentMeal) ? dinnerIncludeInShopping : true;
+      day.includeSideIngredients = isDinnerMeal(currentMeal) ? dinnerIncludeInShopping : true;
       applyAttendeesToDay(day, diners);
       usedInCurrentWeek.add(pickedDishId);
       const pickedCategoryId = dishCategoryKey(candidateById.get(pickedDishId));
@@ -1132,25 +1149,25 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       assignedCount += 1;
     }
 
-    const userPool = shuffleArray(
-      members
-        .filter((member) => canAutoAssignCook(member, mealType))
-        .map((member) => String(member._id))
-        .filter(Boolean)
-    );
-
-    for (let index = 0; index < randomizedDays.length; index += 1) {
-      const day = randomizedDays[index];
-      if (!day.mainDishId) continue;
-      day.cookUserId = userPool.length ? userPool[index % userPool.length] : null;
+    const loads = new Map();
+    const count = id => loads.set(String(id), (loads.get(String(id)) || 0) + 1);
+    for (const slot of plan.days) if (slot.cookUserId) count(slot.cookUserId);
+    for (const slot of assigned) {
+      if (slot.cookUserId) continue;
+      const available = members.filter(m => canAutoAssignCook(m,dayMealType(slot)))
+        .sort((a,b) => (loads.get(String(a._id)) || 0) - (loads.get(String(b._id)) || 0) ||
+          String(a._id).localeCompare(String(b._id)));
+      if (available.length) { slot.cookUserId = available[0]._id; count(slot.cookUserId); }
     }
-
+    if (!assigned.length) return res.json({ ok:true, plan, assignedCount:0, targetCount:targetDays.length,
+      warnings:["Elige al menos un comensal."], warningCodes:["missing_diners"] });
+    plan.$where = { updatedAt: plan.updatedAt };
     await plan.save();
     await notifyCookAssignments({
       effectiveHouseholdId,
       context: "randomize-week",
-      assignments: randomizedDays.map((day) => ({
-        previousCookUserId: previousAssignments.get(String(day.date?.toISOString?.() || day.date))?.cookUserId || null,
+      assignments: assigned.map((day) => ({
+        previousCookUserId: previousAssignments.get(formatDateISO(day.date) + dayMealType(day))?.cookUserId || null,
         day
       }))
     });
@@ -1188,7 +1205,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
     return res.json({
       ok: true,
       plan,
-      assignedCount,
+      assignedCount, explanations, seed,
       targetCount: targetDays.length,
       insufficient: assignedCount < targetDays.length,
       warnings,
@@ -1198,6 +1215,8 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;
+    if (error.name === "DocumentNotFoundError" || error.name === "VersionError")
+      return res.status(409).json({ error:"Alguien ha cambiado el menú. Actualiza la semana." });
     logKitchenError("randomize-week", error, {
       weekStart: req.params.weekStart,
       userId: String(req.kitchenUser?._id || "")
@@ -1318,7 +1337,7 @@ router.get("/:weekStart/day/:date/leftovers", requireAuth, async (req, res) => {
       for (const day of plan.days || []) {
         const dayDate = day?.date ? new Date(day.date) : null;
         if (!dayDate) continue;
-        if (dayDate < startDate || dayDate > endDate) continue;
+        if (dayDate < startDate || dayDate > endDate || (+dayDate === +endDate && dayMealType(day) === "dinner")) continue;
         if (!day?.mainDishId) continue;
         if (day?.isLeftovers) continue;
         const dishId = String(day.mainDishId);

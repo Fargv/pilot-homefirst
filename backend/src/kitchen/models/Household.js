@@ -55,6 +55,7 @@ const HouseholdSchema = new mongoose.Schema(
     inviteCode: { type: String, trim: true, minlength: 6, maxlength: 6, default: null },
     dinnersEnabled: { type: Boolean, default: false },
     dinnersIncludeInShopping: { type: Boolean, default: false },
+    menuChoices: { type: mongoose.Schema.Types.Mixed, default: undefined },
     weeklySchedule: { type: HouseholdWeeklyScheduleSchema, default: undefined },
     avoidRepeatsEnabled: { type: Boolean, default: false },
     avoidRepeatsWeeks: { type: Number, min: 1, max: 12, default: 1 },

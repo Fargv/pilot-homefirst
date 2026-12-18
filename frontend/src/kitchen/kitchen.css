@@ -30223,3 +30223,9 @@ body,
 .lf-local input { width: 20px; height: 20px; accent-color: var(--hf-brand); }
 .lf-local small { color: var(--text-muted); line-height: 1.5; }
 .lf-local a { color: var(--hf-brand); }
+.lf-choices form, .lf-choices label { display: grid; gap: .55rem; min-width: 0; }
+.lf-choices form { padding-block: 0 16px; }
+.lf-choices :is(select,input) { width: 100%; color: var(--input-text); background: var(--input-bg); border: 1px solid var(--input-border); min-height: 46px; padding: 8px; border-radius: 10px; font-size: 16px; }
+.lf-choices summary,.lf-explain summary { cursor: pointer; min-height: 46px; padding-block: 12px; font-weight: 650; color: var(--hf-brand); }
+.lf-choices p,.lf-explain p { font-size: .89rem; line-height: 1.5; }
+.lf-explain { padding-inline: 12px; background: var(--surface); border-radius: 14px; }

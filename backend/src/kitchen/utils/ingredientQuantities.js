@@ -176,6 +176,7 @@ export function consolidateDayIngredients({
   mainDish,
   sideDish,
   day = {},
+  extraMainServings = 0,
   includeMain = true,
   includeSide = true,
   overrides = [],
@@ -203,7 +204,10 @@ export function consolidateDayIngredients({
         continue;
       }
       for (const recipeIngredient of matches) {
-        const quantity = readScaledIngredientQuantity(recipeIngredient, dish, day);
+        const portions = role === "principal" && extraMainServings > 0
+          ? { servings: (day.servings || day.attendeeCount || getRecipeBaseServings(dish) || 0) + extraMainServings }
+          : day;
+        const quantity = readScaledIngredientQuantity(recipeIngredient, dish, portions);
         addContribution(groups, ingredient, quantity, { ...sourceContext, role, dishId: dishId ? String(dishId) : null, dishName: dish?.name || "Plato" });
       }
     }

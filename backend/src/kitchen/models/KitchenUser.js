@@ -30,6 +30,7 @@ const KitchenUserSchema = new mongoose.Schema(
     createdByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "KitchenUser", default: null },
     globalRole: { type: String, enum: ["diod", null], default: null },
     activeHouseholdId: { type: mongoose.Schema.Types.ObjectId, ref: "Household" },
+    menuChoices: { type: mongoose.Schema.Types.Mixed, default: undefined },
     themeId: { type: String, trim: true, default: DEFAULT_THEME_ID },
     birthYear: { type: Number, default: null },
     ageVerified: { type: Boolean, default: false },

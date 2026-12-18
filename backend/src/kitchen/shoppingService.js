@@ -283,6 +283,8 @@ export async function resolveShoppingItemIngredientData(items, effectiveHousehol
   return { changed, resolvedItems };
 }
 
+import { leftoverServings } from "./servings.js";
+
 export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, previousItems = []) {
   const plan = await KitchenWeekPlan.findOne(
     buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate })
@@ -312,6 +314,7 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
     if (group.purchased && group.ids.size > 1) protectedNames.add(name);
   }
   const merged = new Map();
+  const extras = leftoverServings(plan.days);
   for (const day of plan.days) {
     if (day?.isLeftovers) {
       continue;
@@ -321,6 +324,7 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
     const ingredients = consolidateDayIngredients({
       mainDish: main,
       sideDish: side,
+      extraMainServings: extras.get(day) || 0,
       day,
       overrides: day.ingredientOverrides,
       baseExclusions: day.baseIngredientExclusions,

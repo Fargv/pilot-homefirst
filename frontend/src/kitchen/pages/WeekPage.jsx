@@ -326,6 +326,8 @@ export default function WeekPage() {
   const [dishesLoadedForHouseholdKey, setDishesLoadedForHouseholdKey] = useState("");
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [proposal, setProposal] = useState(null);
+  const [shoppingIssue, setShoppingIssue] = useState(null);
   const [weekNotice, setWeekNotice] = useState(null);
   const [dayStatus, setDayStatus] = useState({});
   const [dayErrors, setDayErrors] = useState({});
@@ -559,7 +561,11 @@ export default function WeekPage() {
     setWeekRandomizing(true);
     setWeekNotice(null);
     try {
-      const reqBody = { overwriteAll: false, mealType: selectedMealType };
+      const reqBody = { overwriteAll: false, mealType: selectedMealType, both: mode === "both" };
+      try {
+        const scope = JSON.stringify([user?.id, user?.activeHouseholdId || user?.householdId]);
+        reqBody.favorites = JSON.parse(localStorage.getItem("lunchfy:favorites:" + scope) || "[]");
+      } catch { reqBody.favorites = []; }
       if (mode === "mine") reqBody.myDishesOnly = true;
       if (mode === "catalog" && packId) reqBody.packId = packId;
       const data = await apiSync(`/api/kitchen/weeks/${targetWeek}/randomize`, {
@@ -575,6 +581,8 @@ export default function WeekPage() {
       if (data.assignedCount > 0) notifyWeekly("week_randomized", { randomizedWeekStart: targetWeek });
       if (weekStartRef.current !== targetWeek) return;
       setPlan(data.plan || null);
+      setShoppingIssue(data.warning ? targetWeek : null);
+      setProposal({ week: targetWeek, version: data.plan?.updatedAt, rows: data.explanations || [] });
       if (data.assignedCount > 0) emitOnboardingEvent(ONBOARDING_EVENTS.DAY_RANDOMIZED);
       const warningMessages = Array.isArray(data.warnings)
         ? data.warnings.filter((item) => String(item || "").trim())
@@ -621,7 +629,7 @@ export default function WeekPage() {
     } finally {
       setWeekRandomizing(false);
     }
-  }, [canUseFullWeekRandomization, selectedMealType, subscriptionsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canUseFullWeekRandomization, selectedMealType, subscriptionsEnabled, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleConfirmWeekDelete = useCallback(async () => {
     if (weekDeleteBusy) return;
@@ -1196,6 +1204,7 @@ export default function WeekPage() {
       });
       if (targetWeekStart === weekStartRef.current) {
         setPlan(data.plan);
+        setShoppingIssue(data.warning ? targetWeekStart : null);
         if (!options.undo && day.mainDishId && !day.isLeftovers && requestUpdates.mainDishId &&
             requestUpdates.mainDishId !== day.mainDishId && data.plan?.updatedAt) {
           setUndoDish({ dayKey, mealType, updatedAt: data.plan.updatedAt, planId: data.plan._id,
@@ -2410,6 +2419,10 @@ export default function WeekPage() {
               </button>
             </div>
           ) : null}
+          {!randomizeDayContext && canUseDinners && dinnersEnabled && plan?.days?.some(d => d.mealType === "dinner") &&
+            <button type="button" className="kitchen-randomize-menu-option" disabled={weekRandomizing} onClick={() => runRandomizeOption("both")}>
+              <Shuffle width="18" height="18" /><span><strong>Comidas y cenas</strong><small>Completa solo los huecos desde hoy</small></span>
+            </button>}
           <button
             type="button"
             className="kitchen-randomize-menu-option"
@@ -2467,6 +2480,23 @@ export default function WeekPage() {
     <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
       <div className={["kitchen-week-controls", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
         <div className="kitchen-week-mobile-frame" data-tour-id="planning-week">
+          {proposal?.week === weekStart && proposal.version === plan?.updatedAt && proposal.rows.length > 0 &&
+            <details className="lf-explain">
+              <summary>Por qué hemos elegido estos platos</summary>
+              {proposal.rows.map(row => <p key={row.date + row.meal}><strong>{row.date.slice(8)} · {row.meal === "dinner" ? "Cena" : "Comida"} · {row.name}</strong> — {row.reasons.join(", ")}</p>)}
+            </details>}
+          {shoppingIssue === weekStart && <div role="alert" className="kitchen-alert error">
+            El menú está guardado. La lista necesita actualizarse.
+            <button type="button" className="kitchen-button secondary" onClick={async event => {
+              const button = event.currentTarget;
+              button.disabled = true;
+              try {
+                await apiSync(`/api/kitchen/shopping/${weekStart}/rebuild`, { method: "POST" });
+                if (weekStartRef.current === weekStart) setShoppingIssue(null);
+              } catch (error) { setWeekNotice({ type: "error", message: error.message }); }
+              finally { button.disabled = false; }
+            }}>Actualizar lista</button>
+          </div>}
           {undoDay && <div className="lf-undo" role="status" key={undoDish.updatedAt}>
             <span>Plato cambiado</span>
             <button type="button" onClick={async () => {
@@ -3136,7 +3166,7 @@ export default function WeekPage() {
                           <span className="kitchen-toggle-track" />
                         </label>
                       </div>
-                      <p className="kitchen-muted">Las sobras no anaden ingredientes a la compra.</p>
+                      <p className="kitchen-muted">Si el plato es de esta semana, sumamos las raciones a la preparación original. Los platos de semanas anteriores no modifican la compra.</p>
                     </div>
                   ) : null}
                   {currentMealType === "dinner" && leftoversState.enabled ? (

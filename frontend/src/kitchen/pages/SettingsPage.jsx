@@ -1,4 +1,5 @@
 ﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import MenuChoices from "../components/MenuChoices.jsx";
 import { useTheme } from "../../context/ThemeContext.jsx";
 import { APP_THEMES, DEFAULT_THEME_ID } from "../../context/appThemes.js";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -1552,10 +1553,11 @@ export default function SettingsPage() {
         <p className="settings-panel-sub">Apariencia, notificaciones y más</p>
       </div>
 
+      {canViewHousehold && <MenuChoices manage={canManageHousehold} />}
       {/* App */}
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>App</p>
-        <div className="settings-coming-row"><span>Idioma</span><span className="kitchen-pill">Próximamente</span></div>
+
         <div className="settings-theme-control">
           <div className="settings-theme-heading">
             <span>Apariencia</span>
