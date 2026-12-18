@@ -2453,34 +2453,6 @@ body {
   transition: background var(--motion-normal) ease, color var(--motion-normal) ease;
 }
 
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas {
-  background: linear-gradient(180deg, #dce7f5 0%, #d6e2f3 100%);
-}
-
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas .kitchen-meal-tabs {
-  background: #d7e3f3;
-  border-color: rgba(146, 163, 192, 0.42);
-}
-
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas .kitchen-meal-tab {
-  color: var(--text-muted);
-}
-
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas .kitchen-meal-tab.is-active {
-  background: #ffffff;
-  color: #1f2937;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas .kitchen-week-header,
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas .kitchen-label {
-  color: #1f2937;
-}
-
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas .kitchen-muted {
-  color: var(--text-muted);
-}
-
 .kitchen-weekdays-carousel {
   position: relative;
   display: flex;

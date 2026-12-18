@@ -63,12 +63,13 @@ export function toggle(scope, week, id, checked) {
     return true;
   });
 }
-export function acknowledge(scope, week, change) {
+export function acknowledge(scope, week, change, accepted) {
   return transaction((store, weeks) => {
     const w = weeks.find(w => w.week === week && w.scope === scope);
     if (scope !== currentScope() || !w?.changes.some(c => c.key === change.key)) return;
     w.changes = w.changes.filter(c => c.key !== change.key);
-    w.items.find(i => i.id === change.id).status = change.status;
+    if (accepted) w.items.find(i => i.id === change.id).status = change.status;
+    else w.items = w.items.filter(i => i.id !== change.id);
     store.put(w, week);
   });
 }

@@ -7,13 +7,13 @@ import "../landing.css";
 import { apiRequest } from "../api.js";
 
 const steps = [
-  ["menu", "Elige qué vais a comer", "Busca el pollo al horno en Mi Cocina, pulsa «Programar» y elige el jueves. En Planificación verás el plato y a quién le toca cocinar.", "Pollo al horno programado para el jueves, con Luis como cocinero."],
+  ["menu", "Elige qué vais a comer", "Busca el pollo al horno en Mi Cocina, pulsa «Programar» y elige el viernes. En Planificación verás el plato y a quién le toca cocinar.", "Pollo al horno programado para el viernes, con Ana como cocinera."],
   ["receta", "Ajusta las raciones", "¿Hoy solo coméis dos? Abre «Ver receta» y ajusta las raciones. Las cantidades cambian contigo. Si la receta tiene pasos guiados, puedes seguirlos mientras cocinas.", "Receta para dos personas con ingredientes y pasos de elaboración."],
   ["compra", "Lleva la lista al súper", "Abre «Lista» para ver los ingredientes de la semana. Comprueba qué tienes en casa, añade lo que falte y ve marcando lo que compras.", "Lista de la compra con los ingredientes del pollo al horno."],
 ];
 
 const questions = [
-  ["¿Cómo empiezo si aún no tengo recetas?", "Ya tienes platos de Lunchfy para empezar sin escribir recetas. En Mi Cocina también puedes guardar los tuyos. También puedes añadir colecciones desde Catálogo y elegir un plato de ahí para estrenar la semana."],
+  ["¿Cómo empiezo si aún no tengo recetas?", "Ya tienes platos de Lunchfy para empezar sin escribir recetas. En Mi Cocina también puedes guardar los tuyos. Puedes añadir colecciones desde Catálogo y elegir un plato de ahí para estrenar la semana."],
   ["¿Podemos repartirnos los turnos?", "Sí. Si el jueves le toca cocinar a Luis y le viene mal, puede abrir Cambios, elegir su turno de comida y proponer otro. Cuando la otra persona acepta, el menú se actualiza."],
   ["¿Puedo organizar también las cenas?", "Sí, si tu plan incluye cenas. En Planificación puedes alternar entre Comidas y Cenas para organizar cada una por separado."],
   ["¿Qué son los Bites?", "Son puntos que consigues al completar retos. En la sección de recompensas puedes consultar tu saldo y ver qué tienes disponible."],
@@ -95,7 +95,7 @@ export default function LandingPage() {
           </div>
           <figure>
             <img src="/media/pollo-al-horno.webp" width="1536" height="1024" alt="Pollo al horno con patatas, limón y romero" fetchpriority="high" />
-            <figcaption><span>Jueves · Comida</span>Pollo al horno</figcaption>
+            <figcaption><span>Viernes · Comida</span>Pollo al horno</figcaption>
           </figure>
         </section>
 

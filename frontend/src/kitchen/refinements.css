@@ -180,3 +180,22 @@
   }
   .kitchen-ui-bottom-nav .kitchen-ui-bottom-nav-item { padding-inline: 1px; }
 }
+
+.kitchen-week-page-header .lf-glide .phdr-seg {
+  min-height: 44px;
+  padding-inline: clamp(5px, 1.65vw, 11px);
+  gap: 4px;
+  justify-content: center;
+}
+.kitchen-weekday-tabs.lf-glide .kitchen-weekday-tab,
+.kitchen-weekday-tabs.lf-glide .kitchen-weekend-chip,
+.shopping-tabs-compact .phdr-seg { min-height: 44px; }
+@media (max-width: 470px) {
+  .kitchen-week-page-header .lf-glide .phdr-seg { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kitchen-week-page-header .lf-glide .is-active svg { animation: lf-meal-in 220ms ease-out; }
+  @keyframes lf-meal-in { from { opacity: .25; transform: translateY(3px) rotate(-18deg); } }
+  .kitchen-toggle-track, .kitchen-day-attendance-toggle-track { transition: scale 150ms ease-out, background-color 180ms; }
+  label:active > :is(.kitchen-toggle-track, .kitchen-day-attendance-toggle-track) { scale: 1.04 .9; }
+}

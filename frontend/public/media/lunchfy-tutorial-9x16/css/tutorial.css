@@ -1,10 +1,10 @@
 :root {
-  --bg: #0c0b0a;
-  --paper: #fff7ed;
-  --ink: #211610;
-  --muted: #745d4d;
-  --brand: #e85d04;
-  --brand-2: #2f9e44;
+  --bg: #101930;
+  --paper: #f5f8fc;
+  --ink: #172747;
+  --muted: #475972;
+  --brand: #244599;
+  --brand-2: #05634d;
   --line: rgba(255, 255, 255, 0.18);
 }
 
@@ -28,9 +28,9 @@ body {
   min-height: 568px;
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% 10%, rgba(232, 93, 4, 0.26), transparent 30%),
+    radial-gradient(circle at 50% 10%, rgba(36, 69, 153, 0.26), transparent 30%),
     radial-gradient(circle at 80% 78%, rgba(47, 158, 68, 0.24), transparent 34%),
-    linear-gradient(180deg, #17110e 0%, #0c0b0a 100%);
+    linear-gradient(180deg, #172747 0%, #101930 100%);
   color: #fff;
 }
 
@@ -116,7 +116,7 @@ p {
 .ambient-a {
   top: 130px;
   left: -180px;
-  background: rgba(232, 93, 4, 0.42);
+  background: rgba(36, 69, 153, 0.42);
 }
 
 .ambient-b {
@@ -143,7 +143,7 @@ p {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.09);
-  color: #ffd7ba;
+  color: #c3f3de;
   font-weight: 800;
   font-size: 24px;
   text-transform: uppercase;
@@ -155,7 +155,7 @@ p {
   border-radius: 58px;
   padding: 66px 34px 34px;
   background: #171717;
-  border: 12px solid #2f2721;
+  border: 12px solid #26324c;
   box-shadow: 0 38px 90px rgba(0, 0, 0, 0.36);
 }
 
@@ -163,7 +163,7 @@ p {
   width: 128px;
   height: 16px;
   border-radius: 999px;
-  background: #3a312b;
+  background: #354460;
   margin: -34px auto 36px;
 }
 
@@ -278,9 +278,9 @@ p {
 }
 
 .card-copy .eyebrow {
-  background: rgba(232, 93, 4, 0.1);
+  background: rgba(36, 69, 153, 0.1);
   color: var(--brand);
-  border-color: rgba(232, 93, 4, 0.24);
+  border-color: rgba(36, 69, 153, 0.24);
 }
 
 .shopping-card {
@@ -325,7 +325,7 @@ p {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, #fff7ed, #fed7aa);
+  background: linear-gradient(135deg, #f5f8fc, #cceee1);
   color: var(--brand);
   font-size: 72px;
   font-weight: 900;
@@ -354,7 +354,7 @@ p {
   color: #fff;
   font-size: 34px;
   font-weight: 860;
-  box-shadow: 0 18px 44px rgba(232, 93, 4, 0.36);
+  box-shadow: 0 18px 44px rgba(36, 69, 153, 0.36);
 }
 
 .progress {
@@ -372,7 +372,7 @@ p {
   display: block;
   width: calc(var(--progress, 0) * 100%);
   height: 100%;
-  background: linear-gradient(90deg, var(--brand), #ffd166, var(--brand-2));
+  background: linear-gradient(90deg, var(--brand), #79edbd, var(--brand-2));
 }
 
 @keyframes floaty {

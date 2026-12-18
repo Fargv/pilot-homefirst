@@ -32,6 +32,7 @@ async function run(db, scope) {
   for (const week of weeks) {
     for (const change of week.changes) {
       if (scope !== db.currentScope()) return;
+      let accepted = true;
       const item = week.items.find(i => i.id === change.id);
       try {
         await apiRequest(`/api/kitchen/shopping/${week.week}/item`, {
@@ -40,9 +41,10 @@ async function run(db, scope) {
         });
       } catch (error) {
         if (![404,409].includes(error.status)) throw error;
+        accepted = false;
         conflict = true;
       }
-      await db.acknowledge(scope, week.week, change);
+      await db.acknowledge(scope, week.week, change, accepted);
     }
   }
   return conflict ? "Algunos productos cambiaron en casa. Se conserva el estado del servidor. Revisa la lista." : "Lista sincronizada.";

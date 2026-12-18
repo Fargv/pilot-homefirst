@@ -65,11 +65,21 @@ export default function WeekDayTabs({
             key={dayKey}
             type="button"
             role="tab"
+            tabIndex={isActive || !selectedDay && day === days[0] ? 0 : -1}
+            onKeyDown={event => {
+              const tabs = Array.from(glide.current.querySelectorAll('[role="tab"]'));
+              const i = tabs.indexOf(event.currentTarget);
+              const next = {Home:0, End:tabs.length-1, ArrowLeft:(i+tabs.length-1)%tabs.length, ArrowRight:(i+1)%tabs.length}[event.key];
+              if (typeof next !== "number") return;
+              event.preventDefault();
+              tabs[next].focus();
+              tabs[next].click();
+            }}
             aria-selected={isActive}
             aria-label={long}
             title={long}
             className={`kitchen-weekday-tab${isActive ? " is-active" : ""}`}
-            onClick={() => onSelectDay(dayKey)}
+            onClick={event => onSelectDay(dayKey, event.detail === 0)}
           >
             {abbr}
           </button>
@@ -81,8 +91,8 @@ export default function WeekDayTabs({
           className="kitchen-weekend-chip kitchen-weekend-chip-add"
           onClick={addWeekendDays}
           disabled={busy}
-          aria-label="Anadir fin de semana"
-          title="Anadir fin de semana"
+          aria-label="Añadir fin de semana"
+          title="Añadir fin de semana"
         >
           + Finde
         </button>

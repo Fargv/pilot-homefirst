@@ -3,7 +3,7 @@ import DishAlternatives from "../components/DishAlternatives.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
+import { Sun, Moon, BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
 import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery, userQuery } from "../queryClient.js";
@@ -951,6 +951,7 @@ export default function WeekPage() {
 
   const scrollCarouselToDay = useCallback((targetDayKey, behavior = "smooth") => {
     if (!targetDayKey) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) behavior = "instant";
     const element = carouselRef.current;
     const targetNode = dayRefs.current.get(targetDayKey) || document.getElementById(`daycard-${targetDayKey}`);
     if (!targetNode) return;
@@ -2284,7 +2285,7 @@ export default function WeekPage() {
     );
   }
 
-  const handleSelectDay = async (dayKey) => {
+  const handleSelectDay = async (dayKey, keepTabFocus = false) => {
     const currentEditingDayKey = editingDayKeyRef.current;
     if (currentEditingDayKey && currentEditingDayKey !== dayKey) {
       const saved = await stopEditingDay(currentEditingDayKey, "day-change");
@@ -2300,7 +2301,7 @@ export default function WeekPage() {
     }
     const target = dayRefs.current.get(dayKey) || document.getElementById(`daycard-${dayKey}`);
     scrollCarouselToDay(dayKey, "smooth");
-    target?.focus?.({ preventScroll: true });
+    if (!keepTabFocus) target?.focus?.({ preventScroll: true });
   };
 
   const handleCreateDishFromStrip = (dayKey) => {
@@ -2519,7 +2520,7 @@ export default function WeekPage() {
                       aria-pressed={selectedMealType === "lunch"}
                       onClick={() => setMealTab("lunch")}
                     >
-                      Comidas
+                      <Sun size={16} aria-hidden="true" /> Comidas
                     </button>
                     {dinnersEnabled ? (
                       <button
@@ -2528,7 +2529,7 @@ export default function WeekPage() {
                         aria-pressed={selectedMealType === "dinner"}
                         onClick={() => setMealTab("dinner")}
                       >
-                        Cenas
+                        <Moon size={16} aria-hidden="true" /> Cenas
                       </button>
                     ) : (
                       <button
@@ -2537,7 +2538,7 @@ export default function WeekPage() {
                         title="Activa las cenas en Configuración del hogar"
                         onClick={() => navigate("/kitchen/configuracion?section=household-members")}
                       >
-                        Cenas
+                        <Moon size={16} aria-hidden="true" /> Cenas
                       </button>
                     )}
                   </div>
@@ -3771,11 +3772,11 @@ export default function WeekPage() {
             className="kitchen-modal kitchen-weekend-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Anadir fin de semana"
+            aria-label="Añadir fin de semana"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="kitchen-modal-header">
-              <h3>Anadir fin de semana</h3>
+              <h3>Añadir fin de semana</h3>
               <p className="kitchen-muted">
                 Estos dias se anadiran a la semana visible y usaran la misma logica de planificacion.
               </p>

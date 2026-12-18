@@ -360,6 +360,16 @@ export default function ShoppingPage() {
   const openPurchaseSessionRef = useRef(null);
   const pendingSortOrderRef = useRef(null);
   const pendingTabRef = useRef(null);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener("offline", update);
+    window.addEventListener("online", update);
+    return () => {
+      window.removeEventListener("offline", update);
+      window.removeEventListener("online", update);
+    };
+  }, []);
   const [deviceEnabled, setDeviceEnabled] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   useEffect(() => {
@@ -1402,6 +1412,9 @@ export default function ShoppingPage() {
         }
         className="shopping-header-card"
       >
+        {offline && <p role="status">Sin conexión. {deviceEnabled
+          ? <a href={"/compra-offline.html?week=" + weekStart}>Seguir comprando en la copia local</a>
+          : "Vuelve a conectarte para modificar la lista."}</p>}
         {syncMessage && <p role="status">{syncMessage}</p>}
         {Number.isFinite(pendingCount) && pendingCount + (purchasedCount || 0) > 0 ? (
           <div
