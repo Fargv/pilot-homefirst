@@ -805,11 +805,11 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
       filter: buildRandomizableMainDishFilter({ isDinner: isDinnerMeal(mealType) })
     });
     const [dayMembers, dayHome] = await Promise.all([
-      loadHouseholdMembers(effectiveHouseholdId), Household.findById(effectiveHouseholdId).select("menuChoices").lean()
+      loadHouseholdMembers(effectiveHouseholdId), Household.findById(effectiveHouseholdId).select("menuChoices favoriteDishIds").lean()
     ]);
-    const attendees = new Set((day.attendeeIds || []).map(String));
+    const attendees = new Set(dinersForAssignment(day, day.attendeeIds || [], buildDefaultAttendeeIds(dayMembers, mealType)).map(String));
     const profiles = [dayHome?.menuChoices, ...dayMembers.filter(m => attendees.has(String(m._id))).map(m => m.menuChoices)];
-    const ranking = rankDishes(allEligibleRaw, profiles, req.body, formatDateISO(date));
+    const ranking = rankDishes(allEligibleRaw, profiles, {...req.body,favorites:dayHome?.favoriteDishIds}, formatDateISO(date));
     const allEligible = ranking.map(r => r.dish);
     const scores = new Map(ranking.map(row => [row.dish, row.score]));
     const choose = group => pickRandomItem(group.filter(d => scores.get(d) === scores.get(group[0])));
@@ -1074,7 +1074,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       const other = await getRecentWeeksDishIds(effectiveHouseholdId, monday, avoidRepeatsWeeks, isDinnerMeal(mealType) ? "lunch" : "dinner");
       for (const id of other) recentDishIds.add(id);
     }
-    const settings = await Household.findById(effectiveHouseholdId).select("menuChoices").lean();
+    const settings = await Household.findById(effectiveHouseholdId).select("menuChoices favoriteDishIds").lean();
     const explanations = [];
     const seed = String(req.body?.seed || formatDateISO(monday)).slice(0, 80);
     const candidateById = new Map(candidates.map((dish) => [String(dish._id), dish]));
@@ -1110,7 +1110,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       if (!diners.length && !day.extraGuests) { missingDiners = true; continue; }
       const profiles = [settings?.menuChoices, ...members.filter(m => diners.map(String).includes(String(m._id))).map(m => m.menuChoices)];
       const ranked = rankDishes(candidates.filter(d => Boolean(d.isDinner) === isDinnerMeal(currentMeal)), profiles,
-        req.body, seed + formatDateISO(day.date) + currentMeal);
+        {...req.body,favorites:settings?.favoriteDishIds}, seed + formatDateISO(day.date) + currentMeal);
       if (!ranked.length) {
         return res.status(422).json({ error: `No hay platos compatibles para la ${currentMeal === "dinner" ? "cena" : "comida"} del ${formatDateISO(day.date)}. Revisa las preferencias y el catálogo. No se ha modificado la semana.` });
       }

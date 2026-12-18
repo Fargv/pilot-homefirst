@@ -426,20 +426,54 @@ export default function DishesPage() {
   const favoriteScope = JSON.stringify([user?.id, user?.activeHouseholdId || user?.householdId]);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favorites, setFavorites] = useState(() => new Set());
+  const [savingFavorite,setSavingFavorite] = useState(true);
+  const scope = String(user?.activeHouseholdId || user?.householdId || "");
+  const favoritesPath = "/api/kitchen/household/favorites";
   useEffect(() => {
-    try {
-      setFavorites(new Set(JSON.parse(localStorage.getItem("lunchfy:favorites:" + favoriteScope) || "[]")));
-    } catch { setFavorites(new Set()); }
+    const controller = new AbortController();
+    const key = "lunchfy:favorites:" + favoriteScope;
     setFavoritesOnly(false);
-  }, [favoriteScope]);
+    setFavorites(new Set());
+    setSavingFavorite(true);
+    async function read() {
+      const current = await apiRequest(favoritesPath,{signal:controller.signal});
+      if (controller.signal.aborted) return;
+      setFavorites(new Set(current.ids));
+      const old = JSON.parse(localStorage.getItem(key) || "[]");
+      const ids = Array.isArray(old) ? old.filter(id=>/^[0-9a-f]{24}$/i.test(id)) : [];
+      if (ids.length && scope) {
+        const saved = await apiRequest(favoritesPath,{method:"PUT",signal:controller.signal,
+          body:JSON.stringify({scope,ids,selected:true})});
+        if (!controller.signal.aborted) {
+          setFavorites(new Set(saved.ids));
+          localStorage.removeItem(key);
+        }
+      }
+    }
+    read().catch(()=>{if (!controller.signal.aborted) setDishError("No se pudieron sincronizar todos los favoritos del hogar.");})
+      .finally(()=>{if (!controller.signal.aborted) setSavingFavorite(false);});
+    return ()=>controller.abort();
+  },[favoriteScope,scope]);
   const favoriteId = dish => String(dish.masterId || dish._id);
-  function toggleFavorite(dish) {
-    const next = new Set(favorites);
+  const currentHome = useRef(scope);
+  useEffect(()=>{currentHome.current=scope;},[scope]);
+  async function toggleFavorite(dish) {
+    if (savingFavorite) return;
     const id = favoriteId(dish);
-    if (!next.delete(id)) next.add(id);
+    const next = new Set(favorites);
+    const selected = !next.delete(id);
+    if (selected) next.add(id);
     setFavorites(next);
-    try { localStorage.setItem("lunchfy:favorites:" + favoriteScope, JSON.stringify([...next])); }
-    catch { /* Sigue disponible en memoria si el navegador bloquea el almacenamiento. */ }
+    setSavingFavorite(true);
+    try {
+      const result = await apiRequest(favoritesPath,{method:"PUT",body:JSON.stringify({scope,ids:[id],selected})});
+      if (currentHome.current===scope) setFavorites(new Set(result.ids));
+    } catch (error) {
+      if (currentHome.current===scope) {
+        setFavorites(favorites);
+        setDishError(error.message || "No se pudo guardar el favorito.");
+      }
+    } finally { if (currentHome.current===scope) setSavingFavorite(false); }
   }
   const tabFilteredDishes = useMemo(() => favoritesOnly
     ? dishes.filter(dish => favorites.has(favoriteId(dish))) : dishes, [dishes, favoritesOnly, favorites]);
@@ -1348,8 +1382,8 @@ export default function DishesPage() {
                   {/* header: name + badges */}
                   <div className="dfc-hd">
                     <h3 className="dfc-name">{dish.name}</h3>
-                    <button type="button" className="lf-favorite" aria-label={`Favorito en este dispositivo: ${dish.name}`}
-                      aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
+                    <button type="button" className="lf-favorite" aria-label={`Favorito del hogar: ${dish.name}`}
+                      disabled={savingFavorite} aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
                       {favorites.has(favoriteId(dish)) ? "♥" : "♡"}
                     </button>
                     <div className="dfc-badges">

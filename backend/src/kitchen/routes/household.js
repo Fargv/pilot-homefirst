@@ -3,6 +3,8 @@ import express from "express";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { Invitation } from "../models/Invitation.js";
+import { resolveDishCatalogForHousehold } from "../utils/dishCatalog.js";
+import { KitchenDish } from "../models/KitchenDish.js";
 import { parseChoices } from "../menuChoices.js";
 import { KitchenUser } from "../models/KitchenUser.js";
 import { requireAuth, requireRole } from "../middleware.js";
@@ -234,6 +236,37 @@ export async function patchWeeklySchedule(req, res) {
     return res.status(500).json({ ok: false, error: "No se pudo actualizar la agenda del hogar." });
   }
 }
+
+router.get("/favorites", requireAuth, async (req,res) => {
+  try {
+    const id = getEffectiveHouseholdId(req.user);
+    const home = await Household.findById(id).select("favoriteDishIds").lean();
+    if (!home) return res.status(404).json({error:"Hogar no encontrado."});
+    return res.json({ids:home.favoriteDishIds || []});
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({error:"No se pudieron leer los favoritos."});
+  }
+});
+
+router.put("/favorites", requireAuth, async (req,res) => {
+  try {
+    const householdId = getEffectiveHouseholdId(req.user);
+    const {ids, selected, scope} = req.body || {};
+    if (!householdId || scope !== String(householdId)) return res.status(403).json({error:"Comprueba tu hogar activo."});
+    if (typeof selected !== "boolean" || !Array.isArray(ids) || !ids.length || ids.length>500 ||
+        ids.some(id => typeof id !== "string" || !mongoose.isObjectIdOrHexString(id)))
+      return res.status(400).json({error:"Selección de platos no válida."});
+    const visible = await resolveDishCatalogForHousehold({ Model:KitchenDish, householdId, ids, filter:{active:true} });
+    const keys = [...new Set(visible.map(d=>String(d.masterId || d._id)))];
+    if (!keys.length) return res.status(404).json({error:"El plato ya no está disponible."});
+    const change = selected ? {$addToSet:{favoriteDishIds:{$each:keys}}} : {$pull:{favoriteDishIds:{$in:keys}}};
+    const home = await Household.findByIdAndUpdate(householdId, change, {returnDocument:"after"}).select("favoriteDishIds").lean();
+    if (!home) return res.status(404).json({error:"No encontramos el hogar."});
+    return res.json({ids:home.favoriteDishIds || []});
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({error:"No se pudo guardar la selección."});
+  }
+});
 
 router.get("/preferences/menu", requireAuth, async (req, res) => {
   try {

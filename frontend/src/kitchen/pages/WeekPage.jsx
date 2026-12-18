@@ -1,3 +1,4 @@
+import { getRecipeBaseServings, displayIngredientQuantity } from "../utils/recipeScaling.js";
 import { usePillGlide } from "../hooks/usePillGlide.js";
 import DishAlternatives from "../components/DishAlternatives.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
@@ -564,10 +565,6 @@ export default function WeekPage() {
     setWeekNotice(null);
     try {
       const reqBody = { overwriteAll: false, mealType: selectedMealType, both: mode === "both" };
-      try {
-        const scope = JSON.stringify([user?.id, user?.activeHouseholdId || user?.householdId]);
-        reqBody.favorites = JSON.parse(localStorage.getItem("lunchfy:favorites:" + scope) || "[]");
-      } catch { reqBody.favorites = []; }
       if (mode === "mine") reqBody.myDishesOnly = true;
       if (mode === "catalog" && packId) reqBody.packId = packId;
       const data = await apiSync(`/api/kitchen/weeks/${targetWeek}/randomize`, {
@@ -3104,7 +3101,8 @@ export default function WeekPage() {
                           onClick={() => setPreviewDate(prev => prev === dayKey ? null : dayKey)}>
                           <span key={String(previewDate === dayKey)}>
                             {previewDate === dayKey
-                              ? (mainDish.ingredients || []).map(item => item.displayName || item.name).filter(Boolean).join(" · ") || "Sin ingredientes guardados"
+                              ? (mainDish.recipe?.ingredients?.length ? mainDish.recipe.ingredients : mainDish.ingredients || []).map(item =>
+                                [item.displayName || item.name, displayIngredientQuantity(item,getRecipeBaseServings(mainDish),recipeServings)].filter(Boolean).join(" ")).join(" · ") || "Sin ingredientes guardados"
                               : recipeServings ? `${recipeServings} ${recipeServings === 1 ? "ración" : "raciones"}` : "Ver detalles"}
                           </span>
                           <small>{previewDate === dayKey ? "Volver" : "Ingredientes"} ↻</small>

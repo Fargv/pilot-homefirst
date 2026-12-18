@@ -34,6 +34,12 @@ test("personal and shared preferences, joint generation, scaling and household b
     const data = await response.json();
     return {status:response.status,...data};
   }
+  const fav = "/household/favorites";
+  const mark = {scope:String(householdId),ids:[rice.id],selected:true};
+  assert.equal((await send(b,fav,"PUT",{...mark,scope:"another"})).status,403);
+  await Promise.all([a,b].map(u=>send(u,fav,"PUT",mark)));
+  assert.deepEqual((await send(b,fav,"GET")).ids,[rice.id]);
+  assert.deepEqual((await send(a,fav,"PUT",{...mark,selected:false})).ids,[]);
   const prefs="/household/preferences/menu";
   const week="/weeks/2032-01-05";
   assert.equal((await send(b,prefs,"PUT",{scope:"home",avoid:["pasta"]})).status,403);
