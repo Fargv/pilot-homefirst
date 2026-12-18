@@ -18,7 +18,7 @@ const ThemeContext = createContext(null);
 const THEME_MODE_DEFAULTS = {
   light: {
     "--text-disabled": "#B5A89E",
-    "--button-disabled-bg": "#F0E9E1",
+    "--button-disabled-bg": "#E5EBF3",
     "--button-disabled-text": "#8A7D74",
     "--success-bg": "#f0fdf4",
     "--success-text": "#166534",

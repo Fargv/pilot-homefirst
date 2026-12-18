@@ -1,22 +1,9 @@
-@font-face {
-  font-family: Fraunces;
-  src: url("@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-@font-face {
-  font-family: Fraunces;
-  src: url("@fontsource-variable/fraunces/files/fraunces-latin-wght-italic.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: italic;
-  font-display: swap;
-}
 .lf {
-  --ink: #292344;
-  --clay: #aa422a;
-  --paper: #fffcf6;
-  --rule: #29234430;
-  --display: Fraunces, Georgia, serif;
+  --ink: #172747;
+  --leaf: #116555;
+  --paper: #ffffff;
+  --rule: #17274730;
+  --display: Montserrat, Arial, serif;
   color-scheme: light;
   color: var(--ink);
   background: var(--paper);
@@ -32,7 +19,7 @@
 }
 .lf svg { flex: none; }
 .lf :focus-visible { outline: 3px solid #19755b; outline-offset: 3px; }
-.lf :is(a,button,summary):hover { color: var(--clay); }
+.lf :is(a,button,summary):hover { color: var(--leaf); }
 .lf-wrap { width: min(1190px, 89%); margin-inline: auto; }
 .lf-head, .lf footer, .lf nav, .lf-actions { display: flex; align-items: center; gap: clamp(18px, 3vw, 46px); }
 .lf-head, .lf footer { font-size: 14px; padding: 22px 0; }
@@ -41,42 +28,42 @@
 .lf-brand img { object-fit: contain; }
 .lf a.lf-login { border: 1px solid var(--rule); border-radius: 40px; padding-inline: 20px; }
 .lf-hero, .lf-guide .lf-wrap, .lf-faq { display: grid; align-items: center; grid-template-columns: 1fr 1.1fr; gap: 5%; padding-block: clamp(54px,6.2vw,94px); }
-.lf :is(h1,h2) { font-family: var(--display); font-weight: 460; line-height: 1.04; letter-spacing: -.048em; text-wrap: balance; }
-.lf h1 { font-size: min(5.8vw,78px); }
-.lf em { font-weight: 430; color: var(--clay); }
+.lf :is(h1,h2) { font-family: var(--display); font-weight: 740; line-height: 1.04; letter-spacing: -.048em; text-wrap: balance; }
+.lf h1 { font-size: min(5.25vw,71px); }
+.lf em { font-weight: 670; font-style: normal; color: var(--leaf); }
 .lf h2 { font-size: clamp(36px,4.2vw,57px); }
-.lf p { color: #504b5e; }
+.lf p { color: #415473; }
 .lf-hero p { font-size: clamp(16px,1.35vw,19px); max-width: 445px; margin-block: 26px 34px; }
 .lf-actions { gap: 26px; flex-wrap: wrap; font-size: 15px; }
 .lf a.lf-cta {
-  background: #302663; border-radius: 100px; color: white; font-weight: 700;
+  background: #284896; border-radius: 12px; color: white; font-weight: 700;
   min-height: 54px; padding-inline: 25px; gap: 18px;
 }
-.lf a.lf-cta:hover { background: #48398d; color: white; }
+.lf a.lf-cta:hover { background: #173464; color: white; }
 .lf .lf-watch { font-size: 14px; }
 .lf-hero figure { position: relative; }
 .lf-hero figure img { width: 100%; aspect-ratio: 1.16; height: auto; object-fit: cover; display: block; border-radius: 22px; }
 .lf-hero figcaption {
-  position: absolute; bottom: 7%; left: -4%; padding: 14px 23px 17px;
-  background: var(--paper); font: 510 24px/1.15 var(--display); border-radius: 3px;
-  transform: rotate(-3deg); box-shadow: 0 6px 21px #36130024;
+  position: absolute; bottom: 5%; left: 5%; padding: 14px 23px 17px;
+  background: var(--paper); font: 700 20px/1.15 var(--display); border-radius: 12px;
+  box-shadow: 0 4px 14px #17274718;
 }
-.lf-hero figcaption span { display: block; font: 700 11px/1.7 Montserrat, sans-serif; color: var(--clay); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 3px; }
-.lf-guide { background: #f1eee5; }
+.lf-hero figcaption span { display: block; font: 700 11px/1.7 Montserrat, sans-serif; color: var(--leaf); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 3px; }
+.lf-guide { background: #eaf4f1; }
 .lf-guide .lf-wrap { grid-template-columns: 1fr 1fr; gap: 7%; }
 .lf-guide .lf-wrap > div:first-child { grid-column: 2; grid-row: 1; }
 .lf-guide h2 + p { margin: 18px 0 34px; }
 .lf-step, .lf details, .lf-plans > div { border-top: 1px solid var(--rule); }
 .lf-step button, .lf summary { display: flex; width: 100%; justify-content: flex-start; padding-block: 19px; line-height: 1.4; }
 .lf-step button { font-size: clamp(16px,1.55vw,21px); letter-spacing: -.02em; }
-.lf-step button[aria-pressed=true], .lf-step span { color: var(--clay); }
-.lf-step span { font: italic 470 20px var(--display); width: 36px; }
+.lf-step button[aria-pressed=true], .lf-step span { color: var(--leaf); }
+.lf-step span { font: 650 20px var(--display); width: 36px; }
 .lf-step svg, .lf summary svg { margin-left: auto; }
 .lf-step button[aria-pressed=false] svg { visibility: hidden; }
 .lf-step p, .lf details p { font-size: 15px; padding-bottom: 24px; }
 .lf-step p { padding-left: 46px; }
 #lf-screen { display: grid; place-items: center; }
-#lf-screen img { display: block; width: min(100%,312px); height: auto; border: 7px solid #262133; border-radius: 36px; box-shadow: 0 16px 36px #3026631c; }
+#lf-screen img { display: block; width: min(100%,312px); height: auto; border: 7px solid #262133; border-radius: 36px; box-shadow: 0 16px 36px #2848961c; }
 .lf-plans { padding-top: 80px; }
 .lf-plans h2 { margin-bottom: 35px; }
 .lf-plans > div { padding: 22px 0; display: grid; align-items: center; grid-template-columns: 1fr 4fr auto; gap: 20px; }
@@ -86,7 +73,7 @@
 .lf summary { list-style: none; }
 .lf summary::-webkit-details-marker { display:none; }
 .lf details[open] svg { transform: rotate(45deg); }
-.lf-end { text-align: center; padding: 68px 5%; background: #f8e6d9; }
+.lf-end { text-align: center; padding: 68px 5%; background: #e2f5ee; }
 .lf-end h2 { margin-bottom: 26px; }
 .lf footer { flex-wrap: wrap; }
 .lf footer .lf-brand { margin-right: auto; }
@@ -110,10 +97,10 @@
   .lf a.lf-login { padding-inline: 13px; font-size: 13px; gap: 5px; }
   .lf a.lf-brand { font-size: 24px; }
   .lf-brand img { width: 28px; height: 34px; }
-  .lf h1 { font-size: min(11.9vw,72px); }
+  .lf h1 { font-size: min(10.7vw,68px); }
   .lf-hero p { margin: 20px 0 24px; }
   .lf-hero figure img { aspect-ratio: 1.36; border-radius: 16px; }
-  .lf-hero figcaption { font-size: 20px; left: -2%; padding: 10px 16px; }
+  .lf-hero figcaption { font-size: 20px; left: 4%; padding: 10px 16px; }
   .lf-actions { gap: 15px; font-size: 14px; }
   .lf a.lf-cta { min-height: 50px; padding-inline: 17px; gap: 8px; }
   .lf .lf-watch { font-size: 13px; gap: 6px; }

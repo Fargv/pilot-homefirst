@@ -86,7 +86,7 @@ export default function LandingPage() {
         <section className="lf-wrap lf-hero">
           <div>
             <h1>¿Qué comemos<br /><em>esta semana?</em></h1>
-            <p>Elige entre los platos que ya vienen incluidos, reparte los turnos en casa y lleva al súper una lista para toda la semana.</p>
+            <p>Elige los platos, reparte los turnos de cocina y lleva al súper la lista que Lunchfy prepara con tus recetas.</p>
             {beta && <p><strong>Beta privada.</strong> Para crear un hogar necesitas una invitación. Si ya hay uno en casa, pide el código a tu familia.</p>}
             <div className="lf-actions">
               <Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
