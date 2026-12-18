@@ -28,3 +28,10 @@ test("Pack sizes, discounts, uncertain and learned matches",()=>{
   const items=["Pañuelos","Pan de barra","Pan de molde"].map((displayName,i)=>({displayName,itemId:i+1}));
   assert.deepEqual(propose([...products,"pan","barra"],items,{barra:"pan de barra"}).map(r=>r.selected),["1","","2"]);
 });
+
+import { needsSecondPass } from "./receipt.js";
+test("Retry missing and extra cents without re-reading well-formed change",()=>{
+  for (const value of ["6,9","6,392","6.923"]) assert.ok(needsSecondPass("Cambio "+value+" €"));
+  assert.equal(needsSecondPass("Cambio 6,92 €"),false);
+  assert.equal(parseReceipt({text:"A PAGAR 43,03 €\nCambio 6,392 €\nfectivo 50,00 €\nCambio 6,92"}).amount,"43.08");
+});

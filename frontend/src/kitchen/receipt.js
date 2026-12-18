@@ -42,6 +42,10 @@ async function prepare(url,crop,angle) {
   return {canvas,qr};
 }
 
+export function needsSecondPass(text) {
+  return /\bcambio\s+\d+[.,](?!\d{2}\b)\d+/i.test(text);
+}
+
 export async function readReceipt(url,crop=0,angle=0) {
   const {canvas,qr}=await prepare(url,crop,angle);
   const fiscal=parseQR(qr);
@@ -52,12 +56,13 @@ export async function readReceipt(url,crop=0,angle=0) {
     await worker.setParameters({tessedit_pageseg_mode:"6"});
     const {data}=await worker.recognize(canvas);
     let text=data.text;
-    // A clipped decimal in the change line can invalidate cash reconciliation.
-    if (!crop && !fiscal && /cambio\s+\d+[.,]\d(?!\d)/i.test(text)) {
+    // An extra or missing decimal in the change line can invalidate cash reconciliation.
+    if (!crop && !fiscal && needsSecondPass(text)) {
       const retry=await prepare(url,.04,angle);
       const again=await worker.recognize(retry.canvas);
       const change=again.data.text.match(/cambio\s+\d+[.,]\d{2}\b/i);
-      if(change) text+="\n"+change[0];
+      const cash=again.data.text.match(/\b(?:e?fectivo)\s+\d+[.,]\d{2}\b/i);
+      if(change) text+="\n"+(cash ? cash[0]+"\n" : "")+change[0];
     }
     return {text,qr:fiscal?qr:undefined};
   } catch(error) {
