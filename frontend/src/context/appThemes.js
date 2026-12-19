@@ -76,3 +76,8 @@ export function getSystemPreferredThemeId() {
   try { return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? DEFAULT_DARK_THEME_ID : DEFAULT_THEME_ID; }
   catch { return DEFAULT_THEME_ID; }
 }
+
+// Keep the API contract compatible with deployed servers and existing profiles.
+export function themeIdForPersistence(id) {
+  return getAppTheme(id).mode === "dark" ? "jet-whale" : "tomato-cream";
+}

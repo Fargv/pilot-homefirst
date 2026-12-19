@@ -14,7 +14,7 @@
   min-height: 44px; min-width: 44px; border-radius: .875rem; padding: .5rem; cursor: pointer;
 }
 .ticket-actions:not(.reviewed) .ticket-upload, .ticket-actions:not(.reviewed) .ticket-snap {
-  width: 100%; min-height: 54px; color: #fff; background: #204e53;
+  width: 100%; min-height: 54px; color: var(--button-primary-text); background: var(--button-primary-bg);
 }
 .ticket-actions .ticket-snap { display: none; }
 .ticket-actions button:hover { filter: brightness(1.12); }
@@ -22,7 +22,7 @@
 .ticket-actions.reviewed { font-size: .85rem; }
 .ticket-result { display: flex; gap: .75rem; align-items: center; }
 .ticket-result strong { display: block; font-size: 1rem; }
-.ticket-check { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 50%; background: #d3f6e5; color: #135c46; }
+.ticket-check { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 50%; background: var(--success-bg); color: var(--success-text); }
 .lf-ticket summary { display: flex; align-items: center; cursor: pointer; font-size: .86rem; text-decoration: underline; }
 .lf-ticket details label { display: grid; }
 .ticket-hint { display: block; font-size: .8rem; font-weight: 400; }

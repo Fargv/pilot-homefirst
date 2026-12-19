@@ -1,6 +1,6 @@
-import { parseQR, parseReceipt } from "./receiptParser.js";
+import { parseQR, parseReceipt, receiptEvidence, mergeReceiptReads } from "./receiptParser.js";
 
-async function prepare(url,crop,angle) {
+async function prepare(url,crop,angle,enhance=true,readQR=true) {
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -17,33 +17,43 @@ async function prepare(url,crop,angle) {
   ctx.scale(canvas.width/width,canvas.width/width);
   ctx.drawImage(img,-img.width/2,-img.height/2);
   const pixels = ctx.getImageData(0,0,canvas.width,canvas.height);
-  const {default:decode} = await import("jsqr");
-  const qr = decode(pixels.data,canvas.width,canvas.height)?.data;
+  let qr;
+  if(readQR){
+    const {default:decode} = await import("jsqr");
+    qr = decode(pixels.data,canvas.width,canvas.height)?.data;
+  }
+  if(!enhance)return {canvas,qr};
+  enhanceReceiptPixels(pixels.data,canvas.width,canvas.height);
+  ctx.putImageData(pixels,0,0);
+  return {canvas,qr};
+}
+
+export function enhanceReceiptPixels(data,w,h) {
   // Local background compensation for uneven lighting and faded thermal paper.
-  const w = canvas.width, h = canvas.height;
+  const stride=w+1;
   const sum = new Float64Array((w+1)*(h+1));
   for (let y=0;y<h;y++) {
     let line=0;
     for (let x=0;x<w;x++){
       const i=4*(y*w+x);
-      line += pixels.data[i]*.3+pixels.data[i+1]*.59+pixels.data[i+2]*.11;
+      line += data[i]*.3+data[i+1]*.59+data[i+2]*.11;
       sum[(y+1)*(w+1)+x+1]=sum[y*(w+1)+x+1]+line;
     }
   }
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){
     const i=4*(y*w+x);
     const a=Math.max(0,x-24), b=Math.min(w,x+25);
-    const t=Math.max(0,y-24)*(w+1), d=Math.min(h,y+25)*(w+1);
-    const mean=(sum[d+b]-sum[d+a]-sum[t+b]+sum[t+a])*(w+1)/((b-a)*(d-t));
-    const value=240+(pixels.data[i]*.3+pixels.data[i+1]*.59+pixels.data[i+2]*.11-mean)*5;
-    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;
+    const top=Math.max(0,y-24), bottom=Math.min(h,y+25);
+    const t=top*stride, d=bottom*stride;
+    const mean=(sum[d+b]-sum[d+a]-sum[t+b]+sum[t+a])/((b-a)*(bottom-top));
+    const value=240+(data[i]*.3+data[i+1]*.59+data[i+2]*.11-mean)*5;
+    data[i]=data[i+1]=data[i+2]=value;
   }
-  ctx.putImageData(pixels,0,0);
-  return {canvas,qr};
+  return data;
 }
 
 export function needsSecondPass(text) {
-  return /\bcambio\s+\d+[.,](?!\d{2}\b)\d+/i.test(text);
+  return /\b(?:cambio|devoluci[oó]n)\s+\d+[.,](?!\d{2}\b)\d+/i.test(text);
 }
 
 export async function readReceipt(url,crop=0,angle=0,prefs={},report=()=>{}) {
@@ -62,16 +72,22 @@ export async function readReceipt(url,crop=0,angle=0,prefs={},report=()=>{}) {
       }});
     await worker.setParameters({tessedit_pageseg_mode:"6"});
     const {data}=await worker.recognize(canvas);
-    let text=data.text;
-    // An extra or missing decimal in the change line can invalidate cash reconciliation.
-    if (!crop && !fiscal && needsSecondPass(text)) {
+    const text=data.text;
+    const evidence=receiptEvidence(text);
+    if (!fiscal && (!evidence.strong || needsSecondPass(text))) {
       second=true;
       report("Comprobando el total…");
-      const retry=await prepare(url,.04,angle);
-      const again=await worker.recognize(retry.canvas);
-      const change=again.data.text.match(/cambio\s+\d+[.,]\d{2}\b/i);
-      const cash=again.data.text.match(/\b(?:e?fectivo)\s+\d+[.,]\d{2}\b/i);
-      if(change) text+="\n"+(cash ? cash[0]+"\n" : "")+change[0];
+      // A raw pass with automatic segmentation complements the locally
+      // enhanced pass (e.g. faint totals, split columns and large amounts).
+      try {
+        const retry=await prepare(url,crop || .02,angle,false,false);
+        await worker.setParameters({tessedit_pageseg_mode:"11"});
+        const again=await worker.recognize(retry.canvas);
+        return mergeReceiptReads(text,again.data.text,qr,prefs);
+      } catch {
+        // Preserve the first successful result if the optional retry fails.
+        return parseReceipt({text,qr},prefs);
+      }
     }
     return parseReceipt({text,qr},prefs);
   } catch(error) {

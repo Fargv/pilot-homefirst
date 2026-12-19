@@ -9,6 +9,7 @@ import { getUserInitialsFromProfile } from "./utils/userInitials.js";
 import lunchfyIcon from "../assets/brand/Lunchfy_icon.png";
 import lunchfyLogo from "../assets/brand/Lunchfy_logo1.png";
 import { useTheme } from "../context/ThemeContext.jsx";
+import { themeIdForPersistence } from "../context/appThemes.js";
 import { useWeeklyChallenge } from "./contexts/WeeklyChallengeContext.jsx";
 import MilestoneToast from "./components/rewards/MilestoneToast.jsx";
 import OnboardingBanner from "./components/onboarding/OnboardingBanner.jsx";
@@ -204,6 +205,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   const subscriptionsEnabled = useSubscriptionsEnabled();
   const { appTheme, mode: themeMode, setMode, canUsePremiumThemes, syncThemeFromUser } = useTheme();
   const [themeModeSaving, setThemeModeSaving] = useState(false);
+  const [themeModeError, setThemeModeError] = useState("");
   const { betaProEvent, dismissBetaProEvent } = useWeeklyChallenge();
   const navigate = useNavigate();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -407,6 +409,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   // persists the resolved themeId; reverts the local theme on failure.
   const handleSelectMode = async (nextMode) => {
     if (themeModeSaving || nextMode === themeMode) return;
+    setThemeModeError("");
     const previousThemeId = appTheme.id;
     const targetThemeId = setMode(nextMode);
     if (!user) return;
@@ -414,11 +417,12 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
     try {
       const data = await apiRequest("/api/kitchen/users/me", {
         method: "PATCH",
-        body: JSON.stringify({ themeId: targetThemeId })
+        body: JSON.stringify({ themeId: themeIdForPersistence(targetThemeId) })
       });
       if (data?.user) setUser((prev) => ({ ...prev, ...data.user }));
     } catch {
       syncThemeFromUser(previousThemeId, { canUsePremiumThemes });
+      setThemeModeError("No se pudo guardar la apariencia. Int\u00e9ntalo de nuevo.");
     } finally {
       setThemeModeSaving(false);
     }
@@ -581,6 +585,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
                       Oscuro
                     </button>
                   </div>
+                  {themeModeError && <p role="alert" className="theme-mode-error">{themeModeError}</p>}
                 </div>
                 <button type="button" role="menuitem" onClick={onLogout}>
                   <LogoutIcon className="kitchen-user-menu-icon" />

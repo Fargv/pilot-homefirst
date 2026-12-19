@@ -17,3 +17,14 @@ test("los temas antiguos migran sin romper preferencias guardadas", () => {
   assert.equal(getAppTheme("warm-ember").id, DEFAULT_DARK_THEME_ID);
   assert.equal(resolveThemeIdForAccess("deep-ocean", false), DEFAULT_DARK_THEME_ID);
 });
+
+import { themeIdForPersistence } from "./appThemes.js";
+import { isValidThemeId, isThemeAvailableForPlan } from "../../../backend/src/kitchen/themeService.js";
+test("both visual modes persist through the existing API, including Basic households", () => {
+  for (const theme of APP_THEMES) {
+    const persisted=themeIdForPersistence(theme.id);
+    assert.ok(isValidThemeId(persisted));
+    assert.ok(isThemeAvailableForPlan(persisted,"basic"));
+    assert.equal(getAppTheme(persisted).id,theme.id);
+  }
+});
