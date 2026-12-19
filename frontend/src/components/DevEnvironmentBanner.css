@@ -9,12 +9,10 @@
   justify-content: center;
   min-height: 38px;
   padding: 8px 16px;
-  background: rgba(217, 119, 6, 0.9);
-  color: #fff7ed;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 10px 24px rgba(120, 53, 15, 0.18);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: #20242c;
+  color: #f7f8fa;
+  border-bottom: 1px solid #343943;
+  box-shadow: none;
   pointer-events: none;
 }
 
