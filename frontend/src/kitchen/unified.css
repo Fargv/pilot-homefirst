@@ -605,7 +605,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .dc2-turn-label { display: inline-flex; align-items: center; gap: 5px; color: #2456c8; }
 .dc2-ingredients-toggle:hover .dc2-turn-label svg { transform: rotate(45deg); }
 .dc2-turn-label svg { transition: transform 350ms var(--lf-ease); }
-.dc2-actions { display: grid !important; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 46px; gap: 8px !important; width: 100%; margin-top: auto; padding-top: 12px; }
+.dc2-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px !important; width: 100%; margin-top: auto; padding-top: 12px; }
 .dc2-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-width: 0; min-height: 46px !important; height: 46px !important; padding: 0 10px !important; border: 1px solid #d9e0eb !important; border-radius: 13px !important; box-shadow: none !important; font-size: 14px !important; font-weight: 650; }
 .dc2-btn-recipe { border-color: #e7eefc !important; background: #e7eefc !important; color: #1b47a8 !important; }
 .dc2-btn-edit, .dc2-menu-placeholder { border: 1px solid rgba(14,23,41,.12) !important; background: #fff !important; color: #344054 !important; }

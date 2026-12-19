@@ -2860,7 +2860,7 @@ export default function WeekPage() {
                   {isEditing && isOwnerAdmin ? <div className="kitchen-day-cook-block is-editing">{renderAssigneePicker(day, dayKey, cookUser)}</div> : (
                     <span className="dc2-cook-badge">
                       {isPlanned && cookUser ? <span className="dc2-cook-avatar" aria-hidden="true">{getUserInitialsFromProfile(cookUser.initials, cookUser._id || cookUser.id, cookUser.displayName)}</span> : null}
-                      {cookUser?.displayName || "Sin cocinar"}
+                      {(isPlanned && cookUser?.displayName) || "Sin cocinar"}
                     </span>
                   )}
                   {!isEditing && canDeletePlanning ? <button type="button" className="dc2-header-more"
@@ -3099,9 +3099,6 @@ export default function WeekPage() {
                           <EditIcon /> <span>Cambiar</span>
                         </button>
                       ) : null}
-                      {canDeletePlanning ? <button type="button" className="dc2-btn dc2-btn-more"
-                        onClick={(event) => openDayCardMenu(dayKey, event.currentTarget)} aria-haspopup="menu"
-                        aria-expanded={dayCardMenu?.dayKey === dayKey} aria-label="Más acciones" title="Más acciones"><MoreHorizontal size={19} /></button> : null}
                     </div>
                     </div>
                     <div className="dc2-flip-face dc2-flip-back" aria-hidden={previewDate !== dayKey}>
