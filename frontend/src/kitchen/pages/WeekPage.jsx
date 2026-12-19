@@ -606,7 +606,11 @@ export default function WeekPage() {
       setWeekDeleteConfirmOpen(false);
       setWeekDeleteStatus({
         type: "success",
-        message: `Planificación semanal de ${selectedMealType === "dinner" ? "cenas" : "comidas"} borrada`
+        message: `Planificación semanal de ${selectedMealType === "dinner" ? "cenas" : "comidas"} borrada`,
+        undoSnapshot: data?.undoSnapshot,
+        undoVersion: data?.undoVersion,
+        targetWeek,
+        mealType: selectedMealType
       });
     } catch (err) {
       if (weekScopeRef.current !== weekScope) return;
@@ -619,6 +623,34 @@ export default function WeekPage() {
       setWeekDeleteBusy(false);
     }
   }, [isOwnerAdmin, selectedMealType, weekDeleteBusy, weekendBusy, weekRandomizing, weekStart, weekScope]);
+
+  const handleUndoWeekDelete = useCallback(async () => {
+    const pending = weekDeleteStatus;
+    if (!pending?.undoSnapshot || pending.targetWeek !== weekStart || weekMutationLock.current) return;
+    weekMutationLock.current = true;
+    setWeekDeleteBusy(true);
+    try {
+      const data = await apiSync(`/api/kitchen/weeks/${pending.targetWeek}/reset/undo`, {
+        method: "POST",
+        body: JSON.stringify({ snapshot: pending.undoSnapshot, expectedVersion: pending.undoVersion })
+      });
+      if (weekScopeRef.current !== weekScope) return;
+      setPlan(data?.plan || null);
+      setWeekDeleteStatus({ type: "success", message: "Planificación restaurada" });
+    } catch (err) {
+      if (weekScopeRef.current !== weekScope) return;
+      setWeekDeleteStatus({ type: "error", message: err.message || "No se pudo deshacer el borrado." });
+    } finally {
+      weekMutationLock.current = false;
+      setWeekDeleteBusy(false);
+    }
+  }, [weekDeleteStatus, weekScope, weekStart]);
+
+  useEffect(() => {
+    if (!weekDeleteStatus || weekDeleteStatus.type === "error") return undefined;
+    const timer = window.setTimeout(() => setWeekDeleteStatus(null), weekDeleteStatus.undoSnapshot ? 8000 : 3000);
+    return () => window.clearTimeout(timer);
+  }, [weekDeleteStatus]);
 
   const closeRandomizeMenu = useCallback(() => {
     setRandomizeMenuOpen(false);
@@ -3512,7 +3544,10 @@ export default function WeekPage() {
                 label={`Borrar semana de ${selectedMealType === "dinner" ? "cenas" : "comidas"}`}
                 busy={weekDeleteBusy} disabled={weekendBusy || weekRandomizing}
                 onConfirm={handleConfirmWeekDelete} onAccessibleConfirm={() => { setWeekDeleteStatus(null); setWeekDeleteConfirmOpen(true); }}/>
-              {weekDeleteStatus && !weekDeleteConfirmOpen && <p className={`lf-week-delete-status ${weekDeleteStatus.type}`} role={weekDeleteStatus.type === "error" ? "alert" : "status"}>{weekDeleteStatus.message}</p>}
+              {weekDeleteStatus && !weekDeleteConfirmOpen && <div className={`lf-week-delete-status ${weekDeleteStatus.type}`} role={weekDeleteStatus.type === "error" ? "alert" : "status"}>
+                <span>{weekDeleteStatus.message}</span>
+                {weekDeleteStatus.undoSnapshot && <button type="button" className="lf-week-delete-undo" onClick={handleUndoWeekDelete} disabled={weekDeleteBusy}>Deshacer</button>}
+              </div>}
             </div>
           ) : null}
         </div>

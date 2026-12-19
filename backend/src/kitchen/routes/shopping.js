@@ -508,6 +508,9 @@ router.delete("/:weekStart/items/:itemId", requireAuth, async (req, res) => {
 
     const previousLength = list.items.length;
     const itemToRemove = list.items.find((item) => String(item.itemId || item._id || "") === String(req.params.itemId));
+    const undoSnapshot = itemToRemove && !itemToRemove.purchaseSessionId
+      ? (itemToRemove.toObject ? itemToRemove.toObject() : { ...itemToRemove })
+      : null;
     if (itemToRemove?.purchaseSessionId) {
       await detachItemsFromPurchaseSession({
         householdId: effectiveHouseholdId,
@@ -523,11 +526,39 @@ router.delete("/:weekStart/items/:itemId", requireAuth, async (req, res) => {
 
     await list.save();
     const payload = await getShoppingPayload(monday, effectiveHouseholdId);
-    return res.json({ ok: true, ...payload });
+    return res.json({ ok: true, ...payload, ...(undoSnapshot ? { undoSnapshot, undoVersion: list.__v } : {}) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;
     return res.status(500).json({ ok: false, error: "No se pudo eliminar el item." });
+  }
+});
+
+router.post("/:weekStart/items/:itemId/undo-delete", requireAuth, async (req, res) => {
+  try {
+    const weekStart = parseISODate(req.params.weekStart);
+    if (!weekStart) return res.status(400).json({ ok: false, error: "Fecha inválida." });
+    const snapshot = req.body?.snapshot;
+    const expectedVersion = Number(req.body?.expectedVersion);
+    if (!snapshot || String(snapshot.itemId) !== String(req.params.itemId) || !snapshot.displayName || !snapshot.canonicalName || !Number.isInteger(expectedVersion)) {
+      return res.status(400).json({ ok: false, error: "No se pudo validar la restauración del producto." });
+    }
+    if (snapshot.purchaseSessionId) return res.status(409).json({ ok: false, error: "Este producto está vinculado a una compra y no se puede restaurar desde aquí." });
+    const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
+    const monday = getWeekStart(weekStart);
+    const list = await ensureShoppingList(monday, effectiveHouseholdId);
+    if (list.__v !== expectedVersion) return res.status(409).json({ ok: false, error: "La lista ha cambiado desde que eliminaste el producto. Recarga para ver los cambios actuales." });
+    if (list.items.some((item) => String(item.itemId) === String(snapshot.itemId))) {
+      return res.status(409).json({ ok: false, error: "El producto ya está en la lista." });
+    }
+    list.items.push(snapshot);
+    await list.save();
+    const payload = await getShoppingPayload(monday, effectiveHouseholdId);
+    return res.json({ ok: true, ...payload });
+  } catch (error) {
+    const handled = handleHouseholdError(res, error);
+    if (handled) return handled;
+    return res.status(500).json({ ok: false, error: "No se pudo restaurar el producto." });
   }
 });
 

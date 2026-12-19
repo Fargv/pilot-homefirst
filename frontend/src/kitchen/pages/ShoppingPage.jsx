@@ -790,6 +790,27 @@ function HouseholdShopping({ user }) {
     try {
       const data = await apiSync(`/api/kitchen/shopping/${weekStart}/items/${item.itemId}`, { method: "DELETE" });
       applyPayload(data);
+      if (data?.undoSnapshot) {
+        const undoSnapshot = data.undoSnapshot;
+        const undoVersion = data.undoVersion;
+        pushToast({
+          type: "success",
+          message: `«${item.displayName}» eliminado`,
+          actionLabel: "Deshacer",
+          autoDismiss: 8000,
+          onAction: async () => {
+            try {
+              const restored = await apiSync(`/api/kitchen/shopping/${weekStart}/items/${item.itemId}/undo-delete`, {
+                method: "POST",
+                body: JSON.stringify({ snapshot: undoSnapshot, expectedVersion: undoVersion })
+              });
+              if (activeWeekRef.current === weekStart) applyPayload(restored);
+            } catch (undoError) {
+              pushToast({ type: "error", message: undoError.message || "No se pudo restaurar el producto." });
+            }
+          }
+        });
+      }
     } catch (err) {
       pushToast({ type: "error", message: err.message || "No se pudo eliminar el item." });
     }

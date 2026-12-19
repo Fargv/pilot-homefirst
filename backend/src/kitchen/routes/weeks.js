@@ -465,6 +465,11 @@ router.post("/:weekStart/reset", requireAuth, async (req, res) => {
     const monday = getWeekStart(weekStart);
     const mealType = normalizeMealType(req.body?.mealType || req.query?.mealType || "lunch");
     const plan = await ensureWeekPlan(monday, effectiveHouseholdId);
+    const undoSnapshot = {
+      weekStart: formatDateISO(plan.weekStart),
+      days: (plan.days || []).map((day) => day.toObject ? day.toObject() : { ...day }),
+      removedSlots: (plan.removedSlots || []).map((slot) => slot.toObject ? slot.toObject() : { ...slot })
+    };
     const members = await loadHouseholdMembers(effectiveHouseholdId);
     const defaultAttendeeIds = buildDefaultAttendeeIds(members, mealType);
     const household = await Household.findById(effectiveHouseholdId)
@@ -487,7 +492,7 @@ router.post("/:weekStart/reset", requireAuth, async (req, res) => {
       context: "reset-week"
     });
 
-    return res.json({ ok: true, plan, ...(warning ? { warning } : {}) });
+    return res.json({ ok: true, plan, undoSnapshot, undoVersion: plan.__v, ...(warning ? { warning } : {}) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;
@@ -496,6 +501,40 @@ router.post("/:weekStart/reset", requireAuth, async (req, res) => {
       userId: String(req.kitchenUser?._id || "")
     });
     return res.status(500).json({ ok: false, error: "No se pudo borrar la semana." });
+  }
+});
+
+router.post("/:weekStart/reset/undo", requireAuth, async (req, res) => {
+  try {
+    if (!isHouseholdAdmin(req.kitchenUser)) {
+      return res.status(403).json({ ok: false, error: "Solo owner/admin puede restaurar una semana." });
+    }
+    const weekStart = parseISODate(req.params.weekStart);
+    if (!weekStart) return res.status(400).json({ ok: false, error: "Fecha inválida." });
+    const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
+    const monday = getWeekStart(weekStart);
+    const snapshot = req.body?.snapshot;
+    const expectedVersion = Number(req.body?.expectedVersion);
+    if (!snapshot || snapshot.weekStart !== formatDateISO(monday) || !Array.isArray(snapshot.days) || !Number.isInteger(expectedVersion)) {
+      return res.status(400).json({ ok: false, error: "No se pudo validar la restauración de la semana." });
+    }
+    const plan = await KitchenWeekPlan.findOne(buildScopedFilter(effectiveHouseholdId, { weekStart: monday }));
+    if (!plan) return res.status(404).json({ ok: false, error: "No encontramos la semana que quieres restaurar." });
+    if (plan.__v !== expectedVersion) {
+      return res.status(409).json({ ok: false, error: "La semana ha cambiado desde que la borraste. Recarga para ver los cambios actuales." });
+    }
+    plan.days = snapshot.days;
+    plan.removedSlots = Array.isArray(snapshot.removedSlots) ? snapshot.removedSlots : [];
+    sortPlanDays(plan);
+    await plan.save();
+    await hydrateLeftoversDishNames(plan, effectiveHouseholdId);
+    const warning = await rebuildShoppingListBestEffort({ monday, effectiveHouseholdId, context: "undo-reset-week" });
+    return res.json({ ok: true, plan, ...(warning ? { warning } : {}) });
+  } catch (error) {
+    const handled = handleHouseholdError(res, error);
+    if (handled) return handled;
+    logKitchenError("undo-reset-week", error, { weekStart: req.params.weekStart, userId: String(req.kitchenUser?._id || "") });
+    return res.status(500).json({ ok: false, error: "No se pudo restaurar la semana." });
   }
 });
 
