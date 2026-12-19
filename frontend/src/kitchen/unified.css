@@ -670,11 +670,15 @@ body:has(.kitchen-dinner-canvas) .kitchen-ui-header, body:has(.kitchen-dinner-ca
 body:has(.kitchen-dinner-canvas) .kitchen-ui-header :is(a,button), body:has(.kitchen-dinner-canvas) .kitchen-ui-bottom-nav :is(a,button) { color: #cbd7eb; }
 body:has(.kitchen-dinner-canvas) .kitchen-ui-header a.active, body:has(.kitchen-dinner-canvas) .kitchen-ui-bottom-nav .active { color: #fff; }
 .kitchen-dinner-canvas .kitchen-week-header, .kitchen-dinner-canvas .planning-context { background: transparent !important; color: #edf2fc !important; }
+.kitchen-dinner-canvas .kitchen-week-header .page-header { background: transparent !important; color: #edf2fc !important; }
 .kitchen-dinner-canvas .kitchen-week-header .page-header-title, .kitchen-dinner-canvas .planning-context :is(button,summary,p) { color: #edf2fc !important; }
+.kitchen-dinner-canvas .kitchen-week-header .page-header-controls,
+.kitchen-dinner-canvas .kitchen-week-header .page-header-footer { background: transparent !important; color: #edf2fc !important; }
 .kitchen-dinner-canvas .planning-title-actions .phdr-seg-group { background: #172943 !important; }
 .kitchen-dinner-canvas .planning-title-actions .phdr-seg { color: #c6d6ef !important; }
 .kitchen-dinner-canvas .planning-title-actions .phdr-seg.is-active { background: #8db1ff !important; color: #10213b !important; }
 .kitchen-dinner-canvas .lf-weekend-header-actions button { border-color: #3e5371; background: #172943; color: #dce8ff; }
+.kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty.is-dinner-mode { background: #0f1a2f !important; }
 [data-theme="dark"] .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty:not(.is-dinner-mode) { background: #202b3b !important; border-color: #526071 !important; color: #d9e1eb !important; }
 [data-theme="dark"] .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty:not(.is-dinner-mode) .dc2-header { color: #e0e7f0 !important; border-color: #465365 !important; }
 [data-theme="dark"] .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty:not(.is-dinner-mode) .dc2-empty-illustration { border-color: #465365; background: #293442; color: #cbd5e1; box-shadow: none; }
