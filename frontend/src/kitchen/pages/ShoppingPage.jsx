@@ -227,6 +227,11 @@ function getPendingItemsCount(groups) {
 
 export default function ShoppingPage() {
   const { user } = useAuth();
+  const scope = [user?.id, user?.activeHouseholdId || user?.householdId].join("/");
+  return <HouseholdShopping key={scope} user={user} />;
+}
+
+function HouseholdShopping({ user }) {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -341,6 +346,8 @@ export default function ShoppingPage() {
       window.removeEventListener("online", update);
     };
   }, []);
+  const confirmedList = useRef(null);
+  const [deviceBusy, setDeviceBusy] = useState(false);
   const [deviceEnabled, setDeviceEnabled] = useState(false);
   const [needsRebuild,setNeedsRebuild] = useState(false);
   const [rebuilding,setRebuilding] = useState(false);
@@ -411,6 +418,7 @@ export default function ShoppingPage() {
 
   useLayoutEffect(() => {
     activeWeekRef.current = weekStart;
+    confirmedList.current = null;
     setPendingByCategory(null);
     setPurchasedByStoreDay(null);
     setLoadError("");
@@ -425,8 +433,12 @@ export default function ShoppingPage() {
 
   const applyPayload = (data) => {
     if (activeWeekRef.current !== weekStart) return;
+    const household = user?.activeHouseholdId || user?.householdId;
+    if (household && data.list?.householdId && String(data.list.householdId) !== String(household))
+      throw new Error("Ha cambiado el hogar activo. Vuelve a abrir la lista.");
     const reconciledData = reconcileShoppingPayloadWithPendingMutations(data, pendingStatusMutationsRef.current);
     primeCache(shoppingQuery(weekStart, user), reconciledData);
+    if (data.list) confirmedList.current = data.list;
     if (data.list) deviceList().then(db => db.snapshot(db.scopeOf(user), weekStart, data.list))
       .catch(() => setSyncMessage("No se pudo actualizar la copia local."));
     const nextStores = Array.isArray(reconciledData?.stores) ? reconciledData.stores : [];
@@ -514,10 +526,14 @@ export default function ShoppingPage() {
       if (version !== loadVersion.current) return;
       try {
         const message = await syncDeviceList(user);
-        if (message) setSyncMessage(message);
+        if (message) {
+          setSyncMessage(message);
+          await queryClient.cancelQueries({ queryKey: shoppingQuery(weekStart, user).queryKey });
+        }
       } catch (error) {
         setSyncMessage(error.message || "Hay cambios sin sincronizar.");
       }
+      if (version !== loadVersion.current || activeWeekRef.current !== weekStart) return;
       const data = await fetchCached(shoppingQuery(weekStart, user));
       if (version !== loadVersion.current) return;
       setLoadError("");
@@ -1908,14 +1924,22 @@ export default function ShoppingPage() {
         document.body
       )}
       {"serviceWorker" in navigator && "indexedDB" in window && <div className="lf-local">
-        <label><input type="checkbox" checked={deviceEnabled} onChange={async event => {
+        <label><input type="checkbox" checked={deviceEnabled} disabled={deviceBusy} onChange={async event => {
           const enabled = event.target.checked;
+          setDeviceBusy(true);
+          let activated = false;
           try {
             const db = await deviceList();
+            const scope = db.scopeOf(user);
+            if (!scope || activeWeekRef.current !== weekStart) return;
             if (enabled) {
-              setDeviceEnabled(true);
-              await db.enable(db.scopeOf(user));
-              await loadList({ silent: true });
+              await shoppingWrites.drain();
+              if (!confirmedList.current || activeWeekRef.current !== weekStart) return;
+              await db.enable(scope);
+              activated = true;
+              await db.snapshot(scope, weekStart, confirmedList.current);
+              if (!(await db.readWeeks(scope)).some(w => w.week === weekStart))
+                throw new Error("No se pudo guardar la semana.");
             } else {
               if ((await db.readWeeks(db.scopeOf(user))).some(w => w.changes.length) &&
                   !window.confirm("Se borrarán los cambios pendientes de sincronización. ¿Continuar?")) return;
@@ -1923,7 +1947,16 @@ export default function ShoppingPage() {
             }
             setDeviceEnabled(enabled);
             setSyncMessage(enabled ? "Copia local activada." : "Copia local eliminada.");
-          } catch { setDeviceEnabled(!enabled); setSyncMessage("No se pudo cambiar el almacenamiento local."); }
+          } catch {
+            if (activated) {
+              const db = await deviceList();
+              if (db.currentScope() === db.scopeOf(user)) await db.forgetShopping().catch(() =>
+                console.warn("No se pudo borrar la copia incompleta."));
+            }
+            setSyncMessage("No se pudo cambiar la copia local. Comprueba el espacio disponible y los permisos del navegador.");
+          } finally {
+            setDeviceBusy(false);
+          }
         }} /> Usar la lista sin conexión</label>
         <small>Solo en dispositivos de confianza. Las listas que abras estarán disponibles sin iniciar sesión durante 24 horas.</small>
         {deviceEnabled && <a href={"/compra-offline.html?week=" + weekStart}>Abrir copia local</a>}

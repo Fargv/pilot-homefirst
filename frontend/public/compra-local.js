@@ -1,6 +1,18 @@
 // One explicitly enabled device, one household at a time. Never store credentials or API responses.
 const scopeKey = "lf-shopping-v1";
-export const currentScope = () => localStorage.getItem(scopeKey);
+export const expiresAt = week => week.time + 86400000;
+export function currentScope() {
+  try { return localStorage.getItem(scopeKey); }
+  catch { return null; }
+}
+function freshWeeks(store, weeks, scope) {
+  const now = Date.now();
+  return weeks.filter(w => {
+    if (scope === w.scope && now < expiresAt(w)) return true;
+    store.delete(w.week);
+    return false;
+  });
+}
 export const scopeOf = user => user?.id && (user.activeHouseholdId || user.householdId)
   ? [user.id, user.activeHouseholdId || user.householdId].join("/") : null;
 
@@ -36,26 +48,25 @@ export function snapshot(scope, week, list) {
   if (!scope || scope !== currentScope() || String(list?.householdId) !== scope.split("/")[1]) return;
   return transaction((store, weeks) => {
     if (scope !== currentScope()) return;
-    const previous = weeks.find(w => w.scope === scope && w.week === week);
+    const previous = freshWeeks(store, weeks, scope).find(w => w.scope === scope && w.week === week);
     const items = list.items.filter(i => i.itemId).map(i => ({
       id: i.itemId, name: i.displayName, canonicalName: i.canonicalName, status: i.status,
       measure: i.quantity != null ? [i.quantity,i.unit].filter(Boolean).join(" ") : "× " + (i.occurrences || 1)
     }));
-    for (const w of weeks) if (w.scope !== scope || Date.now()-w.time > 86400000) store.delete(w.week);
     if (!previous?.changes.length) store.put({ scope, week, time: Date.now(), items, changes: [] }, week);
   });
 }
 export function readWeeks(scope) {
   return transaction((store, weeks) => {
     if (!scope || scope !== currentScope()) return [];
-    return weeks.filter(w => w.scope === scope && Date.now()-w.time < 86400000).reverse();
+    return freshWeeks(store, weeks, scope).reverse();
   });
 }
 export function toggle(scope, week, id, checked) {
   return transaction((store, weeks) => {
     const w = weeks.find(w => w.week === week && w.scope === scope);
     const item = w?.items.find(i => i.id === id);
-    if (!item || scope !== currentScope() || Date.now()-w.time >= 86400000) return false;
+    if (!item || scope !== currentScope() || Date.now() >= expiresAt(w)) return false;
     w.changes = w.changes.filter(c => c.id !== id);
     const status = checked ? "purchased" : "pending";
     if (status !== item.status) w.changes.push({ id, status, key: crypto.randomUUID() });

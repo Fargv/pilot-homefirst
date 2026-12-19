@@ -13,7 +13,8 @@ export function clearForeignShopping(user) {
 
 const active = new Map();
 export async function syncDeviceList(user) {
-  if (!localStorage.getItem("lf-shopping-v1")) return;
+  try { if (!localStorage.getItem("lf-shopping-v1")) return; }
+  catch { return "No se puede acceder a la copia local en este dispositivo."; }
   const db = await deviceList();
   const scope = db.scopeOf(user);
   if (!scope || db.currentScope() !== scope) return;
@@ -32,6 +33,7 @@ async function run(db, scope) {
   for (const week of weeks) {
     for (const change of week.changes) {
       if (scope !== db.currentScope()) return;
+      if (Date.now() >= week.time + 86400000) { conflict = true; break; }
       let accepted = true;
       const item = week.items.find(i => i.id === change.id);
       try {
