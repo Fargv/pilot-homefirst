@@ -9,7 +9,7 @@ import DishAlternatives from "../components/DishAlternatives.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Sun, Moon, BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
+import { Sun, Moon, BookOpen, ChevronRight, Shuffle, User as UserLucide, Check, MoreHorizontal, RotateCw, Utensils } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
 import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery, userQuery } from "../queryClient.js";
@@ -2742,6 +2742,11 @@ export default function WeekPage() {
                 const dishCategory = dishCategoryKey ? dishCategoryMap.get(String(dishCategoryKey)) : null;
                 const dishCategoryCode = resolveCategoryCode(dishCategory);
                 const dishEmoji = day.isLeftovers ? "♻️" : (CATEGORY_EMOJI_BY_CODE[dishCategoryCode] || "");
+                const dishPhoto = [mainDish?.photoUrl, mainDish?.imageUrl, mainDish?.image, mainDish?.photo, mainDish?.recipe?.imageUrl]
+                  .find((value) => typeof value === "string" && value.trim());
+                const recipeIngredients = mainDish?.recipe?.ingredients?.length
+                  ? mainDish.recipe.ingredients
+                  : mainDish?.ingredients || [];
                 const dishOrigin = mainDish ? getDishOrigin(mainDish) : null;
                 const showOriginTag = Boolean(dishOrigin) && dishOrigin.type !== "user";
                 const recipeSteps = Array.isArray(mainDish?.recipe?.steps) ? mainDish.recipe.steps : [];
@@ -2828,10 +2833,11 @@ export default function WeekPage() {
                         aria-label="Intercambiar día" title="Arrastra a otro día o pulsa para intercambiar"
                         onClick={() => startSwapDialog(day)}>⠿</button>
                     )}
-                    <span className="dc2-day-name-text">
-                      {dayTitleSecondary ? `${dayTitlePrimary}, ${dayTitleSecondary}` : formattedDayLabel}
+                    <span className="dc2-day-name-text">{dayTitlePrimary || formattedDayLabel}</span>
+                    {dayTitleSecondary ? <span className="dc2-day-date">{dayTitleSecondary}</span> : null}
+                    <span className={`dc2-plan-seal${isPlanned ? " is-planned" : ""}`} aria-label={isPlanned ? "Día planificado" : "Día sin plato"}>
+                      {isPlanned ? <Check size={13} aria-hidden="true" /> : null}
                     </span>
-                    <span className={`lf-day-assigned dc2-plan-dot${isPlanned ? " is-assigned" : ""}`} aria-hidden="true" />
                     {isToday ? <span className="dc2-today-chip">Hoy</span> : null}
                     {dayKey < todayDateKey && <span className="dc2-today-chip">Ya pasó</span>}
                   </h3>
@@ -2839,33 +2845,28 @@ export default function WeekPage() {
                     onClick={()=>setPastEdits(prev=>[...prev,dayKey])}>Editar día pasado</button>}
                   <div className="dc2-attendees">
                     <span className="dc2-attendees-text">
-                      <span aria-hidden="true">👤</span> {attendeeCount ? `${attendeeCount} ${attendeeCount === 1 ? "persona" : "personas"}` : "Sin comensales"}
+                      <UserLucide size={14} aria-hidden="true" /> {attendeeCount ? `${attendeeCount} ${attendeeCount === 1 ? "persona" : "personas"}` : "Sin comensales"}
                     </span>
-                    <button
-                      type="button"
-                      className="dc2-attendees-edit"
+                    <button type="button" className="dc2-attendees-edit"
                       onClick={() => openAttendeeDialog(day, canManageAttendees)}
                       aria-label={canManageAttendees ? "Editar comensales" : "Ver comensales"}
-                      title={canManageAttendees ? "Editar comensales" : "Ver comensales"}
-                    >
+                      title={canManageAttendees ? "Editar comensales" : "Ver comensales"}>
                       {canManageAttendees ? <EditIcon /> : <EyeIcon />}
                     </button>
+                    {!isEmptyState && showCookTiming ? <span className="dc2-cook-timing">Cocina el {day.cookTiming === "same_day" ? "mismo día" : "día anterior"}</span> : null}
                   </div>
-                  {!isEmptyState && showCookTiming ? (
-                    <div className="dc2-cook-timing">
-                      Cocina: {day.cookTiming === "same_day" ? "mismo día" : "día anterior"}
-                    </div>
-                  ) : null}
                 </div>
-                {isEditing && isOwnerAdmin ? (
-                  <div className="kitchen-day-cook-block is-editing">
-                    {renderAssigneePicker(day, dayKey, cookUser)}
-                  </div>
-                ) : (
-                  <span className="dc2-cook-badge">
-                    {cookUser?.displayName || "Sin cocinar"}
-                  </span>
-                )}
+                <div className="dc2-header-actions">
+                  {isEditing && isOwnerAdmin ? <div className="kitchen-day-cook-block is-editing">{renderAssigneePicker(day, dayKey, cookUser)}</div> : (
+                    <span className="dc2-cook-badge">
+                      {isPlanned && cookUser ? <span className="dc2-cook-avatar" aria-hidden="true">{getUserInitialsFromProfile(cookUser.initials, cookUser._id || cookUser.id, cookUser.displayName)}</span> : null}
+                      {cookUser?.displayName || "Sin cocinar"}
+                    </span>
+                  )}
+                  {!isEditing && canDeletePlanning ? <button type="button" className="dc2-header-more"
+                    onClick={(event) => openDayCardMenu(dayKey, event.currentTarget)} aria-haspopup="menu"
+                    aria-expanded={dayCardMenu?.dayKey === dayKey} aria-label="Más acciones" title="Más acciones"><MoreHorizontal size={20} aria-hidden="true" /></button> : null}
+                </div>
               </div>
 
               {!isEditing ? (
@@ -2991,53 +2992,39 @@ export default function WeekPage() {
                       </div>
                     ) : (
                       <>
+                    <div className="dc2-empty-illustration" aria-hidden="true">
+                      <svg viewBox="0 0 40 40" role="presentation">
+                        <circle cx="20" cy="20" r="13.5" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                        <circle cx="20" cy="20" r="9.5" fill="none" stroke="currentColor" strokeWidth=".9" opacity=".55" />
+                        <path d="M4 12v8m-2-8v4m4-4v4m-2 4v12M36 12c-3 2-4 5-4 9h4v11m0-20v9" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
                     <p className="dc2-empty-message">Aún no hay plato</p>
-                    {canShowAssignCta ? (
-                      <div className="dc2-empty-actions">
-                        <button
-                          type="button"
-                          className="dc2-empty-cta"
-                          data-tour-id="planning-add-dish"
-                          onClick={() => handleAssignCta(day, canEdit, isAssigned)}
-                        >
-                          + Añadir plato
-                        </button>
-                        <button
-                          type="button"
-                          className="dc2-empty-random"
-                          data-tour-id="planning-randomize"
-                          onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)}
-                          disabled={randomDisabled}
-                          aria-label="Sugerir plato"
-                          title={randomTitle}
-                        >
-                          <DiceIcon />
-                        </button>
-                        {canUseFullWeekRandomization ? (
-                          <button
-                            type="button"
-                            className="dc2-empty-random is-expand"
-                            onClick={() => openRandomizeMenu({ day, canEdit, isAssigned })}
-                            disabled={randomDisabled}
-                            aria-label="Opciones de sugerencias"
-                            title="Más opciones"
-                          >
-                            <ChevronDownIcon width="14" height="14" />
-                          </button>
-                        ) : null}
+                    <p className="dc2-empty-copy">El {dayTitlePrimary.toLowerCase()} está libre. Elige algo rico y queda hecho.</p>
+                    {canShowAssignCta ? <div className="dc2-empty-actions">
+                      <button type="button" className="dc2-empty-cta" data-tour-id="planning-add-dish"
+                        onClick={() => handleAssignCta(day, canEdit, isAssigned)}>＋ Añadir plato</button>
+                      <div className="dc2-empty-secondary">
+                        <button type="button" onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)} disabled={randomDisabled} title={randomTitle}><DiceIcon /> Sugerir uno</button>
+                        <span aria-hidden="true">·</span>
+                        <button type="button" onClick={() => openRandomizeMenu({ day, canEdit, isAssigned })} disabled={randomDisabled} title="Elegir al azar"><Shuffle size={14} aria-hidden="true" /> Al azar</button>
                       </div>
-                    ) : null}
+                    </div> : null}
                       </>
                     )}
                   </div>
                 ) : (
                   <>
+                    <div className={`dc2-flip-stage${previewDate === dayKey ? " is-flipped" : ""}`}>
+                    <div className="dc2-flip-inner">
+                    <div className="dc2-flip-face dc2-flip-front">
                     <div className="dc2-dish">
+                      <div className="dc2-dish-hero">
+                        {dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+                        <span className="dc2-dish-fallback" aria-hidden={dishPhoto ? "true" : undefined}>{dishEmoji || (displayDishName || "?").slice(0, 1).toLocaleUpperCase("es-ES")}</span>
+                      </div>
                       <div className="dc2-dish-title-row">
                         <h4 className="dc2-dish-name">
-                          {dishEmoji ? (
-                            <span className="dc2-dish-name-emoji" aria-hidden="true">{dishEmoji}</span>
-                          ) : null}
                           {displayDishName || "Sin plato"}
                         </h4>
                         {canRerandomizeInView ? (
@@ -3072,7 +3059,7 @@ export default function WeekPage() {
                           Plato asignado
                         </span>
                       ) : null}
-                      {dishCategory?.name || recipeMinutes > 0 || showOriginTag ? (
+                      {dishCategory?.name || recipeMinutes > 0 || hasDishStats || showOriginTag ? (
                         <div className="dc2-dish-tags">
                           {dishCategory?.name ? (
                             <span className="dc2-tag">{dishCategory.name}</span>
@@ -3080,6 +3067,7 @@ export default function WeekPage() {
                           {recipeMinutes > 0 ? (
                             <span className="dc2-tag">{recipeMinutes} min</span>
                           ) : null}
+                          {hasDishStats ? <span className="dc2-tag">{recipeServings} {recipeServings === 1 ? "ración" : "raciones"}</span> : null}
                           {showOriginTag ? (
                             <span className={`dc2-tag ${dishOrigin.type === "master" || dishOrigin.type === "catalog" ? "is-brand" : ""}`}>
                               {dishOrigin.type === "catalog" ? "Catálogo" : dishOrigin.label}
@@ -3087,18 +3075,10 @@ export default function WeekPage() {
                           ) : null}
                         </div>
                       ) : null}
-                      {mainDish && (hasDishStats || mainDish.ingredients?.length > 0) && (
-                        <button className="lf-flip" type="button" aria-expanded={previewDate === dayKey}
-                          onClick={() => setPreviewDate(prev => prev === dayKey ? null : dayKey)}>
-                          <span key={String(previewDate === dayKey)}>
-                            {previewDate === dayKey
-                              ? (mainDish.recipe?.ingredients?.length ? mainDish.recipe.ingredients : mainDish.ingredients || []).map(item =>
-                                [item.displayName || item.name, displayIngredientQuantity(item,getRecipeBaseServings(mainDish),recipeServings)].filter(Boolean).join(" ")).join(" · ") || "Sin ingredientes guardados"
-                              : recipeServings ? `${recipeServings} ${recipeServings === 1 ? "ración" : "raciones"}` : "Ver detalles"}
-                          </span>
-                          <small>{previewDate === dayKey ? "Volver" : "Ingredientes"} ↻</small>
-                        </button>
-                      )}
+                      <button className="dc2-ingredients-toggle" type="button" aria-expanded={previewDate === dayKey}
+                        onClick={() => setPreviewDate(prev => prev === dayKey ? null : dayKey)}>
+                        <span>Ingredientes ({recipeIngredients.length})</span><span className="dc2-turn-label">Girar <RotateCw size={14} aria-hidden="true" /></span>
+                      </button>
                     </div>
                     <div className="dc2-actions">
                       <button
@@ -3119,19 +3099,25 @@ export default function WeekPage() {
                           <EditIcon /> <span>Cambiar</span>
                         </button>
                       ) : null}
-                      {canDeletePlanning ? (
-                        <button
-                          type="button"
-                          className="dc2-btn dc2-btn-more"
-                          onClick={(event) => openDayCardMenu(dayKey, event.currentTarget)}
-                          aria-haspopup="menu"
-                          aria-expanded={dayCardMenu?.dayKey === dayKey}
-                          aria-label="Más acciones"
-                          title="Más acciones"
-                        >
-                          ···
-                        </button>
-                      ) : null}
+                      {canDeletePlanning ? <button type="button" className="dc2-btn dc2-btn-more"
+                        onClick={(event) => openDayCardMenu(dayKey, event.currentTarget)} aria-haspopup="menu"
+                        aria-expanded={dayCardMenu?.dayKey === dayKey} aria-label="Más acciones" title="Más acciones"><MoreHorizontal size={19} /></button> : null}
+                    </div>
+                    </div>
+                    <div className="dc2-flip-face dc2-flip-back" aria-hidden={previewDate !== dayKey}>
+                      <div className="dc2-back-heading"><strong>Ingredientes</strong><button type="button" onClick={() => setPreviewDate(null)} aria-label="Volver a la tarjeta"><RotateCw size={15} aria-hidden="true" /></button></div>
+                      <ul className="dc2-back-ingredients">
+                        {recipeIngredients.length ? recipeIngredients.map((item, ingredientIndex) => <li key={`${item.ingredientId || item.displayName || item.name || "ingredient"}-${ingredientIndex}`}>
+                          <span>{item.displayName || item.name || "Ingrediente"}</span><strong>{displayIngredientQuantity(item, getRecipeBaseServings(mainDish), recipeServings)}</strong>
+                        </li>) : <li className="dc2-back-empty">No hay ingredientes guardados para este plato.</li>}
+                      </ul>
+                      <div className="dc2-back-meta">{recipeMinutes ? `${recipeMinutes} min` : "Tiempo sin indicar"} · {recipeSteps.length} {recipeSteps.length === 1 ? "paso" : "pasos"} · {recipeServings || "—"} raciones</div>
+                      <div className="dc2-back-actions">
+                        <button type="button" className="dc2-back-recipe" onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null })}><BookIcon /> Ver receta</button>
+                        <button type="button" className="dc2-back-return" onClick={() => setPreviewDate(null)}>Volver</button>
+                      </div>
+                    </div>
+                    </div>
                     </div>
                   </>
                 )
