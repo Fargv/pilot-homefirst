@@ -1,4 +1,4 @@
-import { parseQR } from "./receiptParser.js";
+import { parseQR, parseReceipt } from "./receiptParser.js";
 
 async function prepare(url,crop,angle) {
   const img = new Image();
@@ -46,9 +46,11 @@ export function needsSecondPass(text) {
   return /\bcambio\s+\d+[.,](?!\d{2}\b)\d+/i.test(text);
 }
 
-export async function readReceipt(url,crop=0,angle=0) {
+export async function readReceipt(url,crop=0,angle=0,prefs={}) {
   const {canvas,qr}=await prepare(url,crop,angle);
   const fiscal=parseQR(qr);
+  const summary=fiscal && parseReceipt({qr},prefs);
+  if (summary?.store) return summary;
   let worker;
   try {
     const {createWorker}=await import("tesseract.js");
@@ -64,9 +66,9 @@ export async function readReceipt(url,crop=0,angle=0) {
       const cash=again.data.text.match(/\b(?:e?fectivo)\s+\d+[.,]\d{2}\b/i);
       if(change) text+="\n"+(cash ? cash[0]+"\n" : "")+change[0];
     }
-    return {text,qr:fiscal?qr:undefined};
+    return parseReceipt({text,qr},prefs);
   } catch(error) {
-    if(fiscal)return {text:"",qr};
+    if(summary)return summary;
     throw error;
   } finally { await worker?.terminate(); }
 }

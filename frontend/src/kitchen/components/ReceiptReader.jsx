@@ -1,7 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
-import {parseReceipt,propose} from "../receiptParser.js";
 
-export default function ReceiptReader({items,prefs,onReview,busy}) {
+export default function ReceiptReader({prefs,onReview,busy,onReading}) {
   const [url,setUrl]=useState("");
   const [message,setMessage]=useState("");
   const [crop,setCrop]=useState(0);
@@ -13,28 +12,28 @@ export default function ReceiptReader({items,prefs,onReview,busy}) {
     const id=++request.current;
     setMessage("Leyendo en este dispositivo…");
     setReading(true);
+    onReading(true);
     try {
       const {readReceipt}=await import("../receipt.js");
-      const data=await readReceipt(source,margin,rotation);
+      const result=await readReceipt(source,margin,rotation,prefs);
       if(id!==request.current)return;
-      const result=parseReceipt(data,prefs);
-      onReview({...result,rows:propose(result.products,items,prefs.aliases)});
-      setMessage(result.fromQR ? "Importe y fecha del QR. Revisa los productos." :
-        result.amount ? "Revisa los céntimos, la fecha y las coincidencias antes de guardar." :
-        "No se distingue el importe. Puedes escribirlo o ajustar la foto.");
+      onReview(result);
+      setMessage(!result.amount ? "No se distingue el total. Escríbelo o ajusta la foto." :
+        !result.store ? "Selecciona el supermercado y comprueba el total." :
+        "Comprueba el supermercado y el total antes de guardar.");
     } catch {
       if(id===request.current){
-        onReview({rows:[]});
+        onReview({store:"",amount:""});
         setMessage("No se pudo leer el ticket. Prueba con buena luz o completa la compra a mano.");
       }
-    } finally { if(id===request.current)setReading(false); }
+    } finally { if(id===request.current){setReading(false);onReading(false);} }
   }
   useEffect(()=>{
     if(url)void scan(url,0,0);
   },[url]);
   return <section className="lf-ticket">
     <strong>Leer ticket</strong>
-    <small>La foto se procesa aquí y no se guarda. El QR de Hacienda puede aportar fecha e importe. Las abreviaturas y las sombras dificultan la lectura.</small>
+    <small>Solo rellenamos el supermercado y el total. La foto se lee en tu dispositivo y no se guarda.</small>
     <input type="file" accept="image/*" aria-label="Fotografiar o elegir ticket" disabled={busy||reading} onChange={event=>{
       const file=event.target.files?.[0];
       if(!file)return;

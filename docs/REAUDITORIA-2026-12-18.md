@@ -2,6 +2,14 @@
 
 Base de revisión en GitHub para dev, 912dc89. Pruebas locales sobre datos aislados. Producción y configuración de Clerk sin cambios.
 
+## Actualización del 19 de diciembre de 2026
+
+El lector de tickets se usa únicamente al terminar una compra. Rellena el supermercado y el total, que se pueden corregir antes de guardar. La lista se marca a mano. Se ha retirado el cotejo de artículos y la lectura de fecha para el formulario. La fecha del QR solo se valida internamente. El cierre envía únicamente storeId y amount. Se conserva la compatibilidad con los registros anteriores.
+
+En la prueba de Chromium con MongoDB local había un artículo marcado de siete. Tras escanear Aldi y Mercadona y guardar Mercadona por 14,11 €, los seis restantes seguían pendientes al recargar. Comprobados anchos de 320, 390, 768 y 1280 píxeles. La versión actual supera 45 pruebas de frontend, 181 de backend y cuatro de integración.
+
+El resto del informe describe la versión del 18 de diciembre. Las asociaciones de productos, el alta en despensa, la fecha del ticket y adjuntar la foto han quedado fuera del alcance del lector.
+
 ## Qué se ha comprobado
 
 | Prioridad | Área y archivos principales | Cambio y evidencia |

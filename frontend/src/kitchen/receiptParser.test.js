@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseReceipt,parseQR,propose} from "./receiptParser.js";
+import {parseReceipt,parseQR} from "./receiptParser.js";
 
 const url="https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR?nif=A46103834&numserie=X&fecha=28-05-2025&importe=14.11";
 test("QR takes precedence and never yields its URL or series",()=>{
@@ -8,7 +8,7 @@ test("QR takes precedence and never yields its URL or series",()=>{
   assert.equal(parseQR(url.replace("28-05","31-02")),null);
   const r=parseReceipt({qr:url,text:"TOTAL 99,50"});
   assert.equal(r.amount,"14.11");
-  assert.equal(r.date,"2025-05-28");
+  assert.deepEqual(Object.keys(r).sort(),["amount","store"]);
   assert.equal(r.store,"Mercadona");
   assert.ok(!JSON.stringify(r).includes("numserie"));
 });
@@ -22,11 +22,10 @@ test("Ignore tax totals, loyalty discounts and cash tendered",()=>{
     ["NUM TOTAL ART. VENDIDOS = 7\nTOTAL IVA 2,67",""]
   ])assert.equal(parseReceipt({text}).amount,amount);
 });
-test("Pack sizes, discounts, uncertain and learned matches",()=>{
-  const {products}=parseReceipt({text:"1 PAÑUELOS 4 CAP 10X10 1,05\n2 x 0,50\nPAN 0,90-\nTOTAL 1,05"});
-  assert.deepEqual(products,["panuelos cap"]);
-  const items=["Pañuelos","Pan de barra","Pan de molde"].map((displayName,i)=>({displayName,itemId:i+1}));
-  assert.deepEqual(propose([...products,"pan","barra"],items,{barra:"pan de barra"}).map(r=>r.selected),["1","","2"]);
+test("A receipt returns only the supermarket and total, even for known products",()=>{
+  const text="LIDL\n28/05/2025\nPAN 0,90\nLECHE 1,05\nTOTAL 1,95";
+  assert.deepEqual(parseReceipt({text},{aliases:{pan:"baguette"}}),{store:"Lidl",amount:"1.95"});
+  assert.deepEqual(parseReceipt({text:"PAN 0,90"}),{store:"",amount:""});
 });
 
 import { needsSecondPass } from "./receipt.js";
