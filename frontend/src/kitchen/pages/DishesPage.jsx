@@ -170,6 +170,7 @@ export default function DishesPage() {
   const [revertDishModal, setRevertDishModal] = useState({ open: false, dish: null, reverting: false });
   const [dishInfoOpenId, setDishInfoOpenId] = useState(null);
   const [recipeModalDish, setRecipeModalDish] = useState(null);
+  const [flippedDishId, setFlippedDishId] = useState(null);
   const [dishTogglePendingId, setDishTogglePendingId] = useState("");
   const [isInfoMobile, setIsInfoMobile] = useState(false);
   const infoPopoverRef = useRef(null);
@@ -1361,8 +1362,16 @@ export default function DishesPage() {
         ) : (
           <div className="kitchen-dishes-grid">
             {visibleDishes.map((dish, dishIndex) => {
-              const ingredientNames = (dish.ingredients || [])
-                .map((item) => item.displayName)
+              const flipIngredients = dish.recipe?.ingredients?.length ? dish.recipe.ingredients : (dish.ingredients || []);
+              const ingredientLines = flipIngredients
+                .map((item, index) => {
+                  const name = item.name || item.displayName || item.ingredientName || item.canonicalName;
+                  if (!name) return null;
+                  const rawQuantity = typeof item.quantity === "object" ? item.quantity?.amount : item.quantity;
+                  const rawUnit = item.unit || (typeof item.quantity === "object" ? item.quantity?.unit : "");
+                  const amount = [rawQuantity, rawUnit].filter(value => value !== null && value !== undefined && String(value).trim()).join(" ");
+                  return { key: item._id || `${name}-${index}`, label: amount ? `${name} · ${amount}` : name };
+                })
                 .filter(Boolean);
               const isInfoOpen = dishInfoOpenId === dish._id && !isInfoMobile;
               const categoryKey = dish?.dishCategoryId?._id || dish?.dishCategoryId || "";
@@ -1376,10 +1385,22 @@ export default function DishesPage() {
               const canDeleteDish = user?.role === "admin" || user?.role === "owner" || user?.globalRole === "diod";
               return (
                 <article
-                  className="dfc-card hf-anim-rise"
+                  className={`dfc-card hf-anim-rise${flippedDishId === dish._id ? " is-flipped" : ""}`}
                   key={dish._id}
                   data-dish-id={dish._id}
                   style={{ "--hf-anim-i": dishIndex }}
+                  tabIndex={0}
+                  aria-expanded={flippedDishId === dish._id}
+                  onClick={event => {
+                    if (event.target.closest("button,input,label,a")) return;
+                    setFlippedDishId(current => current === dish._id ? null : dish._id);
+                  }}
+                  onKeyDown={event => {
+                    if ((event.key === "Enter" || event.key === " ") && !event.target.closest("button,input,label,a")) {
+                      event.preventDefault();
+                      setFlippedDishId(current => current === dish._id ? null : dish._id);
+                    }
+                  }}
                 >
                   {/* header: name + badges */}
                   <div className="dfc-hd">
@@ -1504,6 +1525,29 @@ export default function DishesPage() {
                       ) : null}
                     </div>
                   </div>
+                  {flippedDishId === dish._id ? (
+                    <div className="dfc-back">
+                      <div className="dfc-back-heading">
+                        <h3>{dish.name}</h3>
+                        <button type="button" className="lf-favorite" aria-label={`Favorito del hogar: ${dish.name}`}
+                          disabled={savingFavorite} aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
+                          {favorites.has(favoriteId(dish)) ? "♥" : "♡"}
+                        </button>
+                      </div>
+                      <section>
+                        <h4>Ingredientes</h4>
+                        {ingredientLines.length ? <ul>{ingredientLines.map(item => <li key={item.key}>{item.label}</li>)}</ul> : <p>Aún no hay ingredientes.</p>}
+                      </section>
+                      <section>
+                        <h4>Cómo se hace</h4>
+                        <p>{typeof dish.recipe?.steps === "string" && dish.recipe.steps.trim() ? dish.recipe.steps.replace(/<[^>]+>/g, " ") : "Abre la receta para ver todos los pasos."}</p>
+                      </section>
+                      <div className="dfc-back-actions">
+                        <button type="button" className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</button>
+                        {hasRecipe ? <button type="button" className="kitchen-button" onClick={() => setRecipeModalDish(dish)}>Ver receta</button> : null}
+                      </div>
+                    </div>
+                  ) : null}
                 </article>
               );
             })}

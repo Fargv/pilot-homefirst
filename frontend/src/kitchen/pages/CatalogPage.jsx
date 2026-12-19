@@ -200,7 +200,7 @@ function PackIcon() {
 function StarIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" style={{ width: 14, height: 14, flexShrink: 0 }}>
-      <path d="M8 1l1.85 3.74L14 5.5l-3 2.92.71 4.13L8 10.5l-3.71 1.95.71-4.13L2 5.5l4.15-.76L8 1z" fill="#f59e0b" />
+      <path d="M8 1l1.85 3.74L14 5.5l-3 2.92.71 4.13L8 10.5l-3.71 1.95.71-4.13L2 5.5l4.15-.76L8 1z" fill="currentColor" />
     </svg>
   );
 }

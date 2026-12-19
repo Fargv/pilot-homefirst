@@ -1,8 +1,6 @@
 import ConfirmHold from "../components/HoldConfirm.jsx";
 ﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuChoices from "../components/MenuChoices.jsx";
-import { useTheme } from "../../context/ThemeContext.jsx";
-import { APP_THEMES, DEFAULT_THEME_ID } from "../../context/appThemes.js";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
 import { useAuth } from "../auth";
@@ -23,7 +21,6 @@ import {
   canUseDietRandomization,
   canUseDinnersFeature,
   countLicenseUsage,
-  isProLikeHousehold,
   isNonUserDinerLimitReachedError,
   isUnlimitedLicenseLimit,
   isUserLimitReachedError
@@ -69,31 +66,31 @@ function SaveStatusChip({ status }) {
 
 function roleLabel(user, isOwner, householdName) {
   const safeHousehold = householdName || "Mi hogar";
-  if (user?.globalRole === "diod") return `DIOD - ${safeHousehold}`;
-  if (isOwner) return `Household Owner/Admin - ${safeHousehold}`;
-  return `Regular User - ${safeHousehold}`;
+  if (user?.globalRole === "diod") return `Administración · ${safeHousehold}`;
+  if (isOwner) return `Responsable · ${safeHousehold}`;
+  return `Miembro · ${safeHousehold}`;
 }
 
 function memberRoleLabel(member) {
   if (member?.isPlaceholder) return "COMENSAL";
   const role = String(member?.role || "").toLowerCase();
   if (role === "owner" || role === "admin") return "Responsable";
-  return "USER";
+  return "MIEMBRO";
 }
 
 const CATEGORY_COLORS = [
   { colorBg: "#E8F1FF", colorText: "#1D4ED8" },
-  { colorBg: "#FDECEC", colorText: "#B42318" },
-  { colorBg: "#EAFBF1", colorText: "#067647" },
-  { colorBg: "#FFF4E5", colorText: "#B54708" },
-  { colorBg: "#F2EDFF", colorText: "#5B3CC4" },
-  { colorBg: "#E6FAFA", colorText: "#0E7490" },
-  { colorBg: "#FFF0F7", colorText: "#BE185D" },
   { colorBg: "#EEF2F6", colorText: "#344054" },
-  { colorBg: "#ECFCCB", colorText: "#3F6212" },
-  { colorBg: "#FCE7F3", colorText: "#9D174D" },
-  { colorBg: "#E0F2FE", colorText: "#075985" },
-  { colorBg: "#FFEDD5", colorText: "#9A3412" }
+  { colorBg: "#EAF0FB", colorText: "#2457D6" },
+  { colorBg: "#F4F5F7", colorText: "#5F6470" },
+  { colorBg: "#E3E9F5", colorText: "#1944B5" },
+  { colorBg: "#F0F2F5", colorText: "#20242C" },
+  { colorBg: "#E8EDF7", colorText: "#2457D6" },
+  { colorBg: "#EEF2F6", colorText: "#344054" },
+  { colorBg: "#EAF0FB", colorText: "#1944B5" },
+  { colorBg: "#F4F5F7", colorText: "#5F6470" },
+  { colorBg: "#E8F1FF", colorText: "#1D4ED8" },
+  { colorBg: "#EEF2F6", colorText: "#344054" }
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -194,10 +191,10 @@ function clampAvoidRepeatWeeks(value) {
 
 function formatLicenseLimit(limit, singularLabel, pluralLabel) {
   if (isUnlimitedLicenseLimit(limit)) {
-    return `Unlimited ${pluralLabel}`;
+    return `${pluralLabel} sin límite`;
   }
   const safeLimit = Number(limit || 0);
-  return `Up to ${safeLimit} ${safeLimit === 1 ? singularLabel : pluralLabel}`;
+  return `Hasta ${safeLimit} ${safeLimit === 1 ? singularLabel : pluralLabel}`;
 }
 
 export default function SettingsPage() {
@@ -205,8 +202,7 @@ export default function SettingsPage() {
   const { activeWeek } = useActiveWeek();
   const { user, setUser, refreshUser, logout } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
-  const { themeId, setTheme, syncThemeFromUser } = useTheme();
-  const { notify: notifyOnboarding } = useOnboarding();
+  const { state: onboardingState, notify: notifyOnboarding } = useOnboarding();
   const { notify: notifyWeekly } = useWeeklyChallenge();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -214,6 +210,20 @@ export default function SettingsPage() {
     emitOnboardingEvent(ONBOARDING_EVENTS.SETTINGS_OPENED);
   }, []);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [settingsQuery, setSettingsQuery] = useState("");
+  const settingsHubRef = useRef(null);
+
+  useEffect(() => {
+    const root = settingsHubRef.current;
+    if (!root) return;
+    const query = settingsQuery.trim().toLocaleLowerCase("es");
+    root.querySelectorAll(".settings-nav-row").forEach(row => {
+      row.hidden = Boolean(query) && !row.textContent.toLocaleLowerCase("es").includes(query);
+    });
+    root.querySelectorAll(".settings-section").forEach(section => {
+      section.hidden = Boolean(query) && !section.querySelector(".settings-nav-row:not([hidden])");
+    });
+  }, [settingsQuery]);
 
   const palette = getColorPalette();
   const [members, setMembers] = useState([]);
@@ -254,8 +264,6 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [themeFeedback, setThemeFeedback] = useState("");
-  const [themeSavingId, setThemeSavingId] = useState("");
   const [displayName, setDisplayName] = useState(user?.displayName || "");
   const [profileInitials, setProfileInitials] = useState(user?.initials || getUserInitialsPreference(user?.id) || initialsFromName(user?.displayName || ""));
   const [selectedColorId, setSelectedColorId] = useState(user?.colorId || getUserColorPreference(user?.id) || "lavender");
@@ -385,7 +393,6 @@ export default function SettingsPage() {
   const budgetFeatureEnabled = canUseBudgetFeature(subscriptionAccess);
   const basicsFeatureEnabled = canUseBasicsFeature(subscriptionAccess);
   const canUseDinners = canUseDinnersFeature(subscriptionAccess);
-  const canSelectPremiumThemes = isProLikeHousehold(subscriptionAccess);
   const licenseActionLabel = subscriptionPlan === "premium" ? "Change Subscription" : "Upgrade License";
   const isPaidPlan = ["pro", "premium"].includes(String(subscriptionPlan || "").toLowerCase());
   const memberUsage = useMemo(() => countLicenseUsage(members), [members]);
@@ -692,12 +699,6 @@ export default function SettingsPage() {
     return () => clearTimeout(timer);
   }, [copiedField]);
 
-  useEffect(() => {
-    if (!themeFeedback) return;
-    const timer = setTimeout(() => setThemeFeedback(""), 3000);
-    return () => clearTimeout(timer);
-  }, [themeFeedback]);
-
   const loadDeletedItems = async () => {
     if (!canManageDeleted) return;
     if (isDiod && !user?.activeHouseholdId) {
@@ -856,44 +857,6 @@ export default function SettingsPage() {
     }
   };
 
-  const applyAppTheme = async (nextThemeId) => {
-    if (themeSavingId) return;
-    const selectedTheme = APP_THEMES.find((item) => item.id === nextThemeId) || APP_THEMES[0];
-    const requiresPro = !selectedTheme.availableForPlans.includes("basic");
-    if (requiresPro && !canSelectPremiumThemes) {
-      setThemeFeedback("Disponible en Pro");
-      setError("");
-      return;
-    }
-    if (nextThemeId === themeId) {
-      setThemeFeedback("Tema aplicado");
-      return;
-    }
-
-    const previousThemeId = themeId || DEFAULT_THEME_ID;
-    setThemeSavingId(nextThemeId);
-    setThemeFeedback("");
-    setTheme(nextThemeId);
-    try {
-      const data = await apiSync("/api/kitchen/users/me", {
-        method: "PATCH",
-        body: JSON.stringify({ themeId: nextThemeId })
-      });
-      if (data?.user) {
-        setUser((prev) => ({ ...prev, ...data.user }));
-        syncThemeFromUser(data.user.themeId, { canUsePremiumThemes: canSelectPremiumThemes });
-      }
-      setThemeFeedback("Tema aplicado");
-      await refreshUser();
-    } catch (err) {
-      setTheme(previousThemeId);
-      syncThemeFromUser(previousThemeId, { canUsePremiumThemes: canSelectPremiumThemes });
-      setThemeFeedback("No se pudo guardar el tema");
-    } finally {
-      setThemeSavingId("");
-    }
-  };
-
   const saveHouseholdName = async () => {
     const safeName = householdNameDraft.trim();
     if (!safeName) {
@@ -917,7 +880,7 @@ export default function SettingsPage() {
       await refreshUser();
     } catch (err) {
       setSaveStatus("household-name", "error");
-      setError(err.message || "No se pudo actualizar el household.");
+      setError(err.message || "No se pudo actualizar el hogar.");
     }
   };
 
@@ -1030,7 +993,7 @@ export default function SettingsPage() {
       setDietFilterEnabled(revertSnapshot.dietFilterEnabled);
       setDietDefaultPackIds(revertSnapshot.dietDefaultPackIds);
       setSaveStatus(statusKey, "error");
-      setError(err.message || "No se pudieron guardar las preferencias del household.");
+      setError(err.message || "No se pudieron guardar las preferencias del hogar.");
     } finally {
       setHouseholdPrefsSaving(false);
     }
@@ -1387,6 +1350,11 @@ export default function SettingsPage() {
         </button>
         <h2 className="settings-panel-title">Tu perfil</h2>
         <p className="settings-panel-sub">Identidad visual y disponibilidad de cocinero</p>
+        {onboardingState ? (
+          <p className="settings-profile-progress" role="status">
+            Guía de inicio · {onboardingState.status === "completed" || onboardingState.status === "disabled" ? "completada" : "en curso"}
+          </p>
+        ) : null}
       </div>
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>Información personal</p>
@@ -1548,64 +1516,10 @@ export default function SettingsPage() {
           Volver
         </button>
         <h2 className="settings-panel-title">Preferencias</h2>
-        <p className="settings-panel-sub">Apariencia, notificaciones y más</p>
+        <p className="settings-panel-sub">Notificaciones, instalación y preferencias del hogar</p>
       </div>
 
       {canViewHousehold && <MenuChoices manage={canManageHousehold} />}
-      {/* App */}
-      <div className="settings-block">
-        <p className="settings-section-label" style={{ marginBottom: 12 }}>App</p>
-
-        <div className="settings-theme-control">
-          <div className="settings-theme-heading">
-            <span>Apariencia</span>
-            {themeFeedback ? (
-              <span className={`settings-theme-feedback${themeFeedback === "No se pudo guardar el tema" ? " is-error" : ""}`} role="status">
-                {themeFeedback}
-              </span>
-            ) : null}
-          </div>
-          <div className="settings-theme-grid" role="radiogroup" aria-label="Tema de la app">
-            {APP_THEMES.map((appTheme) => {
-              const selected = themeId === appTheme.id;
-              const locked = !appTheme.availableForPlans.includes("basic") && !canSelectPremiumThemes;
-              return (
-                <button
-                  key={appTheme.id}
-                  type="button"
-                  className={`settings-theme-card${selected ? " is-selected" : ""}${locked ? " is-locked" : ""}`}
-                  onClick={() => applyAppTheme(appTheme.id)}
-                  aria-checked={selected}
-                  role="radio"
-                  disabled={Boolean(themeSavingId && themeSavingId !== appTheme.id)}
-                >
-                  <span className="settings-theme-card-top">
-                    <span className="settings-theme-swatches" aria-hidden="true">
-                      <span style={{ background: appTheme.anchors.primary }} />
-                      <span style={{ background: appTheme.anchors.secondary }} />
-                    </span>
-                    <span className="settings-theme-card-status">
-                      {themeSavingId === appTheme.id ? "Guardando" : selected ? "Actual" : locked ? "Pro" : "Elegir"}
-                    </span>
-                  </span>
-                  <span className="settings-theme-card-name">{appTheme.name}</span>
-                  <span className={`settings-theme-mode-pill is-${appTheme.mode}`}>
-                    {appTheme.mode === "dark" ? "Oscuro" : "Claro"}
-                  </span>
-                  <span className="settings-theme-card-label">{appTheme.label}</span>
-                  {locked ? <span className="settings-theme-card-lock">Disponible en Pro</span> : null}
-                </button>
-              );
-            })}
-          </div>
-          {!canSelectPremiumThemes ? (
-            <button type="button" className="settings-theme-upgrade" onClick={() => navigate("/kitchen/upgrade")}>
-              Desbloquear temas Pro
-            </button>
-          ) : null}
-        </div>
-      </div>
-
       {/* Notificaciones */}
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>Notificaciones e instalación</p>
@@ -1902,7 +1816,7 @@ export default function SettingsPage() {
             </>
           ) : (
             <div className="settings-budget-locked-card">
-              <strong>Budget</strong>
+              <strong>Presupuesto</strong>
               <p className="kitchen-muted">Mejorar plan to enable budgets.</p>
               <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
             </div>
@@ -2199,7 +2113,7 @@ export default function SettingsPage() {
                       <span className="settings-category-dot-solid" style={{ background: category.colorText || "#344054" }} />
                       {category.name}
                     </strong>
-                    <p className="kitchen-muted">{category.scope || "household"} · {category.active === false ? "Inactiva" : "Activa"}</p>
+                    <p className="kitchen-muted">{category.scope === "global" ? "Global" : "Hogar"} · {category.active === false ? "Inactiva" : "Activa"}</p>
                   </div>
                   <div className="settings-row-actions">
                     <button type="button" className="settings-mini-icon" onClick={() => openEditCategoryModal("ingredient", category)} aria-label="Editar categoría de producto"><PencilIcon /></button>
@@ -2366,6 +2280,13 @@ export default function SettingsPage() {
             {formatSubscriptionPlanLabel(subscriptionPlan)}
           </span>
         ) : null}
+        footer={isHub ? (
+          <label className="settings-search">
+            <span className="sr-only">Buscar en configuración</span>
+            <input type="search" value={settingsQuery} onChange={event => setSettingsQuery(event.target.value)}
+              placeholder="Buscar ajustes" aria-label="Buscar ajustes" />
+          </label>
+        ) : null}
         className="settings-header settings-header-compact"
       />
       <div className={`kitchen-card kitchen-block-gap${!loading && isHub ? " settings-hub-shell" : ""}`}>
@@ -2396,7 +2317,7 @@ export default function SettingsPage() {
         )}
 
         {!loading && isHub ? (
-          <div className="settings-hub">
+          <div className="settings-hub" ref={settingsHubRef}>
 
             {/* ── Sección 1: Cuenta ────────────────────────────── */}
             <div className="settings-section">
@@ -2442,7 +2363,7 @@ export default function SettingsPage() {
             {/* ── Sección 2: Hogar ─────────────────────────────── */}
             {(canViewHousehold || canAccessShare) ? (
               <div className="settings-section">
-                <p className="settings-section-label">Hogar</p>
+                <p className="settings-section-label">Mi hogar</p>
                 <div className="settings-section-group">
                   {canViewHousehold ? (
                     <button type="button" className="settings-nav-row" onClick={() => setPanel("household-members")}>
@@ -2487,7 +2408,7 @@ export default function SettingsPage() {
             {/* ── Sección 3: Lista de la compra ────────────────── */}
             {(canViewHousehold || canManageCategories) ? (
               <div className="settings-section">
-                <p className="settings-section-label">Lista de la compra</p>
+                <p className="settings-section-label">Qué comemos</p>
                 <div className="settings-section-group">
                   {canViewHousehold ? (
                     <button type="button" className={`settings-nav-row${!basicsFeatureEnabled ? " settings-nav-row-locked" : ""}`} onClick={() => setPanel("basicos")}>
@@ -2531,7 +2452,7 @@ export default function SettingsPage() {
 
             {/* ── Sección 4: Finanzas y plan ─────────────────────── */}
             <div className="settings-section">
-              <p className="settings-section-label">{subscriptionsEnabled === true ? "Plan" : "Finanzas y herramientas"}</p>
+              <p className="settings-section-label">Cuenta y suscripción</p>
               <div className="settings-section-group">
                 <button type="button" className={`settings-nav-row${!budgetFeatureEnabled ? " settings-nav-row-locked" : ""}`} onClick={openBudgetPanel}>
                   <span className="settings-nav-row-icon settings-nav-icon-budget" aria-hidden="true">
@@ -2589,7 +2510,7 @@ export default function SettingsPage() {
             {/* ── Sección 5: Datos ─────────────────────────────── */}
             {canManageDeleted ? (
               <div className="settings-section">
-                <p className="settings-section-label">Datos</p>
+                <p className="settings-section-label">Ayuda y datos</p>
                 <div className="settings-section-group">
                   <button type="button" className="settings-nav-row" onClick={() => setPanel("eliminados")}>
                     <span className="settings-nav-row-icon settings-nav-icon-deleted" aria-hidden="true">
@@ -2612,7 +2533,7 @@ export default function SettingsPage() {
 
             {/* ── Sección 6: Legal ──────────────────────────────── */}
             <div className="settings-section">
-              <p className="settings-section-label">Legal</p>
+              <p className="settings-section-label">Ayuda y legal</p>
               <div className="settings-section-group">
                 <a
                   href="/terminos"

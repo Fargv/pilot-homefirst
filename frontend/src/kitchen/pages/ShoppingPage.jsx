@@ -4,7 +4,7 @@ import { deviceList, syncDeviceList } from "../offlineShopping.js";
 import { localDay, mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Plus, CheckCircle, AlertCircle, X, ChevronRight } from "lucide-react";
+import { Check, Plus, CheckCircle, AlertCircle, X } from "lucide-react";
 import WeekDatePicker from "../components/ui/WeekDatePicker.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
@@ -1227,27 +1227,6 @@ function HouseholdShopping({ user }) {
             onWeekChange={updateVisibleWeek}
             className="kitchen-week-header-navigator"
           />
-        }
-        footer={
-          <>
-            {budgetFeatureEnabled === true && budget !== null && budget?.weeklyBudget > 0 ? (() => {
-            const pct = Math.min(100, Math.round((budget.spent / budget.weeklyBudget) * 100));
-            const isOver = budget.spent > budget.weeklyBudget;
-            const label = `Presupuesto · ${formatCurrency(budget.spent)} / ${formatCurrency(budget.weeklyBudget)}`;
-            return (
-              <button
-                type="button"
-                className={`shopping-budget-pill-bar${isOver ? " is-over" : ""}`}
-                onClick={openWeeklyBudgetPanel}
-                aria-label="Ver desglose del presupuesto"
-              >
-                <div className="shopping-budget-pill-fill" style={{ width: `${pct}%` }} />
-                <span className="shopping-budget-pill-text-dark">{label}</span>
-                <ChevronRight size={12} className="shopping-budget-pill-chevron" aria-hidden="true" />
-              </button>
-            );
-            })() : null}
-          </>
         }
         className="shopping-header-card"
       >
