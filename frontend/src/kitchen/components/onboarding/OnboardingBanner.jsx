@@ -168,7 +168,7 @@ function OnboardingCompletionModal({ onDismiss, subscriptionsEnabled = true }) {
   );
 }
 
-export default function OnboardingBanner({ suppressEvents = false, closeOnRouteChange = false } = {}) {
+export default function OnboardingBanner({ suppressEvents = false, closeOnRouteChange = false, panelOnly = false } = {}) {
   const { state, rewardEvent, dismissReward, completionEvent, dismissCompletionEvent } = useOnboarding();
   const { state: weeklyState } = useWeeklyChallenge();
   const { isTourActive } = useGuidedTour();
@@ -197,7 +197,7 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
   }, [closeOnRouteChange, location.pathname]);
 
   useEffect(() => {
-    if (collapsed) return;
+    if (collapsed || panelOnly) return;
 
     const syncOverlayTop = () => {
       const header = document.querySelector(".kitchen-ui-header");
@@ -229,7 +229,7 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
       document.removeEventListener("keydown", handleKeyDown);
       document.documentElement.style.removeProperty("--kitchen-mobile-progress-overlay-top");
     };
-  }, [collapsed]);
+  }, [collapsed, panelOnly]);
 
   // One guide at a time: while the interactive tour runs, the challenge banner
   // yields the screen (the tour hands off to it in its finish copy).
@@ -248,6 +248,13 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
       </>
     );
   }
+
+  if (panelOnly) return (
+    <>
+      {panelOpen && <OnboardingPanel onClose={() => setPanelOpen(false)} />}
+      {!suppressEvents && rewardEvent && <RewardToast event={rewardEvent} onDismiss={dismissReward} />}
+    </>
+  );
 
   const next = state.nextChallenge;
   // Fix: totalCount is always available from onboarding state

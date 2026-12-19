@@ -70,7 +70,7 @@ export default function WeekDayTabs({
         exists ? null : <button key={key} type="button" className="kitchen-weekend-chip kitchen-weekend-chip-add"
           disabled={busy} title={"Añadir "+name+" a la semana"} aria-label={"Añadir "+name+" a la semana"}
           onClick={()=>weekendChips.onAddWeekend ? weekendChips.onAddWeekend([key]) :
-            (key==="saturday"?weekendChips.onAddSat:weekendChips.onAddSun)?.()}>+{name[0].toUpperCase()}</button>)}
+            (key==="saturday"?weekendChips.onAddSat:weekendChips.onAddSun)?.()}>{name[0].toUpperCase()}</button>)}
     </div>
   );
 }

@@ -1,4 +1,3 @@
-import QuickActions from "../components/QuickActions.jsx";
 import Delayed from "../components/Delayed.jsx";
 import { getRecipeBaseServings, displayIngredientQuantity } from "../utils/recipeScaling.js";
 import { usePillGlide } from "../hooks/usePillGlide.js";
@@ -2482,14 +2481,8 @@ export default function WeekPage() {
 
   return (
     <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
-      {canShowWeekRandomize && canUseFullWeekRandomization && !weekRandomizing && <QuickActions planning label="Proponer menú" create={()=>{setRandomizeDayContext(null);setRandomizeMenuOpen(true);window.scrollTo(0,0);}}/>}
       <div className={["kitchen-week-controls", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
         <div className="kitchen-week-mobile-frame" data-tour-id="planning-week">
-          {proposal?.week === weekStart && proposal.version === plan?.updatedAt && proposal.rows.length > 0 &&
-            <details className="lf-explain">
-              <summary>Por qué hemos elegido estos platos</summary>
-              {proposal.rows.map(row => <p key={row.date + row.meal}><strong>{row.date.slice(8)} · {row.meal === "dinner" ? "Cena" : "Comida"} · {row.name}</strong> — {row.reasons.join(", ")}</p>)}
-            </details>}
           {shoppingIssue === weekStart && <div role="alert" className="kitchen-alert error">
             El menú está guardado. La lista necesita actualizarse.
             <button type="button" className="kitchen-button secondary" onClick={async event => {
@@ -2516,8 +2509,8 @@ export default function WeekPage() {
               className="kitchen-week-page-header"
               title="Planificación"
               primaryAction={
-                canUseDinners ? (
-                  <div ref={mealGlide} className="phdr-seg-group lf-glide" role="group" aria-label="Tipo de comida">
+                <div className="planning-title-actions">
+                  {canUseDinners ? <div ref={mealGlide} className="phdr-seg-group lf-glide" role="group" aria-label="Tipo de comida">
                     <button
                       type="button"
                       className={`phdr-seg${selectedMealType === "lunch" ? " is-active" : ""}`}
@@ -2545,12 +2538,7 @@ export default function WeekPage() {
                         <Moon size={16} aria-hidden="true" /> Cenas
                       </button>
                     )}
-                  </div>
-                ) : null
-              }
-              secondaryLeft={
-                <div className="kitchen-week-header-actions-row">
-                  {canUseDinners ? (
+                  </div> : null}
                     <ShareWhatsAppButton
                       iconOnly
                       size={20}
@@ -2567,7 +2555,10 @@ export default function WeekPage() {
                         }
                       ]}
                     />
-                  ) : null}
+                </div>
+              }
+              secondaryLeft={
+                <div className="kitchen-week-header-actions-row">
                   {canShowWeekRandomize ? (
                     canUseFullWeekRandomization ? (
                       <div className="kitchen-week-randomize-wrap" ref={weekRandomizeRef}>
@@ -2609,22 +2600,27 @@ export default function WeekPage() {
                   className="kitchen-week-header-navigator"
                 />
               }
-              footer={
-                <WeekDayTabs
-                  days={visibleDays}
-                  selectedDay={selectedDay}
-                  onSelectDay={handleSelectDay}
-                  weekendChips={{
-                    hasSaturday: weekendOptionState.hasSaturday,
-                    hasSunday: weekendOptionState.hasSunday,
-                    onAddSat: () => handleAddWeekendDays(["saturday"]),
-                    onAddSun: () => handleAddWeekendDays(["sunday"]),
-                    onAddWeekend: (days) => handleAddWeekendDays(days),
-                    busy: weekendBusy,
-                  }}
-                />
-              }
-            >
+            />
+          </section>
+          <div className="planning-context">
+              <WeekDayTabs
+                days={visibleDays}
+                selectedDay={selectedDay}
+                onSelectDay={handleSelectDay}
+                weekendChips={{
+                  hasSaturday: weekendOptionState.hasSaturday,
+                  hasSunday: weekendOptionState.hasSunday,
+                  onAddSat: () => handleAddWeekendDays(["saturday"]),
+                  onAddSun: () => handleAddWeekendDays(["sunday"]),
+                  onAddWeekend: (days) => handleAddWeekendDays(days),
+                  busy: weekendBusy,
+                }}
+              />
+              {proposal?.week === weekStart && proposal.version === plan?.updatedAt && proposal.rows.length > 0 &&
+                <details className="lf-explain">
+                  <summary>Por qué este menú</summary>
+                  {proposal.rows.map(row => <p key={row.date + row.meal}><strong>{row.date.slice(8)} · {row.meal === "dinner" ? "Cena" : "Comida"} · {row.name}</strong> — {row.reasons.join(", ")}</p>)}
+                </details>}
               {explainDinner && !dinnersEnabled && <div className="kitchen-alert" role="status">
                 Las cenas están desactivadas en este hogar. {isOwnerAdmin
                   ? <button className="kitchen-button secondary" onClick={()=>navigate("/kitchen/configuracion?seccion=miembros")}>Configurar cenas</button>
@@ -2636,8 +2632,7 @@ export default function WeekPage() {
                 </div>
               ) : null}
               {loadError ? <div role="alert" className="kitchen-inline-error">{loadError} <button type="button" className="kitchen-button secondary" onClick={() => loadData()}>Reintentar</button></div> : null}
-            </PageHeader>
-          </section>
+          </div>
 
           <div className="kitchen-week-carousel" data-swipe-zone="carousel">
             {showCarouselControls ? (
@@ -2848,7 +2843,7 @@ export default function WeekPage() {
                     {dayKey < todayDateKey && <span className="dc2-today-chip">Ya pasó</span>}
                   </h3>
                   {locked && (isOwnerAdmin || isAssignedToSelf) && <button className="lf-history" type="button"
-                    onClick={()=>setPastEdits(prev=>[...prev,dayKey])}>Habilitar edición del día pasado</button>}
+                    onClick={()=>setPastEdits(prev=>[...prev,dayKey])}>Editar día pasado</button>}
                   <div className="dc2-attendees">
                     <span className="dc2-attendees-text">
                       <span aria-hidden="true">👤</span> {attendeeCount ? `${attendeeCount} ${attendeeCount === 1 ? "persona" : "personas"}` : "Sin comensales"}
@@ -3003,7 +2998,7 @@ export default function WeekPage() {
                       </div>
                     ) : (
                       <>
-                    <div className="dc2-empty-zone" aria-hidden="true" />
+                    <p className="dc2-empty-message">Aún no hay plato</p>
                     {canShowAssignCta ? (
                       <div className="dc2-empty-actions">
                         <button
@@ -3128,7 +3123,7 @@ export default function WeekPage() {
                           onClick={() => startEditingDay(day)}
                           aria-label="Editar día"
                         >
-                          <EditIcon /> <span>Editar</span>
+                          <EditIcon /> <span>Cambiar</span>
                         </button>
                       ) : null}
                       {canDeletePlanning ? (

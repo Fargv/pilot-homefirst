@@ -32,6 +32,8 @@ import { useSubscriptionsEnabled } from "../monetization.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
 import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
+import { requestOpenOnboardingPanel } from "../components/tour/guidedOnboardingEvents.js";
+import WeeklyChallengeCard from "../components/weekly/WeeklyChallengeCard.jsx";
 import { IngredientSearchAdd } from "../components/BasicsPopup.jsx";
 import PageHeader from "../components/PageHeader.jsx";
 import { SettingsPageSkeleton } from "../components/ScreenSkeletons.jsx";
@@ -1355,7 +1357,11 @@ export default function SettingsPage() {
             Guía de inicio · {onboardingState.status === "completed" || onboardingState.status === "disabled" ? "completada" : "en curso"}
           </p>
         ) : null}
+        {onboardingState && !["completed", "disabled"].includes(onboardingState.status) ? (
+          <button type="button" className="shopping-review-link" onClick={requestOpenOnboardingPanel}>Ver retos de inicio</button>
+        ) : null}
       </div>
+      <WeeklyChallengeCard />
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>Información personal</p>
         <div className="settings-inline-heading">

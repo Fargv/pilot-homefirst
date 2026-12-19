@@ -3,10 +3,10 @@ import ReactDOM from "react-dom/client";
 import { ClerkProvider } from "@clerk/react";
 import "./font.css";
 import { esES } from "@clerk/localizations";
-import "./kitchen/refinements.css";
-import "./kitchen/unified.css";
 import App from "./App.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
+import "./kitchen/refinements.css";
+import "./kitchen/unified.css";
 
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const clerkAfterSignUpUrl = import.meta.env.VITE_CLERK_AFTER_SIGN_UP_URL || "/onboarding/clerk";

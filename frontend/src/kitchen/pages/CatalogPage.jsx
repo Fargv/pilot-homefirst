@@ -426,29 +426,6 @@ function CheckIcon() {
   );
 }
 
-// Category gradient for packs without a cover image (no icon overlay)
-const PACK_GRADIENTS = [
-  { match: ["mexican", "internacional", "international", "asiatic", "asiátic", "italian"], gradient: "linear-gradient(135deg, #fef3c7, #fde68a)" },
-  { match: ["fitness", "dieta", "diet", "saludable", "healthy", "ligero", "light", "vegano", "vegetariano", "keto"], gradient: "linear-gradient(135deg, #d1fae5, #a7f3d0)" },
-  { match: ["carne", "bbq", "barbacoa", "parrilla", "grill"], gradient: "linear-gradient(135deg, #fed7aa, #fdba74)" },
-  { match: ["especial", "special", "festivo", "festividad", "navidad", "gourmet"], gradient: "linear-gradient(135deg, #fee2e2, #fecaca)" },
-  { match: ["español", "espanol", "tapas", "tradicional"], gradient: "linear-gradient(135deg, #e0e7ff, #c7d2fe)" }
-];
-const DEFAULT_PACK_GRADIENT = "linear-gradient(135deg, #f3f4f6, #e5e7eb)";
-
-function getPackGradient(pack) {
-  const haystack = [
-    ...(Array.isArray(pack.tags) ? pack.tags : []),
-    pack.dietLabel || "",
-    pack.isDietPack ? "dieta" : "",
-    pack.title || ""
-  ].join(" ").toLowerCase();
-  for (const entry of PACK_GRADIENTS) {
-    if (entry.match.some((keyword) => haystack.includes(keyword))) return entry.gradient;
-  }
-  return DEFAULT_PACK_GRADIENT;
-}
-
 // Short price label for the image chip ("300 Bites", "Gratis", "4,99 €")
 function getPackChipLabel(entitlement = {}) {
   if (entitlement.installed || entitlement.owned) return "";
@@ -529,7 +506,7 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
     >
       <div
         className="pk2-cover"
-        style={showImage ? undefined : { background: getPackGradient(pack) }}
+        style={showImage ? undefined : { background: "var(--surface-muted)" }}
       >
         {showImage ? (
           <img
@@ -539,11 +516,11 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
             loading="lazy"
             onError={() => setCoverFailed(true)}
           />
-        ) : null}
+        ) : <span className="pk2-cover-initial" aria-hidden="true">{pack.title?.trim().charAt(0).toUpperCase()}</span>}
         {pack.featured ? (
-          <span className="pk2-badge pk2-badge-featured">⭐ Destacado</span>
+          <span className="pk2-badge pk2-badge-featured">Destacado</span>
         ) : null}
-        {statusBadge ? (
+        {statusBadge && !entitlement.installed ? (
           <span className={`pk2-badge pk2-badge-status ${statusBadge.className}`}>{statusBadge.label}</span>
         ) : null}
         {chipLabel ? <span className="pk2-price-chip">{chipLabel}</span> : null}
@@ -644,7 +621,7 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
       >
         <div
           className="pk2-modal-cover"
-          style={showImage ? undefined : { background: getPackGradient(pack) }}
+          style={showImage ? undefined : { background: "var(--surface-muted)" }}
         >
           {showImage ? (
             <img
@@ -653,7 +630,7 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
               className="pk2-cover-img"
               onError={() => setCoverFailed(true)}
             />
-          ) : null}
+          ) : <span className="pk2-cover-initial" aria-hidden="true">{pack.title?.trim().charAt(0).toUpperCase()}</span>}
           <button type="button" className="pk2-modal-close" onClick={onClose} aria-label="Cerrar"><CloseIcon /></button>
           {chipLabel ? <span className="pk2-modal-price">{chipLabel}</span> : null}
         </div>
@@ -1186,7 +1163,7 @@ export default function CatalogPage() {
                 <input
                   type="search"
                   className="phdr-search-input"
-                  placeholder="Buscar packs, platos o ingredientes..."
+                  placeholder="Buscar recetas o packs"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   aria-label="Buscar packs"
@@ -1260,7 +1237,7 @@ export default function CatalogPage() {
             </div>
           )}
         </PageHeader>
-        <p className="kitchen-muted">Las recetas son ideas para cocinar. No sustituyen el asesoramiento médico o nutricional. Revisa los ingredientes antes de cocinar.</p>
+        <details className="catalog-nutrition-note"><summary>Información nutricional</summary><p>Las recetas son ideas para cocinar. No sustituyen el asesoramiento médico o nutricional. Revisa los ingredientes antes de cocinar.</p></details>
 
         {!loading && error && (
           <div className="kitchen-alert error catalog-error" role="alert">{error}

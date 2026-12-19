@@ -11,7 +11,6 @@ import { catalogQuery, createSyncedApi, dishesQuery, fetchCached, queryClient } 
 const apiSync = createSyncedApi([["kitchen", "dishes"], ["planning"], ["shopping"]]);
 import KitchenLayout from "../Layout.jsx";
 import { useAuth } from "../auth";
-import QuickActions from "../components/QuickActions.jsx";
 import HoldConfirm from "../components/HoldConfirm.jsx";
 import DishModal from "../components/DishModal.jsx";
 import IngredientModal from "../components/IngredientModal.jsx";
@@ -19,6 +18,8 @@ import RecipeModal from "../components/RecipeModal.jsx";
 import SearchableSelect from "../components/ui/SearchableSelect.jsx";
 import { normalizeIngredientName } from "../utils/normalize.js";
 import { getDishOrigin, isDishFromCatalog, isUserCreatedDish } from "../utils/dishOrigin.js";
+import { displayIngredientQuantity, getRecipeBaseServings } from "../utils/recipeScaling.js";
+import { parseRecipeSteps } from "../utils/recipeStepParser.js";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
 import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
@@ -177,8 +178,6 @@ export default function DishesPage() {
   const ingredientInfoPopoverRef = useRef(null);
   const infoButtonRefs = useRef(new Map());
   const ingredientInfoButtonRefs = useRef(new Map());
-  const panelHeadingRef = useRef(null);
-  const [showStickyAction, setShowStickyAction] = useState(false);
   const [dinnerGateOpen, setDinnerGateOpen] = useState(false);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [openDishMenuId, setOpenDishMenuId] = useState(null);
@@ -218,16 +217,6 @@ export default function DishesPage() {
     return () => mediaQuery.removeListener(updateMediaState);
   }, []);
 
-  useEffect(() => {
-    const el = panelHeadingRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return undefined;
-    const observer = new IntersectionObserver(
-      ([entry]) => setShowStickyAction(!entry.isIntersecting),
-      { threshold: 0, rootMargin: "-72px 0px 0px 0px" }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const loadDishes = async () => {
     setLoading(true);
@@ -1158,7 +1147,6 @@ export default function DishesPage() {
               </button>
             </div>
           }
-          topRef={panelHeadingRef}
           className="dishes-explorer-panel"
         >
           {/* ── SEARCH + FILTER + ADD ROW ── */}
@@ -1367,9 +1355,7 @@ export default function DishesPage() {
                 .map((item, index) => {
                   const name = item.name || item.displayName || item.ingredientName || item.canonicalName;
                   if (!name) return null;
-                  const rawQuantity = typeof item.quantity === "object" ? item.quantity?.amount : item.quantity;
-                  const rawUnit = item.unit || (typeof item.quantity === "object" ? item.quantity?.unit : "");
-                  const amount = [rawQuantity, rawUnit].filter(value => value !== null && value !== undefined && String(value).trim()).join(" ");
+                  const amount = displayIngredientQuantity(item, getRecipeBaseServings(dish), getRecipeBaseServings(dish));
                   return { key: item._id || `${name}-${index}`, label: amount ? `${name} · ${amount}` : name };
                 })
                 .filter(Boolean);
@@ -1381,7 +1367,8 @@ export default function DishesPage() {
               const dishOrigin = getDishOrigin(dish);
               const isCatalogDish = isDishFromCatalog(dish);
               const packColor = isCatalogDish && dish.sourcePackColor ? dish.sourcePackColor : null;
-              const hasRecipe = Boolean(dish.recipe && (dish.recipe.ingredients?.length > 0 || dish.recipe.steps));
+              const recipeSteps = parseRecipeSteps(dish.recipe?.elaboration ?? dish.recipe?.steps) || [];
+              const hasRecipe = Boolean(dish.recipe && (dish.recipe.ingredients?.length > 0 || recipeSteps.length));
               const canDeleteDish = user?.role === "admin" || user?.role === "owner" || user?.globalRole === "diod";
               return (
                 <article
@@ -1404,6 +1391,7 @@ export default function DishesPage() {
                 >
                   {/* header: name + badges */}
                   <div className="dfc-hd">
+                    <span className="dfc-initial" aria-hidden="true">{dish.name?.trim().charAt(0).toUpperCase()}</span>
                     <h3 className="dfc-name">{dish.name}</h3>
                     <button type="button" className="lf-favorite" aria-label={`Favorito del hogar: ${dish.name}`}
                       disabled={savingFavorite} aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
@@ -1445,19 +1433,7 @@ export default function DishesPage() {
                     ) : null}
                   </div>
 
-                  {/* randomization toggle */}
-                  <label
-                    className={`dfc-random${toggleDisabled ? " is-loading" : ""}${dish.special ? " is-special" : ""}`}
-                    title={dish.special ? "Plato especial — excluido del plan automático" : (randomEnabled ? "Excluir de sugerencias" : "Incluir en sugerencias")}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={randomEnabled}
-                      disabled={toggleDisabled || Boolean(dish.special)}
-                      onChange={() => toggleDishAllowRandom(dish, !randomEnabled)}
-                    />
-                    <span>Incluir en sugerencias</span>
-                  </label>
+                  {!randomEnabled && !dish.special ? <span className="dfc-excluded">No incluido en sugerencias</span> : null}
 
                   {/* footer: main actions + kebab */}
                   <div className="dfc-footer">
@@ -1502,7 +1478,7 @@ export default function DishesPage() {
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                             Editar plato
                           </button>
-                          <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenDishMenuId(null); toggleDishAllowRandom(dish, !randomEnabled); }}>
+                          <button role="menuitem" className="dfc-menuitem" disabled={toggleDisabled || Boolean(dish.special)} onClick={() => { setOpenDishMenuId(null); toggleDishAllowRandom(dish, !randomEnabled); }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m18 2 4 4-4 4"/><path d="M2 6h4a8 8 0 0 1 8 8 8 8 0 0 0 8 8"/><path d="M2 18h4a8 8 0 0 0 6-3"/></svg>
                             {randomEnabled ? "Excluir de sugerencias" : "Incluir en sugerencias"}
                           </button>
@@ -1540,7 +1516,7 @@ export default function DishesPage() {
                       </section>
                       <section>
                         <h4>Cómo se hace</h4>
-                        <p>{typeof dish.recipe?.steps === "string" && dish.recipe.steps.trim() ? dish.recipe.steps.replace(/<[^>]+>/g, " ") : "Abre la receta para ver todos los pasos."}</p>
+                        {recipeSteps.length ? <ol>{recipeSteps.map((step, index) => <li key={index}>{step.text}</li>)}</ol> : <p>Aún no hay pasos guardados.</p>}
                       </section>
                       <div className="dfc-back-actions">
                         <button type="button" className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</button>
@@ -1553,7 +1529,6 @@ export default function DishesPage() {
             })}
           </div>
         )}
-        <QuickActions label={headerActionLabel} create={headerActionHandler} />
         {dishError ? <div className="kitchen-alert error">{dishError}</div> : null}
         {dishSuccess ? <div className="kitchen-alert success">{dishSuccess}</div> : null}
         {ingredientsError && isIngredientsTab ? (
@@ -1561,13 +1536,6 @@ export default function DishesPage() {
         ) : null}
       </div>
 
-      {showStickyAction && (
-        <div className="dishes-sticky-action">
-          <button className="kitchen-button dishes-sticky-action-btn" type="button" onClick={headerActionHandler}>
-            + {headerActionLabel}
-          </button>
-        </div>
-      )}
 
       {recipeModalDish ? (
         <RecipeModal dish={recipeModalDish} onClose={() => setRecipeModalDish(null)} />

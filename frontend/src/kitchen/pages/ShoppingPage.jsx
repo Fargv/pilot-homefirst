@@ -1164,8 +1164,15 @@ function HouseholdShopping({ user }) {
   return (
     <KitchenLayout>
       <PageHeader
-        title="Lista de la compra"
+        title="Lista"
         primaryAction={
+          <WeekDatePicker
+            selectedWeek={weekStart}
+            onWeekChange={updateVisibleWeek}
+            className="kitchen-week-header-navigator"
+          />
+        }
+        secondaryRight={
           <ShareWhatsAppButton
             iconOnly
             size={18}
@@ -1206,30 +1213,11 @@ function HouseholdShopping({ user }) {
                 <span className="phdr-seg-badge">{purchasedCount}</span>
               ) : null}
             </button>
-            {budgetFeatureEnabled ? (
-              <button
-                className={`phdr-seg${tab === "sessions" ? " is-active" : ""}`}
-                role="tab"
-                aria-selected={tab === "sessions"}
-                onClick={() => setTab("sessions")}
-              >
-                Confirmar
-                {pendingPurchaseSessions.length > 0 ? (
-                  <span className="phdr-seg-badge">{pendingPurchaseSessions.length}</span>
-                ) : null}
-              </button>
-            ) : null}
           </div>
         }
-        secondaryRight={
-          <WeekDatePicker
-            selectedWeek={weekStart}
-            onWeekChange={updateVisibleWeek}
-            className="kitchen-week-header-navigator"
-          />
-        }
         className="shopping-header-card"
-      >
+      />
+      <div className="shopping-context">
         {offline && <p role="status">Sin conexión. {deviceEnabled
           ? <a href={"/compra-offline.html?week=" + weekStart}>Seguir comprando en la copia local</a>
           : "Vuelve a conectarte para modificar la lista."}</p>}
@@ -1280,7 +1268,7 @@ function HouseholdShopping({ user }) {
             })}
           </div>
         </section>}
-      </PageHeader>
+      </div>
       <div className="shopping-page-shell" data-tour-id="shopping-list">
         <div className="kitchen-card shopping-main-card">
           <div
@@ -1623,6 +1611,11 @@ function HouseholdShopping({ user }) {
         <button type="button" key={itemKey(item)} onClick={()=>setItemStatus(item,"pending")} aria-label={"Desmarcar "+item.displayName}><Check size={16}/> <s>{item.displayName}</s></button>)}</div>}
       {budgetFeatureEnabled && hasOpenPurchase && !purchaseConfirmOpen &&
         <button type="button" className="kitchen-button" onClick={()=>openPurchaseConfirmModal(openPurchaseSession)}><span>Terminar compra</span><span className="ticket-hint">Con foto del ticket o a mano</span></button>}
+      {budgetFeatureEnabled && tab !== "sessions" && (
+        <button type="button" className="shopping-review-link" onClick={() => setTab("sessions")}>
+          Compras por confirmar{pendingPurchaseSessions.length ? ` (${pendingPurchaseSessions.length})` : ""}
+        </button>
+      )}
       {purchaseConfirmOpen && <section id="finish-shopping" className="kitchen-card shopping-confirm-sheet" aria-label="Terminar compra">
           <h3>Terminar compra</h3>
           {purchaseConfirmTarget?.weekStart ? (

@@ -11,6 +11,7 @@ import lunchfyLogo from "../assets/brand/Lunchfy_logo1.png";
 import { useTheme } from "../context/ThemeContext.jsx";
 import { useWeeklyChallenge } from "./contexts/WeeklyChallengeContext.jsx";
 import MilestoneToast from "./components/rewards/MilestoneToast.jsx";
+import OnboardingBanner from "./components/onboarding/OnboardingBanner.jsx";
 import { CookingSessionProvider } from "./contexts/CookingSessionContext.jsx";
 import CookingSessionBanner from "./components/cooking/CookingSessionBanner.jsx";
 import CookingSessionStepper from "./components/cooking/CookingSessionStepper.jsx";
@@ -601,6 +602,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
       <BottomNav links={bottomNavLinks} onNavigate={onNavigate} onPrefetch={prefetchRoute} />
       {/* Milestone reward toast — portal into body, above everything */}
       <MilestoneToast />
+      <OnboardingBanner panelOnly />
       {/* Guided cooking mode — banner + full-screen stepper */}
       <CookingSessionBanner />
       <CookingSessionStepper />

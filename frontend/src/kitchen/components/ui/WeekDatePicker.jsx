@@ -39,6 +39,7 @@ function formatWeekRange(iso) {
   end.setUTCDate(end.getUTCDate() + 6);
   const fmt = (d) =>
     d.toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: "UTC" });
+  if (start.getUTCMonth() === end.getUTCMonth()) return `${start.getUTCDate()}–${fmt(end)}`;
   return `${fmt(start)} – ${fmt(end)}`;
 }
 
