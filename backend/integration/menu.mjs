@@ -122,4 +122,30 @@ test("personal and shared preferences, joint generation, scaling and household b
     assert.equal(undone.status,200);
     assert.equal((await send(a,path,"GET")).budget.spent,14.11);
   });
+
+  await t.test("offline edits enforce identity and preserve purchases on replay or conflict",async()=>{
+    const change={itemId:ingredient.itemId,canonicalName:ingredient.canonicalName,
+      status:"purchased",expectedStatus:"pending",offlineScope:b.id+"/"+householdId};
+    const update=(user,body)=>send(user,path+"/item","PUT",body);
+    assert.equal((await update(a,change)).status,403);
+    assert.equal((await update(b,{...change,offlineScope:b.id+"/"+new mongoose.Types.ObjectId()})).status,403);
+    assert.equal((await update(b,change)).status,200);
+    assert.equal((await update(b,change)).unchanged,true);
+    assert.equal((await update(b,{...change,status:"pending",expectedStatus:"purchased"})).status,409);
+    assert.equal((await send(a,path,"GET")).budget.spent,14.11);
+  });
+
+  await t.test("two clients can open the same legacy list and edit the repaired row",async()=>{
+    const url="/shopping/2032-02-02";
+    await KitchenShoppingList.collection.insertOne({householdId,weekStart:new Date("2032-02-02T00:00:00Z"),
+      createdAt:new Date(),updatedAt:new Date(),__v:0,
+      items:[{canonicalName:"pan",displayName:"Pan",source:"manual",status:"pending"}]});
+    const views=await Promise.all([a,b].map(user=>send(user,url,"GET")));
+    for(const view of views) assert.equal(view.status,200);
+    const itemId=views[0].list.items[0].itemId;
+    assert.ok(itemId);
+    assert.equal(views[1].list.items[0].itemId,itemId);
+    assert.equal((await send(b,url+"/item","PUT",{itemId,canonicalName:"pan",status:"purchased"})).status,200);
+    assert.equal((await send(a,url,"GET")).list.items[0].status,"purchased");
+  });
 });

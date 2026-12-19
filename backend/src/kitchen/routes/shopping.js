@@ -28,7 +28,6 @@ import {
   attachItemsToPurchaseSession,
   completePurchaseSession,
   detachItemsFromPurchaseSession,
-  getLatestOpenPurchaseSession,
   getPendingPurchaseSessions,
   markPurchaseSessionPendingConfirmation,
   updatePurchaseSessionStore
@@ -222,28 +221,27 @@ async function buildWeeklyBudgetDetails(weekStartDate, effectiveHouseholdId, hou
   };
 }
 
-async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
+async function getShoppingPayload(weekStartDate, effectiveHouseholdId, retries = 2) {
   // Opening a different week must never expire a household's unfinished trip.
-  const list = await ensureShoppingList(weekStartDate, effectiveHouseholdId);
+  const [list, fallbackCategory] = await Promise.all([
+    ensureShoppingList(weekStartDate, effectiveHouseholdId),
+    ensureDefaultCategory({ Category, householdId: effectiveHouseholdId })
+  ]);
+  try {
+    await repairShoppingListItems(list, effectiveHouseholdId, { fallbackCategory, context: "getShoppingPayload" });
+  } catch (error) {
+    if (error.name !== "VersionError" || retries <= 0) throw error;
+    return getShoppingPayload(weekStartDate, effectiveHouseholdId, retries - 1);
+  }
 
-  const fallbackCategory = await ensureDefaultCategory({
-    Category,
-    householdId: effectiveHouseholdId
-  });
-  await repairShoppingListItems(list, effectiveHouseholdId, {
-    fallbackCategory,
-    context: "getShoppingPayload"
-  });
-
-  const categories = await Category.find(buildCategoryVisibilityFilter(effectiveHouseholdId, { isArchived: { $ne: true } })).select(
-    "_id name slug colorBg colorText order"
-  );
-  const stores = sortStores(
-    await Store.find(buildStoreVisibilityFilter(effectiveHouseholdId, { active: true }))
-      .select("_id name order scope householdId")
-      .lean()
-  );
-
+  const [categories, visibleStores, { household, budgetFeatureEnabled }] = await Promise.all([
+    Category.find(buildCategoryVisibilityFilter(effectiveHouseholdId, { isArchived: { $ne: true } }))
+      .select("_id name slug colorBg colorText order"),
+    Store.find(buildStoreVisibilityFilter(effectiveHouseholdId, { active: true }))
+      .select("_id name order scope householdId").lean(),
+    resolveHouseholdBudgetAccess(effectiveHouseholdId)
+  ]);
+  const stores = sortStores(visibleStores);
   const storeById = new Map(stores.map((store) => [String(store._id), store.name]));
   const categoryById = new Map(categories.map((category) => [String(category._id), category]));
   const purchaserIds = Array.from(new Set(
@@ -306,25 +304,25 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
       return acc;
     }, new Map());
 
-  const { household, budgetFeatureEnabled } = await resolveHouseholdBudgetAccess(effectiveHouseholdId);
-  const pendingPurchaseSessions = budgetFeatureEnabled ? await getPendingPurchaseSessions(effectiveHouseholdId, weekStartDate) : [];
-  const latestOpenPurchaseSession = budgetFeatureEnabled ? await getLatestOpenPurchaseSession(effectiveHouseholdId, weekStartDate) : null;
-  const budget = budgetFeatureEnabled ? await buildBudgetSummary(weekStartDate, household, effectiveHouseholdId) : null;
-
   const groupSessionIds = budgetFeatureEnabled
     ? Array.from(purchasedByStoreDay.values())
         .map((g) => g.purchaseSessionId)
         .filter((id) => id && isValidObjectId(String(id)))
     : [];
-  const completedGroupSessions = groupSessionIds.length
-    ? await PurchaseSession.find({ householdId:effectiveHouseholdId, _id: { $in: groupSessionIds }, status: "completed" })
-        .select("_id amount receiptDate")
-        .lean()
-    : [];
+  const [pendingPurchaseSessions, budget, completedGroupSessions, history] = budgetFeatureEnabled
+    ? await Promise.all([
+        getPendingPurchaseSessions(effectiveHouseholdId, weekStartDate),
+        buildBudgetSummary(weekStartDate, household, effectiveHouseholdId),
+        groupSessionIds.length
+          ? PurchaseSession.find({ householdId: effectiveHouseholdId, _id: { $in: groupSessionIds }, status: "completed" })
+              .select("_id amount receiptDate").lean()
+          : [],
+        PurchaseSession.find({ householdId: effectiveHouseholdId, status: "completed" })
+          .sort({ completedAt: -1 }).limit(30).select("issuer aliases storeId amount").lean()
+      ])
+    : [[], null, [], []];
+  const latestOpenPurchaseSession = pendingPurchaseSessions[0] || null;
   const completedGroupSessionById = new Map(completedGroupSessions.map((s) => [String(s._id), s]));
-
-  const history = budgetFeatureEnabled ? await PurchaseSession.find({householdId:effectiveHouseholdId,status:"completed"})
-    .sort({completedAt:-1}).limit(30).select("issuer aliases storeId amount").lean() : [];
   return {
     list,
     stores,

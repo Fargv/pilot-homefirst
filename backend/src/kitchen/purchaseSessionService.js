@@ -26,23 +26,6 @@ function normalizeWeekStartKey(value) {
   return date.toISOString().slice(0, 10);
 }
 
-export async function getLatestOpenPurchaseSession(householdId, weekStart = null) {
-  if (!householdId) return null;
-  const filter = {
-    householdId,
-    status: { $in: OPEN_PURCHASE_SESSION_STATUSES }
-  };
-
-  const normalizedWeekStart = normalizeWeekStartKey(weekStart);
-  if (normalizedWeekStart) {
-    const start = new Date(`${normalizedWeekStart}T00:00:00.000Z`);
-    const end = new Date(start.getTime() + (24 * 60 * 60 * 1000));
-    filter.weekStart = { $gte: start, $lt: end };
-  }
-
-  return PurchaseSession.findOne(filter).sort({ updatedAt: -1, createdAt: -1 });
-}
-
 export async function attachItemsToPurchaseSession({ householdId, weekStart, userId, items, storeId = null }) {
   const normalizedItems = Array.isArray(items) ? items.filter(Boolean) : [];
   if (!normalizedItems.length) return null;
@@ -127,10 +110,13 @@ export async function updatePurchaseSessionStore({ householdId, sessionId, userI
 export async function getPendingPurchaseSessions(householdId, weekStart = null) {
   if (!householdId) return [];
   const filter = { householdId, status: { $in: OPEN_PURCHASE_SESSION_STATUSES } };
-  if (weekStart) {
-    const normalized = normalizeWeekStartKey(weekStart);
-    if (normalized) filter.weekStart = new Date(`${normalized}T00:00:00.000Z`);
+  const normalizedWeekStart = normalizeWeekStartKey(weekStart);
+  if (normalizedWeekStart) {
+    const start = new Date(`${normalizedWeekStart}T00:00:00.000Z`);
+    const end = new Date(start.getTime() + (24 * 60 * 60 * 1000));
+    filter.weekStart = { $gte: start, $lt: end };
   }
+
   return PurchaseSession.find(filter)
     .sort({ updatedAt: -1, createdAt: -1 })
     .lean();

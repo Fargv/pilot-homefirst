@@ -426,10 +426,17 @@ export async function repairShoppingListItems(list, effectiveHouseholdId, option
   const generatedIds = list.items.some(item => item.$isDefault?.("itemId"));
   const changed = generatedIds || resolved.changed || filteredCount > 0 || changedByCount;
   if (changed) {
-    list.$where = { ...list.$where, updatedAt: list.updatedAt, householdId: effectiveHouseholdId };
+    // Mongoose passes $where directly to MongoDB, without casting string IDs.
+    if (String(list.householdId) !== String(effectiveHouseholdId)) throw new Error("Hogar incorrecto");
+    const previousFilter = list.$where;
+    list.$where = { ...previousFilter, updatedAt: list.updatedAt, householdId: list.householdId };
     list.items = valid;
     list.increment();
-    await list.save();
+    try {
+      await list.save();
+    } finally {
+      list.$where = previousFilter;
+    }
   }
 
   return { changed, filteredCount };
