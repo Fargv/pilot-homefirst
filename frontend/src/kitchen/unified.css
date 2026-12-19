@@ -420,3 +420,12 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
   .lf-flip-hint .lf-flip-front { animation: none !important; }
 }
 .theme-mode-error { margin: 4px 0; color: var(--danger-text); font-size: var(--fs-caption); }
+
+/* Interactive glyphs and price chips need contrast independently of the card. */
+[data-theme="dark"] .shopping-check:not(.is-checked) { border-color: #8995a8 !important; }
+[data-theme="dark"] .shopping-check.is-checked { background: var(--button-primary-bg) !important; border-color: var(--button-primary-bg) !important; }
+[data-theme="dark"] .shopping-check.is-checked .shopping-check-dot { color: var(--button-primary-text) !important; }
+[data-theme="dark"] :is(.pk2-price-chip,.pk2-modal-price) { background: var(--surface-elevated) !important; color: var(--text-primary) !important; }
+[data-theme="dark"] .phdr-cta-btn { color: var(--button-primary-text) !important; }
+[data-theme="dark"] .lf-favorite:not([aria-pressed=true]) { color: var(--text-secondary) !important; }
+[data-theme="dark"] .lf-favorite[aria-pressed=true] { background: var(--danger-bg) !important; color: var(--danger-text) !important; }

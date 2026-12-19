@@ -45,7 +45,7 @@ export const APP_THEMES = [
       "--surface-elevated": "#20242A", "--surface-muted": "#24282F", "--surface-glass": "#191C21",
       "--text-primary": "#F3F4F6", "--text-secondary": "#C6CAD1", "--text-muted": "#969DA8",
       "--text-inverse": "#111317", "--border-soft": "#30353D", "--border-strong": "#474E59",
-      "--border-focus": "#7DA2FF", "--input-bg": "#20242A", "--input-border": "#414750",
+      "--border-focus": "#7DA2FF", "--input-bg": "#20242A", "--input-border": "#748091",
       "--input-text": "#F3F4F6", "--input-placeholder": "#9299A4", "--input-focus-bg": "#20242A",
       "--input-focus-border": "#7DA2FF", "--card-bg": "#191C21", "--card-border": "#30353D",
       "--background-element": "#24282F", "--border-subtle": "#30353D", "--shadow-card": "0 1px 2px rgba(0,0,0,.18)",
