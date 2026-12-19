@@ -80,8 +80,12 @@ test("personal and shared preferences, joint generation, scaling and household b
   const endpoint="/shopping/purchase-sessions/"+sessionId+"/complete";
   const details={storeId:store._id,amount:14.11,issuer:"A11111111",aliases:[["arr","arroz"]],receiptDate:"2025-05-28"};
   assert.equal((await send(a,endpoint,"POST",{...details,receiptDate:"2025-02-31"})).status,400);
-  const completed=await send(a,endpoint,"POST",details);
-  assert.ok(completed.ok,completed.error);
+  await send(b,"/shopping/2032-01-12","GET");
+  const restored=await send(a,path,"GET");
+  assert.equal(restored.currentPurchaseSession?.id,sessionId);
+  const responses=await Promise.all([a,b].map(user=>send(user,endpoint,"POST",details)));
+  assert.equal(responses.filter(r=>r.ok).length,1);
+  assert.equal(responses.filter(r=>r.status===404).length,1);
   const saved=await send(b,path,"GET");
   assert.equal(saved.purchasedByStoreDay[0].sessionAmount,14.11);
   assert.equal(saved.purchasedByStoreDay[0].receiptDate,"2025-05-28");
@@ -89,4 +93,10 @@ test("personal and shared preferences, joint generation, scaling and household b
   assert.equal(saved.receiptPreferences.issuers.A11111111,"Mi tienda");
   assert.equal(saved.currentPurchaseSession,null);
   assert.equal((await send(a,endpoint,"POST",details)).status,404);
+
+  await t.test("unchecking an item does not void a recorded receipt",async()=>{
+    const undone=await send(b,path+"/item","PUT",{itemId:ingredient.itemId,canonicalName:ingredient.canonicalName,status:"pending"});
+    assert.equal(undone.status,200);
+    assert.equal((await send(a,path,"GET")).budget.spent,14.11);
+  });
 });

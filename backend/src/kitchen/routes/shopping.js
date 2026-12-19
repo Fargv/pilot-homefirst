@@ -26,7 +26,6 @@ import {
 } from "../utils/categoryMatching.js";
 import {
   attachItemsToPurchaseSession,
-  closeStaleDraftSessions,
   completePurchaseSession,
   detachItemsFromPurchaseSession,
   getLatestOpenPurchaseSession,
@@ -224,10 +223,7 @@ async function buildWeeklyBudgetDetails(weekStartDate, effectiveHouseholdId, hou
 }
 
 async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
-  // Expire draft/pending_confirmation sessions from past weeks so they don't
-  // pollute the "pending gasto" banner and are excluded from spent totals.
-  await closeStaleDraftSessions(effectiveHouseholdId, weekStartDate);
-
+  // Opening a different week must never expire a household's unfinished trip.
   const list = await ensureShoppingList(weekStartDate, effectiveHouseholdId);
 
   const fallbackCategory = await ensureDefaultCategory({
@@ -514,6 +510,7 @@ router.delete("/:weekStart/items/:itemId", requireAuth, async (req, res) => {
     const itemToRemove = list.items.find((item) => String(item.itemId || item._id || "") === String(req.params.itemId));
     if (itemToRemove?.purchaseSessionId) {
       await detachItemsFromPurchaseSession({
+        householdId: effectiveHouseholdId,
         userId: req.kitchenUser._id,
         items: [itemToRemove]
       });
@@ -630,6 +627,9 @@ router.put("/:weekStart/item", requireAuth, async (req, res) => {
         return res.status(409).json({ ok: false, error: "Compra modificada. Revisa la lista antes de cambiarla." });
       list.$where = { updatedAt: list.updatedAt };
     }
+    if (item.status === normalizedStatus) {
+      return res.json({ ok: true, ...await getShoppingPayload(monday, effectiveHouseholdId) });
+    }
     item.status = normalizedStatus;
     if (normalizedStatus === "purchased") {
       const validatedStoreId = await validateStoreSelection(storeId, effectiveHouseholdId);
@@ -649,6 +649,7 @@ router.put("/:weekStart/item", requireAuth, async (req, res) => {
       }
     } else {
       await detachItemsFromPurchaseSession({
+        householdId: effectiveHouseholdId,
         userId: req.kitchenUser._id,
         items: [item]
       });
@@ -771,6 +772,7 @@ router.put("/:weekStart/items/status", requireAuth, async (req, res) => {
       }
       if (changedItems.length) {
         await detachItemsFromPurchaseSession({
+        householdId: effectiveHouseholdId,
           userId: req.kitchenUser._id,
           items: changedItems
         });

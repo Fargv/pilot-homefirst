@@ -37,3 +37,9 @@ export function isSameDay(a, b) {
     a.getUTCDate() === b.getUTCDate()
   );
 }
+
+// Week keys represent local calendar dates, stored as UTC midnight.
+export function currentMadridWeek(now = new Date()) {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(now);
+  return getWeekStart(new Date(today));
+}

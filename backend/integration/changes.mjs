@@ -1,3 +1,4 @@
+import { rebuildShoppingList } from "../src/kitchen/shoppingService.js";
 import { randomUUID } from "node:crypto";
 import { scheduleTimers, claimDue } from "../src/kitchen/cookingAlarms.js";
 import test from "node:test";
@@ -54,4 +55,15 @@ test("concurrent grants, replays, reductions and independent shopping counts", a
   assert.equal((await KitchenShoppingList.findById(list.id)).items[0].occurrences,13);
   await changeOccurrences(home.id,week,id,-13);
   assert.deepEqual((await KitchenShoppingList.findById(list.id)).items.map(i=>i.canonicalName),["pan"]);
+
+  await t.test("manual products keep their identity, quantity and purchase state after rebuilding",async()=>{
+    const before = await KitchenShoppingList.findById(list.id);
+    const pan = before.items[0];
+    Object.assign(pan,{source:"manual",quantity:350,unit:"g",status:"purchased",purchasedBy:actor,occurrences:3});
+    await before.save();
+    for(let i=0;i<2;i++)await rebuildShoppingList(week,home.id);
+    const after=(await KitchenShoppingList.findById(list.id)).items[0];
+    assert.deepEqual([String(after.itemId),after.quantity,after.unit,after.status,String(after.purchasedBy),after.occurrences],
+      [String(pan.itemId),350,"g","purchased",String(actor),3]);
+  });
 });

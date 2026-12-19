@@ -12,24 +12,11 @@ function uniqueObjectIds(values = []) {
 }
 
 async function syncSessionStoreToShoppingItems(sessionId, householdId, storeId) {
-  const lists = await KitchenShoppingList.find({
-    householdId,
-    "items.purchaseSessionId": sessionId
-  });
-
-  if (!lists.length) return;
-
-  await Promise.all(lists.map(async (list) => {
-    let changed = false;
-    list.items.forEach((item) => {
-      if (String(item.purchaseSessionId || "") !== String(sessionId)) return;
-      item.storeId = storeId || null;
-      changed = true;
-    });
-    if (changed) {
-      await list.save();
-    }
-  }));
+  await KitchenShoppingList.updateMany(
+    { householdId, "items.purchaseSessionId": sessionId },
+    { $set: { "items.$[row].storeId": storeId || null }, $inc: { __v: 1 } },
+    { arrayFilters: [{ "row.purchaseSessionId": sessionId }] }
+  );
 }
 
 function normalizeWeekStartKey(value) {
@@ -56,46 +43,20 @@ export async function getLatestOpenPurchaseSession(householdId, weekStart = null
   return PurchaseSession.findOne(filter).sort({ updatedAt: -1, createdAt: -1 });
 }
 
-export async function ensureOpenPurchaseSession({ householdId, weekStart, userId, storeId = null }) {
-  let session = await getLatestOpenPurchaseSession(householdId, weekStart);
-  if (!session) {
-    session = await PurchaseSession.create({
-      householdId,
-      weekStart,
-      status: "draft",
-      itemIds: [],
-      storeId: storeId || null,
-      createdByUserId: userId || null,
-      updatedByUserId: userId || null
-    });
-    return session;
-  }
-
-  if (storeId && !session.storeId) {
-    session.storeId = storeId;
-    session.updatedByUserId = userId || session.updatedByUserId || null;
-    await session.save();
-  }
-
-  return session;
-}
-
 export async function attachItemsToPurchaseSession({ householdId, weekStart, userId, items, storeId = null }) {
   const normalizedItems = Array.isArray(items) ? items.filter(Boolean) : [];
   if (!normalizedItems.length) return null;
 
-  const session = await ensureOpenPurchaseSession({ householdId, weekStart, userId, storeId });
-  const nextItemIds = uniqueObjectIds([
-    ...(session.itemIds || []),
-    ...normalizedItems.map((item) => item.itemId || item._id)
-  ]);
-
-  session.itemIds = nextItemIds;
-  if (storeId) {
-    session.storeId = storeId;
-  }
-  session.updatedByUserId = userId || session.updatedByUserId || null;
-  await session.save();
+  const ids = uniqueObjectIds(normalizedItems.map(item => item.itemId || item._id));
+  const session = await PurchaseSession.findOneAndUpdate(
+    { householdId, weekStart, status: { $in: OPEN_PURCHASE_SESSION_STATUSES } },
+    {
+      $setOnInsert: { householdId, weekStart, status: "draft", createdByUserId: userId },
+      $addToSet: { itemIds: { $each: ids } },
+      $set: { updatedByUserId: userId, ...(storeId ? {storeId} : {}) }
+    },
+    { upsert: true, returnDocument: "after", sort: { updatedAt: -1 } }
+  );
 
   normalizedItems.forEach((item) => {
     item.purchaseSessionId = session._id;
@@ -107,77 +68,46 @@ export async function attachItemsToPurchaseSession({ householdId, weekStart, use
   return session;
 }
 
-export async function detachItemsFromPurchaseSession({ userId, items }) {
-  const normalizedItems = Array.isArray(items) ? items.filter(Boolean) : [];
-  if (!normalizedItems.length) return;
-
-  const sessionIds = uniqueObjectIds(normalizedItems.map((item) => item.purchaseSessionId));
-  if (!sessionIds.length) {
-    normalizedItems.forEach((item) => {
-      item.purchaseSessionId = null;
-      item.storeId = null;
-    });
-    return;
-  }
-
-  const sessions = await PurchaseSession.find({ _id: { $in: sessionIds } });
-  const sessionById = new Map(sessions.map((session) => [String(session._id), session]));
-
-  normalizedItems.forEach((item) => {
-    const session = sessionById.get(String(item.purchaseSessionId || ""));
+// Ticking an item again changes the shopping list, never a settled expense.
+export async function detachItemsFromPurchaseSession({ householdId, userId, items }) {
+  const sessions = new Map();
+  for (const item of items.filter(Boolean)) {
+    if (item.purchaseSessionId) {
+      const key = String(item.purchaseSessionId);
+      if (!sessions.has(key)) sessions.set(key, []);
+      sessions.get(key).push(item.itemId);
+    }
     item.purchaseSessionId = null;
     item.storeId = null;
-    if (!session) return;
-    session.itemIds = (session.itemIds || []).filter(
-      (value) => String(value) !== String(item.itemId || item._id || "")
+  }
+  for (const [_id, ids] of sessions) {
+    await PurchaseSession.updateOne(
+      { _id, householdId, status: { $in: OPEN_PURCHASE_SESSION_STATUSES } },
+      [
+        { $set: { itemIds: { $setDifference: ["$itemIds", ids] }, updatedByUserId: userId } },
+        { $set: { status: { $cond: [{ $eq: [{ $size: "$itemIds" }, 0] }, "cancelled", "$status"] } } }
+      ], { updatePipeline: true }
     );
-    session.updatedByUserId = userId || session.updatedByUserId || null;
-  });
-
-  await Promise.all(sessions.map(async (session) => {
-    if ((session.itemIds || []).length === 0) {
-      session.status = "cancelled";
-      session.amount = null;
-      session.completedAt = null;
-      session.completedByUserId = null;
-    }
-    await session.save();
-  }));
+  }
 }
 
 export async function markPurchaseSessionPendingConfirmation({ householdId, sessionId, userId }) {
   if (!sessionId) return null;
-  const session = await PurchaseSession.findOne({
-    _id: sessionId,
-    householdId,
-    status: { $in: OPEN_PURCHASE_SESSION_STATUSES }
-  });
-  if (!session) return null;
-
-  session.status = "pending_confirmation";
-  session.promptedAt = new Date();
-  session.updatedByUserId = userId || session.updatedByUserId || null;
-  await session.save();
-  return session;
+  return PurchaseSession.findOneAndUpdate(
+    { _id: sessionId, householdId, status: { $in: OPEN_PURCHASE_SESSION_STATUSES } },
+    { $set: { status: "pending_confirmation", promptedAt: new Date(), updatedByUserId: userId } },
+    { returnDocument: "after" }
+  );
 }
 
 export async function completePurchaseSession({ householdId, sessionId, userId, storeId = null, amount, receipt = {} }) {
-  const session = await PurchaseSession.findOne({
-    _id: sessionId,
-    householdId,
-    status: { $in: OPEN_PURCHASE_SESSION_STATUSES }
-  });
+  const session = await PurchaseSession.findOneAndUpdate(
+    { _id: sessionId, householdId, status: { $in: OPEN_PURCHASE_SESSION_STATUSES } },
+    { $set: { ...receipt, status: "completed", storeId: storeId || null, amount,
+      completedAt: new Date(), completedByUserId: userId, updatedByUserId: userId } },
+    { returnDocument: "after", runValidators: true }
+  );
   if (!session) return null;
-
-  Object.assign(session, receipt);
-  session.status = "completed";
-  session.storeId = storeId || null;
-  session.amount = amount;
-  session.completedAt = new Date();
-  session.completedByUserId = userId || null;
-  session.updatedByUserId = userId || session.updatedByUserId || null;
-  await session.save();
-
   await syncSessionStoreToShoppingItems(session._id, householdId, session.storeId || null);
   return session;
 }
@@ -204,22 +134,4 @@ export async function getPendingPurchaseSessions(householdId, weekStart = null) 
   return PurchaseSession.find(filter)
     .sort({ updatedAt: -1, createdAt: -1 })
     .lean();
-}
-
-// Mark draft/pending_confirmation sessions from past weeks as expired so
-// their unconfirmed items stop appearing as "pending gasto" banners and
-// are excluded from spent calculations (only "completed" sessions count).
-export async function closeStaleDraftSessions(householdId, currentWeekStart) {
-  if (!householdId || !currentWeekStart) return;
-  const normalized = normalizeWeekStartKey(currentWeekStart);
-  if (!normalized) return;
-  const cutoff = new Date(`${normalized}T00:00:00.000Z`);
-  await PurchaseSession.updateMany(
-    {
-      householdId,
-      status: { $in: OPEN_PURCHASE_SESSION_STATUSES },
-      weekStart: { $lt: cutoff }
-    },
-    { $set: { status: "expired", amount: null } }
-  );
 }

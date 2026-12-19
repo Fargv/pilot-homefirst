@@ -11,7 +11,7 @@ import { Household } from "../models/Household.js";
 import { createToken, requireAuth } from "../middleware.js";
 import { buildDisplayName, isValidEmail, normalizeEmail, normalizeInitials } from "../../users/utils.js";
 import { generateUniqueHouseholdInviteCode, isValidInviteCodeFormat } from "../householdInviteCode.js";
-import { getWeekStart } from "../utils/dates.js";
+import { currentMadridWeek } from "../utils/dates.js";
 import { ensureWeekPlan } from "../weekPlanService.js";
 import { sendEmail } from "../../services/emailService.js";
 import { config } from "../../config.js";
@@ -491,7 +491,7 @@ router.post("/register", async (req, res) => {
 
     if (mode === "create") {
       try {
-        await ensureWeekPlan(getWeekStart(new Date()), household._id.toString());
+        await ensureWeekPlan(currentMadridWeek(), household._id.toString());
       } catch (error) {
         console.error("No se pudo crear automáticamente el plan semanal durante el registro:", error?.message || error);
       }
@@ -1175,7 +1175,7 @@ router.post("/clerk/onboarding", async (req, res) => {
     // The first week must see the owner in the household query.
     if (onboardingTarget.mode === "create") {
         try {
-          await ensureWeekPlan(getWeekStart(new Date()), household._id.toString(), guests);
+          await ensureWeekPlan(currentMadridWeek(), household._id.toString(), guests);
         } catch (error) {
           console.error("[clerk/onboarding] No se pudo crear el plan semanal:", error?.message || error);
         }
