@@ -64,3 +64,5 @@ dialog.ticket-camera[open] {
 #finish-shopping .lf-ticket:has(.ticket-result) { gap: 0; }
 #finish-shopping .ticket-result { margin-bottom: .25rem; }
 #finish-shopping .ticket-actions.reviewed button { padding-inline: .25rem; }
+.ticket-reset-learning { align-self: flex-start; background: none; border: 0; color: var(--hf-muted); font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; min-height: 44px; padding: 0; }
+.ticket-reset-learning:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

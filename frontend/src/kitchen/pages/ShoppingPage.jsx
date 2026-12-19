@@ -1,3 +1,4 @@
+import { learnReceipt } from "../receiptLearning.js";
 import ReceiptReader from "../components/ReceiptReader.jsx";
 import Delayed from "../components/Delayed.jsx";
 import { deviceList, syncDeviceList } from "../offlineShopping.js";
@@ -253,6 +254,7 @@ function HouseholdShopping({ user }) {
   const activeWeekRef = useRef(weekStart);
   const [prefs,setPrefs]=useState({});
   const [readingTicket,setReadingTicket]=useState(false);
+  const receiptEvidenceRef=useRef([]);
   const [otherStore,setOtherStore]=useState("");
   const [showAmount,setShowAmount]=useState(false);
   const [stores, setStores] = useState([]);
@@ -677,6 +679,7 @@ function HouseholdShopping({ user }) {
 
   const openPurchaseConfirmModal = (session) => {
     if (!session?.id) return;
+    receiptEvidenceRef.current=[];
     setOtherStore("");
     setReadingTicket(false);
     setShowAmount(Boolean(session.amount));
@@ -688,6 +691,7 @@ function HouseholdShopping({ user }) {
 
   const closePurchaseConfirm = () => {
     if (purchaseConfirmBusy) return;
+    receiptEvidenceRef.current=[];
     setPurchaseConfirmOpen(false); setReadingTicket(false); setPurchaseConfirmTarget(null);
   };
   const purchaseDialogRef = useDialogFocus(purchaseConfirmOpen, closePurchaseConfirm);
@@ -1006,6 +1010,8 @@ function HouseholdShopping({ user }) {
         method:"POST", body:JSON.stringify({storeId:storeId||null,
           amount:!purchaseConfirmAmount.trim()?null:purchaseConfirmAmount})
       });
+      learnReceipt(receiptEvidenceRef.current, purchaseConfirmStoreId==="other"?otherStore:stores.find(s=>s._id===storeId)?.name, purchaseConfirmAmount);
+      receiptEvidenceRef.current=[];
       setReadingTicket(false);setOtherStore("");setShowAmount(false);
       await loadList({ silent: true });
       setAllPendingSessions(current=>current.filter(session=>session.id!==target));
@@ -1085,6 +1091,7 @@ function HouseholdShopping({ user }) {
     }
   }, [pendingCount, budgetFeatureEnabled, currentPurchaseSession?.id,currentPurchaseSession?.itemCount]);
   useEffect(()=>{
+    receiptEvidenceRef.current=[];
     setReadingTicket(false);setOtherStore("");setShowAmount(false);
     setPurchaseConfirmOpen(false);setPurchaseConfirmTarget(null);setPurchaseConfirmAmount("");
   },[weekStart,user?.activeHouseholdId]);
@@ -1604,7 +1611,7 @@ function HouseholdShopping({ user }) {
               {formatWeekLabel(purchaseConfirmTarget.weekStart)} · {purchaseConfirmTarget.itemCount} {purchaseConfirmTarget.itemCount === 1 ? "producto" : "productos"}
             </p>
           ) : null}
-          <ReceiptReader key={purchaseConfirmTarget?.id} prefs={prefs} onReview={reviewReceipt}
+          <ReceiptReader key={purchaseConfirmTarget?.id} prefs={prefs} onReview={reviewReceipt} onEvidence={evidence=>{receiptEvidenceRef.current=evidence;}}
             storeName={purchaseConfirmStoreId === "other" ? otherStore : stores.find(s => s._id === purchaseConfirmStoreId)?.name}
             total={purchaseConfirmAmount} busy={purchaseConfirmBusy} onReading={setReadingTicket}/>
           <fieldset className="lf-payment" disabled={purchaseConfirmBusy || readingTicket}>

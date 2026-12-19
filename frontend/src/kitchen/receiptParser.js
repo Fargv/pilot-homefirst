@@ -1,5 +1,5 @@
-const stores = ["Mercadona","Carrefour","Lidl","Aldi","Alcampo","Eroski","Dia","Consum","Bonpreu"];
-const known = { A46103834:"Mercadona", A60195278:"Lidl" };
+export const stores = ["Mercadona","Carrefour","Lidl","Aldi","Alcampo","Eroski","Dia","Consum","Bonpreu","Ahorramas","El Corte Inglés","Hipercor"];
+const known = { A46103834:"Mercadona", A60195278:"Lidl", A28600278:"Ahorramas", A28425270:"Carrefour", A28017895:"El Corte Inglés", A28164754:"Dia", B48231351:"Eroski" };
 const normalize = s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 // Read printed currency, including European thousands separators and OCR spacing.
 const moneyPattern = /(?<![\d.,])(?:\d{1,3}(?:[. \u00a0]\d{3})+|\d{1,5})\s*[,.]\s*\d{2}(?![\d.,])/g;
@@ -7,18 +7,18 @@ const money = s=>Array.from(s.matchAll(moneyPattern),m=>{
   const parts=m[0].trim().match(/^(.*)[,.]\s*(\d{2})$/);
   return Number(parts[1].replace(/[.\s]/g,""))*100+Number(parts[2]);
 }).filter(n=>Number.isSafeInteger(n) && n>=0 && n<=9999999);
-const totalLabel=/\b(?:a pagar|a payer|importe total|total a pagar|total a payer|total compra|total ticket|total factura|tot(?:al)?|importe)\b/;
-const excluded=/\b(?:iva|tva|igic|remis\w*|ventaja\w*|avantag\w*|ahorro\w*|vendidos|articles?|articulos?|art|base|descuent\w*|promocion\w*|economi\w*|subtotal|acumulad\w*|fidelidad|cuota|neto|bruto|impuestos)\b/;
+const totalLabel=/\b(?:a pagar|a payer|importe total|total a pagar|total a payer|total compra|total ticket|total factura|total cobrado|totaal|tot(?:al)?|importe|imp)\b/;
+const excluded=/\b(?:iva|tva|igic|remis\w*|ventaja\w*|avantag\w*|ahorro\w*|vendidos|articles?|articulos?|art|base|descuent\w*|promocion\w*|economi\w*|subtotal|ali[mn][ei][mn]?[e]?nta[i]?[tr][re]|ali\w{0,3}menta\w*|alimentaria|alimentario|entregado|acumulad\w*|fidelidad|cuota|neto|bruto|impuestos)\b/;
 const paymentLabel=/\b(?:tarjeta|carte bancaire|cartes bancaires|visa|mastercard|pago con tarjeta|pagado|card|contactless)\b/;
-const cashLabel=/\b(?:efectivo|efecti\w*|fectivo|entrega efectivo|esp[eè]ces)\b/;
-const changeLabel=/\b(?:cambio|devolu\w*|devilu\w*|monnaie|rendu)\b/;
+const cashLabel=/\b(?:efectivo|efecti\w*|fectivo|entrega efectivo|esp[eè]ces|cash)\b/;
+const changeLabel=/\b(?:cambio|devolu\w*|devilu\w*|monnaie|rendu|terug|ambio)\b/;
 const paymentOnly=/^[\s€$]*(?:eur|euros?)?\s*[-+]?\s*(?:\d{1,3}(?:[. ]\d{3})+|\d{1,5})\s*[,.]\s*\d{2}\s*(?:€|eur|euros?)?\s*$/;
 function receiptLines(text){
   return normalize(text).split(/\r?\n/).map(line=>line
-    .replace(/\bt[0o]t[a4][l1i]\b/g,"total").replace(/\bt[0o]t\b/g,"tot")
+    .replace(/\bt[0o]t[a4][l1i]\b/g,"total").replace(/\bt[0o]t\b/g,"tot").replace(/\btota[\]1i]\b|\btota\](?=\s|$)/g,"total")
     .replace(/\bt\s+o\s+t\s+a\s+l\b/g,"total")
-    .replace(/\ba\s+p[a4]g[a4]r\b/g,"a pagar")
-    .replace(/\beur\s*:/g,"eur").trim()).filter(Boolean);
+    .replace(/\b[a41]\s+p[a4]g[a4]r\b/g,"a pagar").replace(/\b(\d+\s+art\.?\s+)tot[.,]\s*compra\b/g,"$1total compra")
+    .replace(/\ba pav[eé]r\b/g,"a payer").replace(/\bmonnate\b/g,"monnaie").replace(/\bali[mn]ent[ai][it]r[eé]\b/g,"alimentaire").replace(/\beur\s*:/g,"eur").trim()).filter(Boolean);
 }
 function lineAmount(lines,index){
   const values=money(lines[index]);
@@ -53,7 +53,7 @@ export function receiptEvidence(text="") {
   for(let i=0;i<lines.length;i++){
     const line=lines[i], values=lineAmount(lines,i);
     if (/\b(?:base imponible|total iva|cuota)\b/.test(line) || (ended && /^\s*(?:iva|tva|igic)\b/.test(line))) taxSection=true;
-    if(cashLabel.test(line) && values.length===1) paid.push(values[0]);
+    if(cashLabel.test(line) && !changeLabel.test(line) && values.length===1) paid.push(values[0]);
     if(changeLabel.test(line) && values.length===1) changes.push(values[0]);
     if(paymentLabel.test(line) && !excluded.test(line) && values.length===1) card.push(values[0]);
     if(!totalLabel.test(line))continue;
@@ -65,8 +65,10 @@ export function receiptEvidence(text="") {
       }
       continue;
     }
-    if(excluded.test(line) || cashLabel.test(line) || changeLabel.test(line))continue;
-    const rank=/\ba paga[ry]\b|\ba payer\b|\bimporte total\b|\btotal (?:compra|ticket|factura)\b/.test(line)?4:/\btot(?:al)?\b/.test(line)?3:1;
+    // Article counts are allowed only as a prefix to an explicit purchase total.
+    const pricedLine=line.replace(/^\D{0,3}\d+\s+art(?:iculos?|icles?)?(?:\(s\))?\.?\s+[-–—:]*\s*(?=(?:tot(?:al|aal)?|a pagar|a payer)\b)/,"");
+    if(excluded.test(pricedLine) || /\bsous[- ]total\b/.test(line) || cashLabel.test(line) || changeLabel.test(line))continue;
+    const rank=/\ba paga[ry]\b|\ba payer\b|\bimporte total\b|\btotal (?:compra|ticket|factura|cobrado)\b/.test(line)?4:/\btot(?:al|aal)?\b/.test(line)?3:1;
     if(rank>=3)ended=true;
     if(values.length===1 && values[0]>0)candidates.push({amount:values[0],rank});
   }
@@ -100,7 +102,7 @@ export function receiptEvidence(text="") {
 function storeFromText(text,prefs,verified){
   const head=receiptLines(text).slice(0,15).join(" ");
   const nif=verified?.nif || head.match(/\b[a-h]\d{8}\b/)?.[0].toUpperCase() || "";
-  return prefs.issuers?.[nif] || known[nif] || stores.find(name=>new RegExp("\\b"+name.toLowerCase()+"\\b").test(head)) || "";
+  return prefs.issuers?.[nif] || known[nif] || stores.find(name=>new RegExp("\\b"+normalize(name)+"\\b").test(head)) || "";
 }
 export function parseReceipt({text="",qr},prefs={}) {
   const verified=parseQR(qr);

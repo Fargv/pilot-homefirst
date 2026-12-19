@@ -71,3 +71,19 @@ test("Local contrast preserves white receipt paper and dark print",()=>{
   assert.ok(pixels[4*(40*width+40)]<100,"dark text remains legible");
   assert.equal(pixels[4*(40*width+40)+3],255);
 });
+
+test("New receipt layouts: purchase totals, article counts, coupons and OCR distortions",()=>{
+  for(const [text,store,amount] of [
+    ["EL CORTE INGLES SA\nTOTAL COMPRA 8,95\nEFECTIVO 20,00\nCAMBIO EFECTIVO 11,05\nTOTAL COBRADO 8,95","El Corte Inglés","8.95"],
+    ["DIA\nTOTAL A PAGAR EUROS 28.47\nEFECTIVO 28.47\nCAMBIO 0,00\nAhorro 1.65","Dia","28.47"],
+    ["Carrefour\n6 ART. TOTAAL 10,72\nCASH 10,75\nTERUG 0,03","Carrefour","10.72"],
+    ["Carrefour\nTOTAL ALIMENTATRE 3.97€\nTOTAL NON ALINENTATRE 3.75€\nSous-TOTAL 7.72€\n3 ARTICLE(S) — TOTAL A PAVER 7.72\nESPECES EUR 10.00€\nVotre Monnate -2.28€","Carrefour","7.72"],
+    ["LIDL\nTota] 54,30\nTarjeta 54,30","Lidl","54.30"],
+    ["Carrefour\n18 ART. TOT, COMPRA : 28,02\nPAGADO Vale Dto 1,00\nPAGADO 24,16","Carrefour","28.02"],
+    ["LA PLAZA DE DIA\nTOTAL COMPRA 1,87\nTOTAL A PAGAR EUROS 1.87\nEFECTIVO 1,90\nCAMBIO 0.03","Dia","1.87"],
+    ["ALDI\n4 PAGAR 43,08 €\n-fectivo 50,00 €\n-ambio 6,92 €","Aldi","43.08"],
+    ["ALDI\nA PAGAR 20,52","Aldi","20.52"],
+    ["AHORRAMAS S.A. A28600278\nTOTAL 14 Tr 22,35€\nTarjeta 22,35\nTOTAL ENTREGADO EUR 22,35\nCAMBIO EUR 0,00","Ahorramas","22.35"],
+    ["EROSKI\nA pagar 032","Eroski",""],
+  ])assert.deepEqual(parseReceipt({text}),{store,amount});
+});

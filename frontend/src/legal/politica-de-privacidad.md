@@ -28,6 +28,8 @@
 | Presupuesto semanal | Funcionalidad de control de gasto | Ejecución del contrato (art. 6.1.b RGPD) |
 | Miembros del hogar | Funcionalidad multiusuario | Ejecución del contrato (art. 6.1.b RGPD) |
 
+**Lectura de tickets:** La fotografía y el texto obtenido mediante OCR se procesan en tu dispositivo. Lunchfy no los envía a nuestros servidores ni los almacena como adjuntos; la fotografía temporal se descarta al cerrar el lector. Solo se guardan en la compra el supermercado y el total que confirmes. El lector puede conservar en el navegador estadísticas limitadas de acierto por método de lectura y cadena comercial conocida, sin imágenes, textos, importes ni identificadores de cuenta. Puedes borrarlas desde el propio lector.
+
 ### 2.2 Datos recogidos automáticamente
 
 | Dato | Finalidad | Base jurídica |

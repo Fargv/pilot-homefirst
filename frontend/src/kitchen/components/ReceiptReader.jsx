@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from "react";
 
 import { Camera, Check, ImagePlus } from "lucide-react";
+import { preferredReceiptMethod, resetReceiptLearning } from "../receiptLearning.js";
 import TicketCamera from "./TicketCamera.jsx";
 import "./ticket.css";
 
-export default function ReceiptReader({prefs,onReview,busy,onReading,storeName,total}) {
+export default function ReceiptReader({prefs,onReview,busy,onReading,storeName,total,onEvidence}) {
   const fileInput=useRef(null);
   const [camera,setCamera]=useState(false);
   const [success,setSuccess]=useState(false);
@@ -23,11 +24,16 @@ export default function ReceiptReader({prefs,onReview,busy,onReading,storeName,t
   const [crop,setCrop]=useState(0);
   const [angle,setAngle]=useState(0);
   const request=useRef(0);
-  useEffect(()=>()=>{request.current++;if(url)URL.revokeObjectURL(url);},[url]);
+  const activeScan=useRef(null);
+  useEffect(()=>()=>{request.current++;activeScan.current?.abort();if(url)URL.revokeObjectURL(url);},[url]);
   const [reading,setReading]=useState(false);
   async function scan(source,margin,rotation){
     const id=++request.current;
+    activeScan.current?.abort();
+    const controller=new AbortController();
+    activeScan.current=controller;
     setSuccess(false);
+    onEvidence([]);
     setProgress(undefined);
     setMessage("Preparando la foto…");
     setReading(true);
@@ -36,7 +42,7 @@ export default function ReceiptReader({prefs,onReview,busy,onReading,storeName,t
       const {readReceipt}=await import("../receipt.js");
       const result=await readReceipt(source,margin,rotation,prefs,(label,value)=>{
         if(id===request.current){setMessage(label);setProgress(value);}
-      });
+      }, evidence=>{if(id===request.current)onEvidence(evidence);}, preferredReceiptMethod, controller.signal);
       if(id!==request.current)return;
       onReview(result);
       setSuccess(Boolean(result.store && result.amount));
@@ -73,7 +79,8 @@ export default function ReceiptReader({prefs,onReview,busy,onReading,storeName,t
           <ImagePlus size={20}/>{url ? "Cambiar foto" : "Subir foto del ticket"}
         </button>
       </div>}
-    {!url && <small>Incluye el nombre del supermercado y el total. La foto se lee en tu dispositivo y no se guarda.</small>}
+    {!url && <small>Incluye el nombre del supermercado y el total.</small>}
+    <small>Por privacidad, la foto se lee solo en tu dispositivo: no se envía ni se guarda y se descarta al cerrar. Solo guardamos el supermercado y el total que confirmes. El lector mejora con tus confirmaciones en este dispositivo. <button type="button" className="ticket-reset-learning" disabled={busy||reading} onClick={()=>{resetReceiptLearning();onEvidence([]);setMessage("Aprendizaje local borrado.");setSuccess(false);}}>Borrar aprendizaje del lector</button></small>
     {url && !reading && <details><summary>Ver y ajustar foto</summary>
       <div className="lf-ticket-preview"><img src={url} alt="Ticket que estás revisando" style={{clipPath:"inset(0 "+crop+"%)",transform:"rotate("+angle+"deg)"}}/></div>
       <label>Recortar laterales <input type="range" min="0" max="35" value={crop} onChange={e=>setCrop(+e.target.value)}/></label>
