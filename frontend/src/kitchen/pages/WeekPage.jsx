@@ -2810,7 +2810,7 @@ export default function WeekPage() {
                 "--dc2-badge-text": cookBadgeText,
                 "--hf-anim-i": index
               }}
-              className={`kitchen-card kitchen-day-card dc2 ${locked ? "lf-past" : ""} hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
+              className={`kitchen-card kitchen-day-card dc2 ${locked ? "lf-past" : ""} hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${isPlanned ? "is-planned" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
               tabIndex={-1}
               ref={(node) => {
                 if (!node) {
@@ -2831,6 +2831,7 @@ export default function WeekPage() {
                     <span className="dc2-day-name-text">
                       {dayTitleSecondary ? `${dayTitlePrimary}, ${dayTitleSecondary}` : formattedDayLabel}
                     </span>
+                    <span className={`lf-day-assigned dc2-plan-dot${isPlanned ? " is-assigned" : ""}`} aria-hidden="true" />
                     {isToday ? <span className="dc2-today-chip">Hoy</span> : null}
                     {dayKey < todayDateKey && <span className="dc2-today-chip">Ya pasó</span>}
                   </h3>
