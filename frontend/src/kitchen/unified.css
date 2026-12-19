@@ -738,7 +738,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .dc2-edit-secondary-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .lf-alternative-random { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 12px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface); color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
 /* The planned-card flip stage spans the complete card; its back covers the day header too. */
-.kitchen-card.kitchen-day-card.dc2.is-planned { min-height: 320px !important; }
+.kitchen-card.kitchen-day-card.dc2.is-planned { min-height: 380px !important; }
 .kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-header { position: relative; z-index: 1; }
 .kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-flip-stage { position: absolute; z-index: 2; inset: 0; width: auto; height: auto; min-height: 0; margin: 0; perspective: 1200px; }
 .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-inner { height: 100%; min-height: 0; }
