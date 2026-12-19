@@ -41,6 +41,7 @@ export default function WeekDayTabs({
         const abbr = getDayAbbr(dayKey);
         const long = getDayLong(dayKey);
         const isActive = selectedDay === dayKey;
+        const hasDish = Boolean(day.mainDishId || day.isLeftovers);
         return (
           <button
             key={dayKey}
@@ -57,12 +58,13 @@ export default function WeekDayTabs({
               tabs[next].click();
             }}
             aria-selected={isActive}
-            aria-label={long}
+            aria-label={`${long}, ${hasDish ? "plato asignado" : "sin plato"}`}
             title={long}
+            data-swap-tab={dayKey}
             className={`kitchen-weekday-tab${isActive ? " is-active" : ""}`}
             onClick={event => onSelectDay(dayKey, event.detail === 0)}
           >
-            {abbr}
+            {abbr}<span className={`lf-day-assigned${hasDish ? " is-assigned" : ""}`} aria-hidden="true"/>
           </button>
         );
       })}

@@ -2,7 +2,7 @@ import Delayed from "../components/Delayed.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Pencil, Copy, Trash2, Plus } from "lucide-react";
+import { BookOpen, Pencil, Copy, Trash2, Plus, RotateCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api.js";
 import { catalogQuery, createSyncedApi, dishesQuery, fetchCached, queryClient } from "../queryClient.js";
@@ -20,6 +20,9 @@ import { normalizeIngredientName } from "../utils/normalize.js";
 import { getDishOrigin, isDishFromCatalog, isUserCreatedDish } from "../utils/dishOrigin.js";
 import { displayIngredientQuantity, getRecipeBaseServings } from "../utils/recipeScaling.js";
 import { parseRecipeSteps } from "../utils/recipeStepParser.js";
+import { recipeTime } from "../utils/alternatives.js";
+import ExpandableSearch from "../components/ui/ExpandableSearch.jsx";
+import OriginMenu from "../components/ui/OriginMenu.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
 import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
@@ -172,6 +175,16 @@ export default function DishesPage() {
   const [dishInfoOpenId, setDishInfoOpenId] = useState(null);
   const [recipeModalDish, setRecipeModalDish] = useState(null);
   const [flippedDishId, setFlippedDishId] = useState(null);
+  const [flipHint] = useState(() => { try { return !localStorage.getItem("lf-recipe-flip-hint"); } catch { return false; } });
+  const lastFlippedDish = useRef(null);
+  useEffect(() => {
+    const id = flippedDishId || lastFlippedDish.current;
+    if (!id) return;
+    const card = Array.from(document.querySelectorAll("[data-dish-id]")).find(node => node.dataset.dishId === String(id));
+    const control = card?.querySelector(flippedDishId ? "[data-flip-return]" : ".lf-flip-affordance");
+    if (card && (card.contains(document.activeElement) || document.activeElement === document.body)) control?.focus({ preventScroll: true });
+    lastFlippedDish.current = flippedDishId;
+  }, [flippedDishId]);
   const [dishTogglePendingId, setDishTogglePendingId] = useState("");
   const [isInfoMobile, setIsInfoMobile] = useState(false);
   const infoPopoverRef = useRef(null);
@@ -182,6 +195,7 @@ export default function DishesPage() {
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [openDishMenuId, setOpenDishMenuId] = useState(null);
   const [openIngMenuId, setOpenIngMenuId] = useState(null);
+  const [menuAnchor, setMenuAnchor] = useState(null);
   const todayKey = localDay();
   const currentWeekStart = mondayOf(todayKey);
   const [assignRetry, setAssignRetry] = useState(0);
@@ -194,13 +208,7 @@ export default function DishesPage() {
   const isDiodGlobalMode = user?.globalRole === "diod" && !user?.activeHouseholdId;
   const canUseDinners = isDiodGlobalMode || canUseDinnersFeature({ ...user, subscriptionsEnabled: subscriptionsEnabled === true });
 
-  // Close any open kebab menu on outside click
-  useEffect(() => {
-    if (!openDishMenuId && !openIngMenuId) return undefined;
-    const close = () => { setOpenDishMenuId(null); setOpenIngMenuId(null); };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [openDishMenuId, openIngMenuId]);
+  const closeCardMenus = useCallback(() => { setOpenDishMenuId(null); setOpenIngMenuId(null); setMenuAnchor(null); }, []);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
@@ -1151,27 +1159,7 @@ export default function DishesPage() {
         >
           {/* ── SEARCH + FILTER + ADD ROW ── */}
           <div className="phdr-search-row">
-            <div className="phdr-search-wrap">
-              <span className="phdr-search-icon" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-              </span>
-              <input
-                className="phdr-search-input"
-                type="search"
-                placeholder="Buscar"
-                value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm}
-                onChange={(event) =>
-                  isIngredientsTab
-                    ? setIngredientSearchTerm(event.target.value)
-                    : setDishSearchTerm(event.target.value)
-                }
-                onKeyDown={event=>{if(event.key==="Escape") (isIngredientsTab ? setIngredientSearchTerm : setDishSearchTerm)("");}}
-                aria-label={isIngredientsTab ? "Buscar producto" : "Buscar plato"}
-              />
-            </div>
+            <ExpandableSearch key={activeTab} value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm} onChange={isIngredientsTab ? setIngredientSearchTerm : setDishSearchTerm} label={isIngredientsTab ? "Buscar producto" : "Buscar plato"} placeholder="Buscar" />
             <button
               type="button"
               className="phdr-icon-btn"
@@ -1311,14 +1299,14 @@ export default function DishesPage() {
                         aria-label={`Más acciones para ${ingredient.name}`}
                         aria-haspopup="menu"
                         aria-expanded={openIngMenuId === ingredient._id}
-                        onClick={(e) => { e.stopPropagation(); setOpenIngMenuId(openIngMenuId === ingredient._id ? null : ingredient._id); }}
+                        onClick={(e) => { e.stopPropagation(); if (openIngMenuId === ingredient._id) closeCardMenus(); else { setOpenDishMenuId(null); setMenuAnchor(e.currentTarget); setOpenIngMenuId(ingredient._id); } }}
                       >
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                           <circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/>
                         </svg>
                       </button>
                       {openIngMenuId === ingredient._id ? (
-                        <div role="menu" className="prd-menu">
+                        <OriginMenu anchor={menuAnchor} onClose={closeCardMenus}>
                           <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenIngMenuId(null); startIngredientEdit(ingredient); }}>
                             <Pencil size={16} aria-hidden="true" />
                             Editar producto
@@ -1332,7 +1320,7 @@ export default function DishesPage() {
                             <Trash2 size={16} aria-hidden="true" />
                             Eliminar producto
                           </button>
-                        </div>
+                        </OriginMenu>
                       ) : null}
                     </div>
                   </article>
@@ -1372,12 +1360,13 @@ export default function DishesPage() {
               const canDeleteDish = user?.role === "admin" || user?.role === "owner" || user?.globalRole === "diod";
               return (
                 <article
-                  className={`dfc-card hf-anim-rise${flippedDishId === dish._id ? " is-flipped" : ""}`}
+                  className={`dfc-card lf-flip-card${flippedDishId === dish._id ? " is-flipped" : ""}${flipHint && dishIndex === 0 ? " lf-flip-hint" : ""}`}
                   key={dish._id}
                   data-dish-id={dish._id}
                   style={{ "--hf-anim-i": dishIndex }}
                   tabIndex={0}
                   aria-expanded={flippedDishId === dish._id}
+                  onAnimationEnd={() => { if (flipHint && dishIndex === 0) { try { localStorage.setItem("lf-recipe-flip-hint", "1"); } catch {} } }}
                   onClick={event => {
                     if (event.target.closest("button,input,label,a")) return;
                     setFlippedDishId(current => current === dish._id ? null : dish._id);
@@ -1389,6 +1378,8 @@ export default function DishesPage() {
                     }
                   }}
                 >
+                  <div className="lf-flip-inner">
+                  <div className="lf-flip-front" inert={flippedDishId === dish._id ? "" : undefined} aria-hidden={flippedDishId === dish._id}>
                   {/* header: name + badges */}
                   <div className="dfc-hd">
                     <span className="dfc-initial" aria-hidden="true">{dish.name?.trim().charAt(0).toUpperCase()}</span>
@@ -1434,6 +1425,7 @@ export default function DishesPage() {
                   </div>
 
                   {!randomEnabled && !dish.special ? <span className="dfc-excluded">No incluido en sugerencias</span> : null}
+                  <button type="button" aria-expanded={flippedDishId === dish._id} className="lf-flip-affordance" onClick={() => setFlippedDishId(dish._id)}><RotateCw size={14}/> Ingredientes</button>
 
                   {/* footer: main actions + kebab */}
                   <div className="dfc-footer">
@@ -1466,14 +1458,14 @@ export default function DishesPage() {
                         aria-label={`Más acciones para ${dish.name}`}
                         aria-haspopup="menu"
                         aria-expanded={openDishMenuId === dish._id}
-                        onClick={(e) => { e.stopPropagation(); setOpenDishMenuId(openDishMenuId === dish._id ? null : dish._id); }}
+                        onClick={(e) => { e.stopPropagation(); if (openDishMenuId === dish._id) closeCardMenus(); else { setOpenIngMenuId(null); setMenuAnchor(e.currentTarget); setOpenDishMenuId(dish._id); } }}
                       >
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                           <circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/>
                         </svg>
                       </button>
                       {openDishMenuId === dish._id ? (
-                        <div role="menu" className="dfc-menu">
+                        <OriginMenu anchor={menuAnchor} onClose={closeCardMenus}>
                           <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenDishMenuId(null); startEdit(dish); }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                             Editar plato
@@ -1497,12 +1489,12 @@ export default function DishesPage() {
                               </button>
                             </>
                           ) : null}
-                        </div>
+                        </OriginMenu>
                       ) : null}
                     </div>
                   </div>
-                  {flippedDishId === dish._id ? (
-                    <div className="dfc-back">
+                  </div>
+                    <div className="dfc-back lf-flip-back" inert={flippedDishId !== dish._id ? "" : undefined} aria-hidden={flippedDishId !== dish._id}>
                       <div className="dfc-back-heading">
                         <h3>{dish.name}</h3>
                         <button type="button" className="lf-favorite" aria-label={`Favorito del hogar: ${dish.name}`}
@@ -1510,20 +1502,17 @@ export default function DishesPage() {
                           {favorites.has(favoriteId(dish)) ? "♥" : "♡"}
                         </button>
                       </div>
-                      <section>
+                      <p className="lf-flip-stats">{recipeTime(dish) ? `${recipeTime(dish)} min` : "Tiempo sin indicar"} · {recipeSteps.length} pasos · {getRecipeBaseServings(dish)} raciones</p>
+                      <section className="lf-flip-ingredients">
                         <h4>Ingredientes</h4>
                         {ingredientLines.length ? <ul>{ingredientLines.map(item => <li key={item.key}>{item.label}</li>)}</ul> : <p>Aún no hay ingredientes.</p>}
                       </section>
-                      <section>
-                        <h4>Cómo se hace</h4>
-                        {recipeSteps.length ? <ol>{recipeSteps.map((step, index) => <li key={index}>{step.text}</li>)}</ol> : <p>Aún no hay pasos guardados.</p>}
-                      </section>
                       <div className="dfc-back-actions">
-                        <button type="button" className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</button>
+                        <button type="button" data-flip-return className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</button>
                         {hasRecipe ? <button type="button" className="kitchen-button" onClick={() => setRecipeModalDish(dish)}>Ver receta</button> : null}
                       </div>
                     </div>
-                  ) : null}
+                  </div>
                 </article>
               );
             })}

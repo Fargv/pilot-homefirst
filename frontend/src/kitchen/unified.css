@@ -154,7 +154,7 @@ body { background-image: none !important; }
 .catalog-nutrition-note { margin: 0 0 12px; font-size: 12px; color: var(--text-secondary); }
 .catalog-nutrition-note summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .catalog-nutrition-note p { margin: 0 0 8px; }
-.dfc-card.is-flipped > :not(.dfc-back) { display: none; }
+.dfc-card.is-flipped > :not(.dfc-back):not(.lf-flip-inner) { display: none; }
 .dfc-back { display: grid; align-content: start; gap: var(--space-3); background: var(--surface); }
 .dfc-back-heading, .dfc-back-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .dfc-back h3, .dfc-back h4, .dfc-back p { margin: 0; }
@@ -257,4 +257,124 @@ body { background-image: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Premium interaction system: one duration, one curve, one surface vocabulary. */
+:root { --lf-transition: 340ms; --lf-ease: cubic-bezier(.22,.78,.28,1); --lf-menu-shadow: 0 8px 26px rgb(15 23 42 / .12); --lf-tint: color-mix(in srgb, var(--hf-brand) 7%, var(--surface)); }
+.lf-origin-menu { position: fixed; z-index: 2100; width: min(280px, calc(100vw - 16px)); overflow: auto; overscroll-behavior: contain; padding: 4px; background: var(--surface); color: var(--text-primary); border: 1px solid var(--border-soft); border-radius: var(--radius-control); box-shadow: var(--lf-menu-shadow); animation: lf-origin-in 180ms var(--lf-ease) both; }
+@keyframes lf-origin-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+.lf-origin-menu .dfc-menuitem { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 10px 12px; text-align: left; white-space: normal; border-radius: 8px; color: var(--text-primary); background: transparent; }
+.lf-origin-menu .dfc-menuitem:hover, .lf-origin-menu .dfc-menuitem:focus-visible { background: var(--surface-muted); }
+.lf-origin-menu .dfc-menuitem--danger { color: var(--danger-text, #b42318); }
+.lf-origin-menu .dfc-menuitem:disabled { opacity: .5; }
+.lf-origin-select .ss-trigger { min-height: 44px; width: 100%; justify-content: space-between; display: flex; align-items: center; gap: 8px; }
+.lf-origin-select-panel .dfc-menuitem { justify-content: space-between; }
+.lf-origin-select-panel [aria-selected=true] { color: var(--hf-brand); background: var(--lf-tint); }
+.lf-origin-select-panel small { color: var(--text-secondary); font-weight: 400; }
+.lf-expand-search { min-width: 44px; flex: 0 1 44px; margin-right: auto; transition: flex-basis var(--lf-transition) var(--lf-ease), flex-grow var(--lf-transition) var(--lf-ease); }
+.lf-expand-search.is-expanded { flex: 1 1 100%; min-width: 0; }
+.phdr-search-row:has(.lf-expand-search.is-expanded) > :not(.lf-expand-search) { display: none !important; }
+.lf-expand-search [hidden] { display: none !important; }
+.lf-search-field { display: flex; align-items: center; gap: 4px; animation: lf-origin-in var(--lf-transition) var(--lf-ease) both; transform-origin: left center; }
+.lf-search-field .phdr-search-input { flex: 1 1 0; width: 100%; padding-left: 36px; }
+.lf-search-field .phdr-search-icon { left: 12px; }
+.lf-search-field .lf-search-cancel { border: 0; background: transparent; flex: 0 0 44px; }
+.lf-alternative-routes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 4px; background: var(--surface-muted); border-radius: var(--radius-control); }
+.lf-alternative-routes button { min-height: 44px !important; padding: 4px; white-space: normal; }
+.lf-alternative-list { display: grid; gap: 4px; max-height: 42vh; overflow: auto; }
+.lf-alternative-list .lf-option { min-height: 44px; }
+
+/* Planning: the desktop grid already shows the week; mobile keeps its day navigator. */
+@media (min-width: 768px) { .planning-context .kitchen-weekday-tabs, .kitchen-week-carousel-dots { display: none !important; } .planning-context:empty { display: none; } }
+.lf-day-assigned { width: 5px; height: 5px; border-radius: 50%; background: currentColor; visibility: hidden; }
+.lf-day-assigned.is-assigned { visibility: visible; }
+.planning-context .kitchen-weekday-tab { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; }
+.lf-swap-handle { touch-action: none; cursor: grab; min-width: 44px; min-height: 44px; background: transparent; border: 0; color: var(--text-secondary); }
+.lf-swap-handle:active { cursor: grabbing; }
+.lf-swap-origin { opacity: .28 !important; }
+.lf-swap-ghost { z-index: 2050; pointer-events: none; box-shadow: var(--lf-menu-shadow) !important; opacity: .96 !important; animation: none !important; transition: none !important; transform-origin: center; will-change: transform; }
+.lf-swap-target { outline: 2px solid var(--hf-brand) !important; outline-offset: -2px; background: var(--lf-tint) !important; transition: transform 200ms var(--lf-ease), background 200ms var(--lf-ease); }
+.kitchen-day-card.lf-swap-target { transform: translateY(8px) scale(.98); }
+.kitchen-week-delete-row { justify-content: flex-end; }
+.kitchen-week-carousel-dot::before { transition: width var(--lf-transition) var(--lf-ease), background var(--lf-transition) var(--lf-ease); }
+@media (max-width: 767px) {
+  .kitchen-week-days { scroll-snap-type: x mandatory; }
+  .kitchen-week-days .kitchen-day-card { animation: none; transition: transform var(--lf-transition) var(--lf-ease), opacity var(--lf-transition) var(--lf-ease); transform: scale(.97); opacity: .65; transform-origin: center; }
+  .kitchen-week-days .kitchen-day-card.is-selected { transform: scale(1); opacity: 1; }
+  .kitchen-week-days .lf-swap-origin { opacity: .28 !important; }
+}
+/* Dinner palette is scoped to the planning view, not a persisted theme change. */
+.kitchen-app:has(.kitchen-dinner-canvas) {
+  --app-bg: #142033; --app-bg-soft: #1b2a40; --surface: #1d2c43; --surface-muted: #26374e; --surface-elevated: #25364e;
+  --text-primary: #f3f6fa; --text-secondary: #c3cfdf; --text-muted: #a7b7cb; --border-soft: #35485f; --border-strong: #536884;
+  --hf-brand: #a6c5f6; --hf-brand-strong: #b6cff7; --hf-brand-rgb: 166,197,246; --nav-active-bg: #304968; --nav-active-text: #e2edff;
+  --chip-active-bg: #375780; --chip-active-text: #f1f6ff; --input-bg: #26374e; --input-border: #536884; --input-text: #f3f6fa; --input-placeholder: #b2c1d5;
+  --button-secondary-bg: #304968; --button-secondary-text: #e2edff; --card-bg: var(--surface); --card-border: var(--border-soft);
+  --surface-glass: #1d2c43; --nav-bg: #1d2c43; --nav-muted-text: #b2c1d5; --modal-bg: #1d2c43; --modal-border: #35485f;
+  --dropdown-bg: #1d2c43; --dropdown-hover-bg: #26374e; --dropdown-selected-bg: #304968; --chip-bg: #26374e; --chip-text: #c3cfdf;
+  --input-focus-bg: #26374e; --input-focus-border: #a6c5f6; --border-focus: #a6c5f6;
+  --button-primary-bg: #375780; --button-primary-text: #f1f6ff; --hf-brand-dark: #a6c5f6; --hf-brand-darker: #b6cff7; --hf-primary: #a6c5f6;
+  --hf-text: var(--text-primary); --hf-muted: var(--text-muted); --hf-bg: var(--app-bg); --hf-surface: var(--surface); --hf-border: var(--border-soft);
+  background: var(--app-bg) !important; color: var(--text-primary); color-scheme: dark;
+}
+.kitchen-app { transition: background-color var(--lf-transition) var(--lf-ease), color var(--lf-transition) var(--lf-ease); }
+.kitchen-dinner-canvas .kitchen-week-header { background-image: radial-gradient(circle at 18% 18%, #d2e3ff70 0 1px, transparent 2px), radial-gradient(circle at 65% 12%, #d2e3ff55 0 1px, transparent 2px), radial-gradient(circle at 42% 72%, #d2e3ff44 0 1px, transparent 2px) !important; }
+.kitchen-dinner-canvas .kitchen-week-header .page-header { background: transparent !important; }
+@media (min-width: 400px) and (max-width: 767px) { .planning-title-actions .phdr-seg svg { display: inline !important; width: 13px; height: 13px; } }
+.kitchen-dinner-canvas .kitchen-button:not(.secondary), .kitchen-dinner-canvas .dc2-empty-cta { background: var(--chip-active-bg) !important; color: var(--chip-active-text) !important; }
+.kitchen-dinner-canvas :is(.dc2-header,.dc2-dish,.dc2-body) { background: transparent !important; color: var(--text-primary); }
+.kitchen-dinner-canvas .dc2-dish-name { color: var(--text-primary); }
+.kitchen-dinner-canvas .wdp-chevron { background: var(--surface) !important; color: var(--text-secondary); }
+.kitchen-app:has(.kitchen-dinner-canvas) .kitchen-ui-bottom-nav { background: var(--nav-bg) !important; color: var(--text-secondary); }
+.kitchen-app:has(.kitchen-dinner-canvas) .lf-reasons button[aria-pressed=true] { background: var(--chip-active-bg); color: var(--chip-active-text); }
+.kitchen-dinner-canvas .phdr-seg.is-active svg { animation: lf-meal-orbit var(--lf-transition) var(--lf-ease); }
+@keyframes lf-meal-orbit { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Grocery confirmation: a real modal, with the original OCR and save flow. */
+.page-header .wdp-today-chip { display: inline-flex; align-items: center; justify-content: center; height: 44px; min-height: 44px; border-radius: var(--radius-control); margin: 0; }
+.page-header .wdp-chevron { min-width: 44px; min-height: 44px; border-radius: var(--radius-control); }
+.hdr-wa-btn, .shopping-header-wa-btn, .kitchen-whatsapp-icon-button { color: var(--hf-brand) !important; }
+.shopping-progress { display: none !important; } /* tab counts are the progress signal */
+.lf-finish-purchase { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 56px; margin: 4px 0 0; }
+.lf-purchase-backdrop { position: fixed; inset: 0; z-index: 2001; display: grid; place-items: center; padding: 16px; background: rgb(15 23 42 / .36); backdrop-filter: blur(7px); animation: lf-fade-in 180ms ease both; }
+body:has(.lf-purchase-backdrop) { overflow: hidden; }
+.lf-purchase-backdrop .shopping-confirm-sheet { width: min(100%, 520px); max-height: calc(100dvh - 32px); margin: 0; padding: 20px; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; color: var(--text-primary); animation: lf-sheet-in var(--lf-transition) var(--lf-ease) both; }
+.lf-purchase-backdrop h3 { margin: 0; }
+.lf-recent-stores { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.lf-recent-stores .phdr-seg { background: var(--surface-muted) !important; min-height: 44px !important; }
+.lf-recent-stores .phdr-seg.is-active { color: var(--chip-active-text) !important; background: var(--chip-active-bg) !important; }
+@keyframes lf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lf-sheet-in { from { transform: translateY(12px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Recipe flip: two faces occupy the same geometry; only ingredients scroll. */
+.dfc-card.lf-flip-card { display: block; min-height: 200px; padding: 0; perspective: 1000px; background: transparent; border: 0; box-shadow: none; transform: none; }
+.dfc-card.lf-flip-card:hover { transform: none; box-shadow: none; }
+.lf-flip-inner { position: relative; display: grid !important; width: 100%; height: 100%; min-height: 200px; transform-style: preserve-3d; transition: transform var(--lf-transition) var(--lf-ease); }
+.lf-flip-card.is-flipped .lf-flip-inner { transform: rotateY(180deg); }
+.lf-flip-front, .lf-flip-back { border: 1px solid var(--border-soft); border-radius: var(--radius-card); backface-visibility: hidden; -webkit-backface-visibility: hidden; min-width: 0; padding: 12px; box-sizing: border-box; }
+.lf-flip-front { display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.lf-flip-back { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; transform: rotateY(180deg); background: var(--lf-tint); overflow: hidden; }
+.lf-flip-back .dfc-back-heading h3 { font-size: 15px; line-height: 1.2; }
+.lf-flip-back .dfc-back-heading { flex: 0 0 auto; }
+.lf-flip-stats { font-size: 12px; color: var(--text-secondary); }
+.lf-flip-ingredients { min-height: 0; overflow: auto; flex: 1 1 auto; overscroll-behavior: contain; }
+.lf-flip-back .dfc-back-actions { margin-top: 0; flex: 0 0 auto; }
+.lf-flip-back .dfc-back-actions button { min-height: 44px; }
+.lf-flip-affordance { min-height: 44px; align-self: flex-end; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--hf-brand); background: transparent; border: 0; padding: 0 4px; }
+.lf-flip-hint:not(.is-flipped) .lf-flip-front { animation: lf-flip-hint 520ms var(--lf-ease) 400ms 1; }
+@keyframes lf-flip-hint { 0%, 100% { transform: rotateY(0); } 45% { transform: rotateY(-7deg); } }
+.prd-icon { background: var(--surface-muted) !important; color: var(--text-secondary) !important; }
+.prd-cat { color: var(--text-secondary) !important; }
+.prd-cat-dot { background: currentColor !important; }
+.pk2-cta.is-primary, .pk2-cta.is-owned { color: var(--hf-brand) !important; background: var(--lf-tint) !important; border: 1px solid var(--border-soft) !important; box-shadow: none; }
+.pk2-cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pk2-more, .pk2-cta { min-height: 44px; min-width: 0; width: 100%; height: auto; padding: 8px 6px; font-size: 13px; line-height: 1.2; border-radius: var(--radius-control); white-space: normal; overflow-wrap: anywhere; }
+.pk2-more { color: var(--text-primary); background: var(--surface); border: 1px solid var(--border-soft); }
+@media (max-width: 520px) { .pk2-cta-row { grid-template-columns: minmax(0,1fr); } .lf-flip-back .dfc-back-actions { gap: 4px; } }
+@media (prefers-reduced-motion: reduce) {
+  .lf-flip-card.is-flipped .lf-flip-inner, .lf-flip-back { transform: none !important; }
+  .lf-flip-card:not(.is-flipped) .lf-flip-back, .lf-flip-card.is-flipped .lf-flip-front { visibility: hidden; }
+  .lf-flip-card.is-flipped .lf-flip-back { animation: lf-fade-in 100ms linear !important; }
+  .kitchen-week-days .kitchen-day-card, .lf-swap-target { transform: none !important; }
+  .lf-flip-hint .lf-flip-front { animation: none !important; }
 }

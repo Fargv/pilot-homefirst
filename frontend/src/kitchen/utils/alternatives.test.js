@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternatives } from "./alternatives.js";
+import { alternatives, alternativePools } from "./alternatives.js";
 import { getActiveSteps, progressLabelFor } from "../components/tour/guidedTourSteps.js";
 
 const dishes = new Map([
@@ -28,4 +28,16 @@ test("la guía breve tiene bienvenida y tres pistas sin obligar a modificar dato
 test("agrupa variantes de boloñesa sin mezclar versiones vegetarianas",()=>{
   const map=new Map([["a",{name:"Pasta boloñesa"}],["b",{name:"Spaghetti Bolognese"}],["c",{name:"Pasta boloñesa vegetal"}]]);
   assert.equal(alternatives([...map.keys()],map,"taste").length,2);
+});
+test("manual search and unrestricted draw preserve meal, active state and random opt-outs", () => {
+  const list = [
+    {_id:"current",name:"Tortilla"}, {_id:"one",name:"Atún"}, {_id:"two",name:"Lasaña",allowRandom:false},
+    {_id:"three",name:"Ensalada",isDinner:true}, {_id:"four",name:"Arroz",active:false}, {_id:"five",name:"Guiso",special:true}, {_id:"six",name:"Pan",sidedish:true}
+  ];
+  const dishes = new Map(list.map(d => [d._id,d])); dishes.set("alias", list[1]);
+  const result = alternativePools(dishes,"current","lunch","atun");
+  assert.deepEqual(result.own.map(d => d._id),["one"]);
+  assert.deepEqual(result.random.map(d => d._id),["one"]);
+  assert.deepEqual(alternativePools(dishes,"current","lunch").own.map(d => d._id),["one","two","five"]);
+  assert.deepEqual(alternativePools(dishes,"current","dinner").random.map(d => d._id),["three"]);
 });

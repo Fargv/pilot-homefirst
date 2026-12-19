@@ -12,6 +12,7 @@ function CloseIcon() {
   );
 }
 import PageHeader from "../components/PageHeader.jsx";
+import ExpandableSearch from "../components/ui/ExpandableSearch.jsx";
 import { apiRequest, createCheckoutSession } from "../api.js";
 import { catalogQuery, createSyncedApi, fetchCached } from "../queryClient.js";
 
@@ -537,6 +538,7 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
           </div>
         ) : null}
         <div className="pk2-cta-row" onClick={(event) => event.stopPropagation()}>
+          <button type="button" className="pk2-more" onClick={() => onOpenDetail(pack)} aria-label={`Ver platos de ${pack.title}`}>Ver platos</button>
           <button
             type="button"
             className={`pk2-cta ${cta.className}`}
@@ -544,15 +546,6 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
             disabled={Boolean(cta.disabled) || loading}
           >
             {cta.label}
-          </button>
-          <button
-            type="button"
-            className="pk2-more"
-            onClick={() => onOpenDetail(pack)}
-            aria-label={`Ver detalles de ${pack.title}`}
-            title="Ver detalles"
-          >
-            ›
           </button>
         </div>
       </div>
@@ -1153,22 +1146,7 @@ export default function CatalogPage() {
           }
           footer={
             <div className="phdr-search-row">
-              <div className="phdr-search-wrap">
-                <span className="phdr-search-icon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="m21 21-4.3-4.3" />
-                  </svg>
-                </span>
-                <input
-                  type="search"
-                  className="phdr-search-input"
-                  placeholder="Buscar recetas o packs"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  aria-label="Buscar packs"
-                />
-              </div>
+              <ExpandableSearch value={search} onChange={setSearch} label="Buscar packs" placeholder="Buscar recetas o packs" />
               <button
                 type="button"
                 className="phdr-icon-btn"

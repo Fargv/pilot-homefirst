@@ -32,3 +32,12 @@ export function alternatives(ids, dishes, mode, query) {
     return true;
   });
 }
+
+export function alternativePools(dishes, currentId, mealType, search = "") {
+  const distinct = new Map([...dishes.values()].filter(dish => dish?._id).map(dish => [String(dish._id), dish]));
+  const eligible = [...distinct.values()].filter(dish => String(dish._id) !== String(currentId) && dish.active !== false && !dish.sidedish && !dish.isArchived && !dish.deletedAt && Boolean(dish.isDinner) === (mealType === "dinner"));
+  return {
+    own: eligible.filter(dish => clean(dish.name).includes(clean(search))),
+    random: eligible.filter(dish => dish.allowRandom !== false && !dish.special),
+  };
+}
