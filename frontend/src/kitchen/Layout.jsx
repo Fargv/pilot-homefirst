@@ -8,8 +8,6 @@ import { getUserColorById } from "./utils/userColors.js";
 import { getUserInitialsFromProfile } from "./utils/userInitials.js";
 import lunchfyIcon from "../assets/brand/Lunchfy_icon.png";
 import lunchfyLogo from "../assets/brand/Lunchfy_logo1.png";
-import OnboardingBanner from "./components/onboarding/OnboardingBanner.jsx";
-import WeeklyChallengeCard from "./components/weekly/WeeklyChallengeCard.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 import { useWeeklyChallenge } from "./contexts/WeeklyChallengeContext.jsx";
 import MilestoneToast from "./components/rewards/MilestoneToast.jsx";
@@ -593,21 +591,11 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
         ) : (
           <div className="kitchen-user-placeholder" />
         )}
-        mobileExtra={(
-          <div className="kitchen-mobile-progress-stack">
-            <OnboardingBanner suppressEvents closeOnRouteChange />
-            <WeeklyChallengeCard closeOnRouteChange mobileSheet />
-          </div>
-        )}
       />
       {betaProEvent && subscriptionsEnabled === true ? (
         <BetaProUnlockedModal onDismiss={dismissBetaProEvent} />
       ) : null}
       <div className={`kitchen-container hf-page-enter ${containerClassName}`.trim()}>
-        <div className="kitchen-main-progress-stack">
-          <OnboardingBanner />
-          <WeeklyChallengeCard />
-        </div>
         {children}
       </div>
       <BottomNav links={bottomNavLinks} onNavigate={onNavigate} onPrefetch={prefetchRoute} />

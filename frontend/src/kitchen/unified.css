@@ -6,12 +6,19 @@
   --shadow-minimal: 0 1px 2px rgba(20,24,31,.04);
   --fs-screen: clamp(1.35rem, 3vw, 1.65rem); --fs-section: 1.05rem;
   --fs-body: .9375rem; --fs-secondary: .8125rem; --fs-caption: .75rem;
+  --content-max: 1190px; --page-gutter: 24px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 html, body, #root { background: var(--app-bg); color: var(--text-primary); }
 body, button, input, select, textarea { font-family: inherit; }
 body { background-image: none !important; }
+.kitchen-container {
+  width: min(var(--content-max), calc(100% - (2 * var(--page-gutter)))) !important;
+  max-width: var(--content-max) !important;
+  margin: 20px auto 0 !important;
+  padding: 0 0 80px !important;
+}
 
 /* One shape and one elevation vocabulary. */
 .kitchen-card, .settings-block, .settings-section-group, .catalog-pack-card,
@@ -34,8 +41,9 @@ body { background-image: none !important; }
 /* Compact fixed header shared by all primary views. */
 .page-header, .kitchen-week-header {
   position: sticky !important; top: var(--kitchen-topbar-height, 64px); z-index: 36;
-  margin: 0 calc(-1 * var(--space-4)) var(--space-3) !important;
-  padding: var(--space-3) var(--space-4) !important;
+  width: 100% !important;
+  margin: 0 0 var(--space-4) !important;
+  padding: var(--space-4) !important;
   border: 0 !important; border-bottom: 1px solid var(--border-soft) !important;
   border-radius: 0 !important; box-shadow: none !important;
   background: var(--surface) !important; backdrop-filter: none !important;
@@ -54,16 +62,22 @@ body { background-image: none !important; }
 .phdr-search-wrap { border: 1px solid var(--input-border) !important; background: var(--input-bg) !important; box-shadow: none !important; }
 
 /* Planning puts the days first. */
+.kitchen-week-controls, .kitchen-week-mobile-frame { width: 100% !important; }
+.kitchen-week-controls { gap: var(--space-3) !important; margin: 0 !important; }
 .kitchen-week-content, .shopping-week-content { margin-top: 0 !important; }
 .kitchen-week-grid, .kitchen-week-days, .kitchen-week-carousel { gap: var(--space-3) !important; }
 .kitchen-day-card { padding: var(--space-4) !important; min-height: 0 !important; }
 .kitchen-day-card :is(h2,h3), .kitchen-day-name { color: var(--text-primary) !important; }
 .kitchen-week-fab, .kitchen-fab { display: none !important; }
 .kitchen-empty-slot, .kitchen-day-empty { min-height: 72px !important; padding: var(--space-3) !important; border: 0 !important; background: var(--surface-muted) !important; }
+.kitchen-card.kitchen-day-card.dc2 { min-height: 0 !important; height: auto !important; padding: 0 !important; }
+.kitchen-card.kitchen-day-card.dc2.is-empty .dc2-empty { flex: 0 0 auto; padding: 8px 16px 14px; }
+.kitchen-card.kitchen-day-card.dc2.is-empty .dc2-empty-zone { min-height: 44px; margin: 4px 0 8px; }
+.kitchen-card.kitchen-day-card.dc2.is-empty.lf-past .dc2-empty-zone { display: none; }
 
 /* Shopping list starts immediately, stays dense, and uses one progress cue. */
-.shopping-page-shell { margin-top: 0 !important; }
-.shopping-main-card { padding: var(--space-2) var(--space-3) !important; }
+.shopping-page-shell { margin: 0 !important; padding-bottom: var(--space-4) !important; }
+.shopping-main-card { width: 100% !important; max-width: none !important; padding: var(--space-3) !important; }
 .shopping-category-card { padding: var(--space-2) var(--space-3) !important; border-left: 0 !important; }
 .shopping-item-flat { min-height: 52px !important; padding: 4px 0 !important; border-bottom: 1px solid var(--border-soft) !important; box-shadow: none !important; }
 .shopping-item-flat:last-child { border-bottom: 0 !important; }
@@ -73,9 +87,11 @@ body { background-image: none !important; }
 .shopping-progress { margin: 4px 0 !important; }
 .shopping-day-filter:has(.shopping-day-options > :only-child), .shopping-budget-pill-bar:empty { display: none !important; }
 .hf-toast:has([data-shopping-toast]), .shopping-item-toast { display: none !important; }
+.lf-local { width: 100%; max-width: none !important; margin: var(--space-3) 0 80px !important; padding: 0 var(--space-3) !important; }
 
 /* Kitchen and catalogue read as a library. */
 .dishes-grid, .catalog-grid { gap: var(--space-3) !important; }
+.kitchen-dishes-page, .catalog-page, .settings-page { width: 100% !important; }
 .kitchen-dish-card, .catalog-pack-card { overflow: clip; }
 .dfc-card { position: relative; cursor: pointer; min-height: 220px; }
 .dfc-card.is-flipped > :not(.dfc-back) { visibility: hidden; }
@@ -104,7 +120,9 @@ body { background-image: none !important; }
 .settings-profile-progress { margin: var(--space-2) 0 0; color: var(--text-secondary); font-size: var(--fs-caption); }
 
 /* Gamification stays subordinate to the profile. */
-.onboarding-banner, .onboarding-panel, .weekly-challenge-card:not(.settings-panel *) { display: none !important; }
+.kitchen-main-progress-stack, .kitchen-mobile-progress-stack,
+.onboarding-guide-slim, .onboarding-guide-card,
+.weekly-challenge-slim, .weekly-challenge-card:not(.settings-panel *) { display: none !important; }
 .kitchen-user-avatar { position: relative; }
 .kitchen-user-avatar, .settings-header-avatar { background: var(--surface-muted) !important; color: var(--hf-brand) !important; }
 .kitchen-brand-link img, .landing-logo img { filter: grayscale(1) contrast(1.15); }
@@ -118,7 +136,9 @@ body { background-image: none !important; }
 .landing-page :is(a,button), .landing-shell :is(a,button) { box-shadow: none !important; }
 
 @media (max-width: 760px) {
-  .kitchen-container, .catalog-page, .settings-page { padding-inline: var(--space-4) !important; }
+  :root { --page-gutter: 12px; }
+  .kitchen-container { margin-top: var(--space-2) !important; padding-bottom: 88px !important; }
+  .catalog-page, .settings-page { padding-inline: 0 !important; }
   .page-header, .kitchen-week-header { top: 0 !important; }
   .page-header-controls { align-items: center !important; flex-wrap: nowrap !important; }
   .page-header-controls-left, .page-header-controls-right { min-width: 0; }
@@ -130,6 +150,10 @@ body { background-image: none !important; }
   .shopping-tabs-compact .phdr-seg { padding-inline: 8px !important; }
   .shopping-main-card { margin-top: 0 !important; }
   .kitchen-day-card { scroll-margin-top: 118px; }
+}
+
+@media (min-width: 761px) {
+  .kitchen-week-days { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; align-items: start !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
