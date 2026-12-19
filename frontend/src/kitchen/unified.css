@@ -619,6 +619,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .dc2-back-meta { flex: 0 0 auto; color: #667085; font-size: 12px; }
 .dc2-back-actions { display: flex; gap: 8px; flex: 0 0 auto; margin-top: 10px; }
 .dc2-back-actions button { min-height: 44px; border-radius: 13px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.kitchen-card.kitchen-day-card.dc2 .dc2-back-actions button svg { display: block; flex: 0 0 16px; width: 16px !important; height: 16px !important; max-width: 16px; }
 .dc2-back-recipe { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 6px; border: 1px solid #2456c8; background: #2456c8; color: #fff; }
 .dc2-back-return { flex: 0 0 90px; border: 1px solid #d7dfeb; background: transparent; color: #475569; }
 .kitchen-card.kitchen-day-card.dc2.is-dinner-mode {
