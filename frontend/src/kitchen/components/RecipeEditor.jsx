@@ -35,7 +35,6 @@ const TIPTAP_EXTENSIONS = [
 const APP_COLORS = [
   { label: "Índigo", value: "#4338ca" },
   { label: "Rojo", value: "#ef4444" },
-  { label: "Naranja", value: "#f97316" },
   { label: "Amarillo", value: "#eab308" },
   { label: "Verde", value: "#22c55e" },
   { label: "Cyan", value: "#06b6d4" },

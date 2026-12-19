@@ -582,20 +582,6 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
                       Oscuro
                     </button>
                   </div>
-                  {canUsePremiumThemes ? (
-                    <button
-                      type="button"
-                      className="kitchen-user-menu-customize"
-                      onClick={() => { navigate("/kitchen/configuracion?section=preferencias"); onNavigate(); }}
-                    >
-                      <span className="kitchen-user-menu-customize-swatches" aria-hidden="true">
-                        <span style={{ background: appTheme.anchors.primary }} />
-                        <span style={{ background: appTheme.anchors.secondary }} />
-                      </span>
-                      Personalizar tema
-                      <span className="kitchen-user-menu-customize-arrow" aria-hidden="true">→</span>
-                    </button>
-                  ) : null}
                 </div>
                 <button type="button" role="menuitem" onClick={onLogout}>
                   <LogoutIcon className="kitchen-user-menu-icon" />

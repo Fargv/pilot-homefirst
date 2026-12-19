@@ -4,6 +4,7 @@ import { ClerkProvider } from "@clerk/react";
 import "./font.css";
 import { esES } from "@clerk/localizations";
 import "./kitchen/refinements.css";
+import "./kitchen/unified.css";
 import App from "./App.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 
