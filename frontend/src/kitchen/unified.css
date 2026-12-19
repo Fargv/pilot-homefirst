@@ -755,5 +755,5 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front :is(.dc2-dish,.dc2-actions) { pointer-events: auto; }
 .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-back { pointer-events: none; }
 .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-stage.is-flipped .dc2-flip-back { pointer-events: auto; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 116px; }
-@media (max-width: 767px) { .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 116px; } }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 132px; }
+@media (max-width: 767px) { .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 132px; } }
