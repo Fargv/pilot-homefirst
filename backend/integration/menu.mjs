@@ -61,6 +61,29 @@ test("personal and shared preferences, joint generation, scaling and household b
     assert.equal(changed.status,200,changed.error);
     await checkAmount(150*(2+extraGuests));
   }
+  await t.test("a failed rebuild survives reload and a retry is idempotent", async()=>{
+    const db=mongoose.connection.db;
+    // A real server-side validation error, isolated to the ephemeral integration database.
+    assert.equal(db.databaseName,name);
+    const collMod=KitchenShoppingList.collection.name;
+    const path="/shopping/2032-01-05";
+    await db.command({collMod,validator:{pendingRebuild:{$exists:true}}});
+    try {
+      const changed=await send(a,date,"PUT",{extraGuests:4});
+      assert.equal(changed.status,200);
+      assert.match(changed.warning,/lista de compra/);
+      await checkAmount(300);
+    } finally { await db.command({collMod,validator:{}}); }
+    assert.equal((await send(b,path,"GET")).needsRebuild,true);
+    for(let i=0;i<2;i++){
+      const retry=await send(b,path+"/rebuild","POST",{});
+      assert.equal(retry.needsRebuild,false);
+      await checkAmount(900);
+      assert.equal(retry.list.items.filter(i=>i.canonicalName==="arroz").length,1);
+    }
+    await send(a,date,"PUT",{extraGuests:0});
+    await checkAmount(300);
+  });
   const leftover = await send(a,date+"?mealType=dinner","PUT",{isLeftovers:true,leftoversSourceDate:"2032-01-05",leftoversSourceMealType:"lunch",leftoversSourceDishId:rice.id});
   assert.equal(leftover.status,200,leftover.error);
   await checkAmount(600);

@@ -56,7 +56,7 @@ export function getRecipeBaseServings(recipeOrDish) {
 }
 
 export function getInitialServings({ recipe, dish, plannedMeal, context } = {}) {
-  const baseServings = getRecipeBaseServings(recipe || dish);
+  const baseServings = getRecipeBaseServings(recipe ? { ...dish, recipe } : dish);
   if (context === "planning" || context === "week") {
     return (
       asPositiveNumber(plannedMeal?.servings) ??

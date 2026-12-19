@@ -9,7 +9,7 @@ import { KitchenDishCategory } from "../models/KitchenDishCategory.js";
 import { CatalogPack } from "../models/CatalogPack.js";
 import { normalizeIngredientList, normalizeIngredientName } from "../utils/normalize.js";
 import { KitchenWeekPlan } from "../models/KitchenWeekPlan.js";
-import { getWeekStart } from "../utils/dates.js";
+import { currentMadridWeek } from "../utils/dates.js";
 import { requireAuth } from "../middleware.js";
 import { getEffectiveHouseholdId, getOptionalHouseholdId, handleHouseholdError } from "../householdScope.js";
 import {
@@ -125,7 +125,7 @@ async function rebuildFutureShoppingListsSafe({ householdId, dishId, masterId, c
 
 async function unassignDishFromCurrentAndFutureWeeks({ householdId, dishId }) {
   if (!householdId || !dishId) return { affectedWeeks: 0, changedDays: 0 };
-  const currentWeekStart = getWeekStart(new Date());
+  const currentWeekStart = currentMadridWeek();
   const plans = await KitchenWeekPlan.find({
     householdId,
     weekStart: { $gte: currentWeekStart },
@@ -214,7 +214,7 @@ async function repointDishInPlans({ householdId, fromDishId, toDishId }) {
 async function rebuildFutureShoppingLists({ householdId, dishId, masterId }) {
   if (!householdId || !dishId) return;
 
-  const currentWeekStart = getWeekStart(new Date());
+  const currentWeekStart = currentMadridWeek();
   const plans = await KitchenWeekPlan.find({
     householdId,
     weekStart: { $gte: currentWeekStart },

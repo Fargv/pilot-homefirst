@@ -342,6 +342,8 @@ export default function ShoppingPage() {
     };
   }, []);
   const [deviceEnabled, setDeviceEnabled] = useState(false);
+  const [needsRebuild,setNeedsRebuild] = useState(false);
+  const [rebuilding,setRebuilding] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   useEffect(() => {
     deviceList().then(db => setDeviceEnabled(Boolean(db.currentScope()) && db.currentScope() === db.scopeOf(user)))
@@ -461,6 +463,7 @@ export default function ShoppingPage() {
     const recent=preferences.recent || [];
     setPrefs(preferences);
     const rank=store=>recent.includes(store._id)?recent.indexOf(store._id):recent.length;
+    setNeedsRebuild(Boolean(reconciledData?.needsRebuild));
     setStores([...nextStores].sort((a,b)=>rank(a)-rank(b)));
     setBudgetFeatureEnabled(nextBudgetFeatureEnabled);
     setBudget(nextBudget);
@@ -1239,6 +1242,19 @@ export default function ShoppingPage() {
         {offline && <p role="status">Sin conexión. {deviceEnabled
           ? <a href={"/compra-offline.html?week=" + weekStart}>Seguir comprando en la copia local</a>
           : "Vuelve a conectarte para modificar la lista."}</p>}
+        {needsRebuild && <div role="alert" className="kitchen-alert error">
+          El menú cambió y la lista puede estar desactualizada.
+          <button type="button" className="kitchen-button secondary" disabled={offline || rebuilding}
+            onClick={async ()=>{
+              setRebuilding(true);
+              try {
+                const data=await shoppingWrites(()=>apiSync("/api/kitchen/shopping/"+weekStart+"/rebuild",{method:"POST"}));
+                if (data && activeWeekRef.current===weekStart) applyPayload(data);
+              } catch (error) {
+                if (activeWeekRef.current===weekStart) pushToast({type:"error",message:error.message || "No se pudo actualizar la lista."});
+              } finally {setRebuilding(false);}
+            }}>{rebuilding ? "Actualizando…" : "Actualizar lista"}</button>
+        </div>}
         {syncMessage && <p role="status">{syncMessage}</p>}
         {Number.isFinite(pendingCount) && pendingCount + (purchasedCount || 0) > 0 ? (
           <div

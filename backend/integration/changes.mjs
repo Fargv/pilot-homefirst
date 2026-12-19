@@ -66,4 +66,15 @@ test("concurrent grants, replays, reductions and independent shopping counts", a
     assert.deepEqual([String(after.itemId),after.quantity,after.unit,after.status,String(after.purchasedBy),after.occurrences],
       [String(pan.itemId),350,"g","purchased",String(actor),3]);
   });
+
+  await t.test("concurrent household increments survive a weekly rebuild",async()=>{
+    const current=await KitchenShoppingList.findById(list.id);
+    const extra=current.items.create({source:"manual",displayName:"Peras",canonicalName:"peras",occurrences:1});
+    current.items.push(extra);
+    await current.save();
+    await Promise.all([rebuildShoppingList(week,home.id),...Array.from({length:15},()=>changeOccurrences(home.id,week,extra.itemId,1))]);
+    const after=await KitchenShoppingList.findById(list.id);
+    assert.equal(after.items.find(item=>String(item.itemId)===String(extra.itemId)).occurrences,16);
+    assert.equal(after.pendingRebuild,undefined);
+  });
 });

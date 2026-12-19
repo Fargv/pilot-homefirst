@@ -77,3 +77,7 @@ test("derives base and initial servings consistently", () => {
   assert.equal(getInitialServings({ recipe: smokeRecipe, plannedMeal: { servings: 5 }, context: "week" }), 5);
   assert.equal(getInitialServings({ recipe: smokeRecipe, context: "catalog" }), 4);
 });
+
+test("a legacy dish keeps its explicit base even when a separate recipe is passed",()=>{
+  assert.equal(getInitialServings({dish:{baseServings:2},recipe:{ingredients:[]}}),2);
+});

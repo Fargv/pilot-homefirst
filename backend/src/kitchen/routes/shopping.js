@@ -328,6 +328,7 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
   return {
     list,
     stores,
+    needsRebuild: Boolean(list.pendingRebuild),
     receiptPreferences: preferences(history,storeById),
     budget,
     featureAvailability: {
@@ -462,7 +463,8 @@ async function addShoppingItem(req, res) {
 
     const normalizedCanonicalName = normalizeIngredientName(ingredient.canonicalName || ingredient.name);
     const existingItem = list.items.find((current) =>
-      current.status === "pending" && current.ingredientId && String(current.ingredientId) === String(ingredient._id)
+      current.status === "pending" && current.source !== "plan" && !current.fromDishes?.length &&
+      current.ingredientId && String(current.ingredientId) === String(ingredient._id)
     );
 
     if (existingItem) {

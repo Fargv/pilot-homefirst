@@ -34,6 +34,7 @@ const KitchenShoppingListSchema = new mongoose.Schema(
   {
     weekStart: { type: Date, required: true },
     householdId: { type: mongoose.Schema.Types.ObjectId, ref: "Household", index: true },
+    pendingRebuild: { type: mongoose.Schema.Types.ObjectId, default: undefined },
     items: { type: [ShoppingItemSchema], default: [] }
   },
   { timestamps: true }

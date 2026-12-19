@@ -51,10 +51,15 @@ function shouldIncludeSideInShopping(day) {
   return day?.mealType === "dinner" ? false : true;
 }
 
-export async function ensureShoppingList(weekStartDate, effectiveHouseholdId) {
+export async function ensureShoppingList(weekStartDate, effectiveHouseholdId, rebuildId = null) {
+  if (!rebuildId) {
+    const existing = await KitchenShoppingList.findOne(buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate }));
+    if (existing) return existing;
+  }
   return KitchenShoppingList.findOneAndUpdate(
     buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate }),
     {
+      ...(rebuildId ? { $set: { pendingRebuild: rebuildId } } : {}),
       $setOnInsert: {
         weekStart: weekStartDate,
         householdId: effectiveHouseholdId,
@@ -376,33 +381,32 @@ export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdI
 }
 
 export async function rebuildShoppingList(weekStartDate, effectiveHouseholdId) {
-  const fallbackCategory = await ensureDefaultCategory({ Category, householdId: effectiveHouseholdId });
-  const list = await ensureShoppingList(weekStartDate, effectiveHouseholdId);
-  const builtItems = await buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, list.items);
-  const resolvedBuiltItems = await resolveShoppingItemIngredientData(builtItems, effectiveHouseholdId, {
-    fallbackCategoryId: fallbackCategory?._id || null
-  });
-
-  const rebuiltItems = mergeRebuiltShoppingItems(
-    resolvedBuiltItems.resolvedItems,
-    list.items,
-    fallbackCategory?._id || null
-  );
-
-  const { valid } = filterValidShoppingItems(rebuiltItems, "rebuildShoppingList");
-  const updatedList = await KitchenShoppingList.findOneAndUpdate(
-    buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate }),
-    {
-      $set: { items: valid },
-      $setOnInsert: {
-        weekStart: weekStartDate,
-        householdId: effectiveHouseholdId
-      }
-    },
-    { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
-  );
-
-  return updatedList || list;
+  // Claim the rebuild before doing any work. The marker survives process failure.
+  const ticket = new mongoose.Types.ObjectId();
+  let list = await ensureShoppingList(weekStartDate, effectiveHouseholdId, ticket);
+  const fallback = await ensureDefaultCategory({ Category, householdId: effectiveHouseholdId });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const previous = list.items.map(row => row.toObject());
+    const built = await buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, previous);
+    const resolved = await resolveShoppingItemIngredientData(built, effectiveHouseholdId, {
+      fallbackCategoryId: fallback?._id || null
+    });
+    const merged = mergeRebuiltShoppingItems(resolved.resolvedItems, previous, fallback?._id || null);
+    const { valid } = filterValidShoppingItems(merged, "rebuildShoppingList");
+    const updated = await KitchenShoppingList.findOneAndUpdate(
+      { _id: list._id, householdId: effectiveHouseholdId, pendingRebuild: ticket,
+        __v: list.__v ?? null, updatedAt: list.updatedAt },
+      { $set: { items: valid }, $unset: { pendingRebuild: 1 }, $inc: { __v: 1 } },
+      { returnDocument: "after" }
+    );
+    if (updated) return updated;
+    // Another shopper may have changed quantities or bought something in the meantime.
+    list = await KitchenShoppingList.findOne({ _id: list._id, householdId: effectiveHouseholdId });
+    if (!list) break;
+    if (!list.pendingRebuild) return list;
+    if (!ticket.equals(list.pendingRebuild)) break;
+  }
+  throw new Error("La lista cambió durante la actualización. Vuelve a intentarlo.");
 }
 
 export async function repairShoppingListItems(list, effectiveHouseholdId, options = {}) {
@@ -422,12 +426,10 @@ export async function repairShoppingListItems(list, effectiveHouseholdId, option
   const generatedIds = list.items.some(item => item.$isDefault?.("itemId"));
   const changed = generatedIds || resolved.changed || filteredCount > 0 || changedByCount;
   if (changed) {
-    await KitchenShoppingList.findOneAndUpdate(
-      buildScopedFilter(effectiveHouseholdId, { weekStart: list.weekStart }),
-      { $set: { items: valid } },
-      { returnDocument: "after" }
-    );
+    list.$where = { ...list.$where, updatedAt: list.updatedAt, householdId: effectiveHouseholdId };
     list.items = valid;
+    list.increment();
+    await list.save();
   }
 
   return { changed, filteredCount };
