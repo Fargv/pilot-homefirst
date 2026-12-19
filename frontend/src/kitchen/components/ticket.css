@@ -1,0 +1,66 @@
+#finish-shopping { scroll-margin-top: 5rem; gap: .75rem; min-width: 0; }
+#finish-shopping h3 { margin: 0; }
+#finish-shopping .lf-ticket {
+  margin: 0; padding: 0; background: transparent; gap: .5rem;
+  font-size: .92rem; line-height: 1.45;
+}
+.lf-ticket small { font-size: .84rem; color: var(--hf-muted); }
+.lf-ticket progress { width: 100%; height: 8px; accent-color: var(--hf-brand,#334d86); }
+.ticket-status:empty { display: none; }
+.ticket-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.ticket-actions button, .ticket-camera button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  border: none; background: transparent; color: inherit; font: inherit; font-weight: 600;
+  min-height: 44px; min-width: 44px; border-radius: .875rem; padding: .5rem; cursor: pointer;
+}
+.ticket-actions:not(.reviewed) .ticket-upload, .ticket-actions:not(.reviewed) .ticket-snap {
+  width: 100%; min-height: 54px; color: #fff; background: #204e53;
+}
+.ticket-actions .ticket-snap { display: none; }
+.ticket-actions button:hover { filter: brightness(1.12); }
+.ticket-actions button:focus-visible, .ticket-camera button:focus-visible { outline: 3px solid currentColor; outline-offset: -5px; }
+.ticket-actions.reviewed { font-size: .85rem; }
+.ticket-result { display: flex; gap: .75rem; align-items: center; }
+.ticket-result strong { display: block; font-size: 1rem; }
+.ticket-check { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 50%; background: #d3f6e5; color: #135c46; }
+.lf-ticket summary { display: flex; align-items: center; cursor: pointer; font-size: .86rem; text-decoration: underline; }
+.lf-ticket details label { display: grid; }
+.ticket-hint { display: block; font-size: .8rem; font-weight: 400; }
+button.kitchen-button:has(.ticket-hint) { flex-direction: column; gap: 2px; height: auto; min-height: 60px; }
+@media (pointer:coarse), (max-width: 760px) {
+  .ticket-actions .ticket-snap { display: inline-flex; }
+  .ticket-actions:not(.reviewed) .ticket-upload { min-height: 44px; background: transparent; color: inherit; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .ticket-check { animation: ticket-done .36s ease-out; }
+  @keyframes ticket-done { from { transform: scale(.65); opacity: .3 } 62% { transform: scale(1.12) } }
+}
+html:has(.ticket-camera[open]) { overflow: hidden; }
+dialog.ticket-camera[open] {
+  position: fixed; inset: 0; margin: auto; box-sizing: border-box;
+  width: min(100%,36rem); height: 100vh; height: 100dvh; max-width: 100%; max-height: 100%;
+  border: 0; background: #102125; color: white; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  display: grid; grid-template-rows: auto minmax(120px,1fr) auto auto;
+}
+.ticket-camera::backdrop { background: #0c171c; }
+.ticket-camera header, .ticket-camera footer { display: flex; align-items: center; padding: .5rem 1rem; justify-content: space-between; }
+.ticket-camera footer { display: grid; grid-template-columns: 1fr auto 1fr; padding-bottom: 1rem; }
+.ticket-camera footer button:first-child { flex-direction: column; font-size: .85rem; justify-self: start; }
+.ticket-camera p { text-align: center; padding: .75rem 1rem; margin: 0; font-size: .93rem; line-height: 1.4; }
+.ticket-camera .ticket-shutter { width: 68px; height: 68px; background: #fff; border-radius: 50%; border: 4px solid #102125; outline: 2px solid white; }
+.ticket-camera .ticket-shutter:focus-visible { outline: 4px solid #74ffd9; outline-offset: 2px; }
+.ticket-shutter:disabled { opacity: .45; }
+.ticket-view { position: relative; overflow: hidden; }
+.ticket-view video { width: 100%; height: 100%; object-fit: cover; }
+.ticket-guide {
+  position: absolute; inset: 8% 12%; border: 2px solid #b9ffe2;
+  box-shadow: 0 0 0 100vmax #08151799; border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+}
+.ticket-guide span { background: #12282c; padding: .2rem .65rem; border-radius: 16px; font-size: .8rem; transform: translateY(-55%); }
+.ticket-guide span:last-child { transform: translateY(55%); }
+.ticket-result b { display: block; font-size: 1.08rem; margin-top: .25rem; overflow-wrap: anywhere; }
+.ticket-result > div { min-width: 0; }
+#finish-shopping .lf-ticket:has(.ticket-result) { gap: 0; }
+#finish-shopping .ticket-result { margin-bottom: .25rem; }
+#finish-shopping .ticket-actions.reviewed button { padding-inline: .25rem; }

@@ -46,20 +46,27 @@ export function needsSecondPass(text) {
   return /\bcambio\s+\d+[.,](?!\d{2}\b)\d+/i.test(text);
 }
 
-export async function readReceipt(url,crop=0,angle=0,prefs={}) {
+export async function readReceipt(url,crop=0,angle=0,prefs={},report=()=>{}) {
   const {canvas,qr}=await prepare(url,crop,angle);
   const fiscal=parseQR(qr);
   const summary=fiscal && parseReceipt({qr},prefs);
   if (summary?.store) return summary;
   let worker;
+  let second = false;
+  report("Preparando el lector…");
   try {
     const {createWorker}=await import("tesseract.js");
-    worker=await createWorker("spa",1,{workerPath:"/ocr/worker.min.js",corePath:"/ocr/tesseract-core-lstm.wasm.js",langPath:location.origin+"/ocr",workerBlobURL:false});
+    worker=await createWorker("spa",1,{workerPath:"/ocr/worker.min.js",corePath:"/ocr/tesseract-core-lstm.wasm.js",langPath:location.origin+"/ocr",workerBlobURL:false,
+      logger: ({status,progress}) => {
+        if (status === "recognizing text") report(second ? "Comprobando el total…" : "Leyendo el ticket…", progress);
+      }});
     await worker.setParameters({tessedit_pageseg_mode:"6"});
     const {data}=await worker.recognize(canvas);
     let text=data.text;
     // An extra or missing decimal in the change line can invalidate cash reconciliation.
     if (!crop && !fiscal && needsSecondPass(text)) {
+      second=true;
+      report("Comprobando el total…");
       const retry=await prepare(url,.04,angle);
       const again=await worker.recognize(retry.canvas);
       const change=again.data.text.match(/cambio\s+\d+[.,]\d{2}\b/i);
