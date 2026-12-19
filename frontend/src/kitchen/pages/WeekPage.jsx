@@ -1,3 +1,4 @@
+import HoldToConfirm from "../components/ui/HoldToConfirm.jsx";
 import Delayed from "../components/Delayed.jsx";
 import { getRecipeBaseServings, displayIngredientQuantity } from "../utils/recipeScaling.js";
 import { usePillGlide } from "../hooks/usePillGlide.js";
@@ -7,7 +8,7 @@ import OriginSelect from "../components/ui/OriginSelect.jsx";
 import DishAlternatives from "../components/DishAlternatives.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { localDay, mondayOf } from "../utils/calendar.js";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Sun, Moon, BookOpen, ChevronRight, Shuffle, User as UserLucide } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
@@ -273,13 +274,6 @@ function normalizeExclusionKey(value) {
   return String(value || "").trim().toLowerCase();
 }
 
-function formatWeekendOptionLabel(dayKey) {
-  const offset = OPTIONAL_WEEKEND_DAY_OFFSETS[dayKey];
-  if (!Number.isInteger(offset)) return "";
-  const isoDate = addDaysToISO("2000-01-03", offset);
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("es-ES", { weekday: "long" });
-}
-
 function isOptionalWeekendDayKey(dayKey, weekStart) {
   if (!dayKey || !weekStart) return false;
   return dayKey === addDaysToISO(weekStart, OPTIONAL_WEEKEND_DAY_OFFSETS.saturday)
@@ -390,10 +384,10 @@ export default function WeekPage() {
   const [dinnerShoppingChoiceDialog, setDinnerShoppingChoiceDialog] = useState(null);
   const [weekRandomizing, setWeekRandomizing] = useState(false);
   const [weekDeleteConfirmOpen, setWeekDeleteConfirmOpen] = useState(false);
-  const [weekActionsAnchor, setWeekActionsAnchor] = useState(null);
   const [weekDeleteBusy, setWeekDeleteBusy] = useState(false);
+  const [weekDeleteStatus, setWeekDeleteStatus] = useState(null);
+  const weekMutationLock = useRef(false);
   const deleteDialogRef = useDialogFocus(weekDeleteConfirmOpen, () => { if (!weekDeleteBusy) setWeekDeleteConfirmOpen(false); });
-  const [weekendDialogOpen, setWeekendDialogOpen] = useState(false);
   const [recipeModal, setRecipeModal] = useState(null);
   const [weekendBusy, setWeekendBusy] = useState(false);
   const [randomizeMenuOpen, setRandomizeMenuOpen] = useState(false);
@@ -467,6 +461,13 @@ export default function WeekPage() {
   const canUseFullWeekRandomization = canRandomizeFullWeek(subscriptionAccess);
   const currentHouseholdId = user?.activeHouseholdId || user?.householdId || null;
   const currentHouseholdKey = currentHouseholdId ? String(currentHouseholdId) : "__no_household__";
+  const weekScope = `${currentHouseholdKey}:${weekStart}:${selectedMealType}`;
+  const weekScopeRef=useRef(weekScope);
+  useLayoutEffect(()=>{
+    weekScopeRef.current=weekScope;
+    setWeekDeleteConfirmOpen(false);
+    setWeekDeleteStatus(null);
+  },[weekScope]);
   const dishesReadyForCurrentHousehold = !dishesLoading && dishesLoadedForHouseholdKey === currentHouseholdKey;
   const weekendOptionState = useMemo(() => {
     const saturdayDate = addDaysToISO(weekStart, OPTIONAL_WEEKEND_DAY_OFFSETS.saturday);
@@ -588,32 +589,36 @@ export default function WeekPage() {
   }, [canUseFullWeekRandomization, selectedMealType, subscriptionsEnabled, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleConfirmWeekDelete = useCallback(async () => {
-    if (weekDeleteBusy) return;
-    const targetWeek = weekStartRef.current;
+    if (!isOwnerAdmin || weekDeleteBusy || weekendBusy || weekRandomizing || weekMutationLock.current || weekScopeRef.current !== weekScope) return;
+    weekMutationLock.current = true;
+    const targetWeek = weekStart;
     setWeekDeleteBusy(true);
     setWeekNotice(null);
+    setWeekDeleteStatus(null);
     setLoadError("");
     try {
-      const data = await apiSync(`/api/kitchen/weeks/${weekStartRef.current}/reset`, {
+      const data = await apiSync(`/api/kitchen/weeks/${targetWeek}/reset`, {
         method: "POST",
         body: JSON.stringify({ mealType: selectedMealType })
       });
-      if (targetWeek !== weekStartRef.current) return;
+      if (weekScopeRef.current !== weekScope) return;
       setPlan(data?.plan || null);
       setWeekDeleteConfirmOpen(false);
-      setWeekNotice({
+      setWeekDeleteStatus({
         type: "success",
         message: `Planificación semanal de ${selectedMealType === "dinner" ? "cenas" : "comidas"} borrada`
       });
     } catch (err) {
-      setWeekNotice({
+      if (weekScopeRef.current !== weekScope) return;
+      setWeekDeleteStatus({
         type: "error",
         message: err.message || "No se pudo borrar la semana."
       });
     } finally {
+      weekMutationLock.current = false;
       setWeekDeleteBusy(false);
     }
-  }, [selectedMealType, weekDeleteBusy]);
+  }, [isOwnerAdmin, selectedMealType, weekDeleteBusy, weekendBusy, weekRandomizing, weekStart, weekScope]);
 
   const closeRandomizeMenu = useCallback(() => {
     setRandomizeMenuOpen(false);
@@ -2193,11 +2198,6 @@ export default function WeekPage() {
     navigate("/kitchen/compra");
   }, [navigate]);
 
-  const closeWeekendDialog = useCallback(() => {
-    if (weekendBusy) return;
-    setWeekendDialogOpen(false);
-  }, [weekendBusy]);
-
   const focusWeekendDay = useCallback((targetDate, nextVisibleDays) => {
     if (!targetDate) return;
     const targetIndex = nextVisibleDays.findIndex((day) => day?.date?.slice(0, 10) === targetDate);
@@ -2218,7 +2218,8 @@ export default function WeekPage() {
     const normalizedDays = Array.isArray(requestedDays)
       ? requestedDays.filter((value) => value === "saturday" || value === "sunday")
       : [];
-    if (!normalizedDays.length || weekendBusy) return;
+    if (!normalizedDays.length || weekendBusy || weekDeleteBusy || weekRandomizing || weekMutationLock.current || weekScopeRef.current !== weekScope) return;
+    weekMutationLock.current = true;
     setWeekendBusy(true);
     setLoadError("");
     try {
@@ -2230,9 +2231,8 @@ export default function WeekPage() {
         })
       });
       const nextPlan = data?.plan || null;
-      if (weekStart !== weekStartRef.current) return;
+      if (weekScopeRef.current !== weekScope) return;
       setPlan(nextPlan);
-      setWeekendDialogOpen(false);
       const nextVisibleDays = Array.isArray(nextPlan?.days)
         ? nextPlan.days.filter((day) => dayMealType(day) === selectedMealType)
         : [];
@@ -2243,11 +2243,12 @@ export default function WeekPage() {
       const targetDate = createdDates[0] || fallbackDate || "";
       focusWeekendDay(targetDate, nextVisibleDays);
     } catch (err) {
-      setLoadError(err.message || "No se pudo anadir el fin de semana.");
+      if (weekScopeRef.current === weekScope) setLoadError(err.message || "No se pudo añadir el fin de semana.");
     } finally {
+      weekMutationLock.current = false;
       setWeekendBusy(false);
     }
-  }, [focusWeekendDay, selectedMealType, weekStart, weekendBusy]);
+  }, [focusWeekendDay, selectedMealType, weekStart, weekendBusy, weekDeleteBusy, weekRandomizing, weekScope]);
 
   if (loading) {
     return (
@@ -2561,6 +2562,12 @@ export default function WeekPage() {
                       </ProGateButton>
                     )
                   ) : null}
+                  {plan && !isNavLoading && !loadError && weekendOptionState.availableDays.length > 0 && (
+                    <div className="lf-weekend-header-actions" aria-label="Añadir días a la semana">
+                      {!weekendOptionState.hasSaturday && <button type="button" aria-label="Añadir sábado" disabled={weekendBusy || weekDeleteBusy || weekRandomizing} onClick={() => handleAddWeekendDays(["saturday"])}>+ Sábado</button>}
+                      {!weekendOptionState.hasSunday && <button type="button" aria-label="Añadir domingo" disabled={weekendBusy || weekDeleteBusy || weekRandomizing} onClick={() => handleAddWeekendDays(["sunday"])}>+ Domingo</button>}
+                    </div>
+                  )}
                 </div>
               }
               secondaryRight={
@@ -2570,22 +2577,24 @@ export default function WeekPage() {
                   className="kitchen-week-header-navigator"
                 />
               }
-            />
-          </section>
-          <div className="planning-context">
+              footer={<div className="lf-week-mobile-tabs">
               <WeekDayTabs
                 days={visibleDays}
                 selectedDay={selectedDay}
                 onSelectDay={handleSelectDay}
-                weekendChips={{
+                weekendChips={plan && !loadError && !isNavLoading ? {
                   hasSaturday: weekendOptionState.hasSaturday,
                   hasSunday: weekendOptionState.hasSunday,
                   onAddSat: () => handleAddWeekendDays(["saturday"]),
                   onAddSun: () => handleAddWeekendDays(["sunday"]),
                   onAddWeekend: (days) => handleAddWeekendDays(days),
-                  busy: weekendBusy,
-                }}
+                  busy: weekendBusy || weekDeleteBusy || weekRandomizing,
+                } : null}
               />
+              </div>}
+            />
+          </section>
+          <div className="planning-context">
               {proposal?.week === weekStart && proposal.version === plan?.updatedAt && proposal.rows.length > 0 &&
                 <details className="lf-explain">
                   <summary>Por qué este menú</summary>
@@ -3499,20 +3508,12 @@ export default function WeekPage() {
           ) : null}
           {isOwnerAdmin && plan && !isNavLoading && !loadError ? (
             <div className="kitchen-week-delete-row">
-              <button
-                type="button"
-                className="kitchen-button secondary is-small"
-                onClick={event => setWeekActionsAnchor(event.currentTarget)}
-                disabled={weekDeleteBusy}
-                aria-haspopup="menu" aria-expanded={Boolean(weekActionsAnchor)}
-              >
-                Más acciones
-              </button>
-              {weekActionsAnchor && <OriginMenu anchor={weekActionsAnchor} onClose={() => setWeekActionsAnchor(null)}>
-                {!weekendOptionState.hasSaturday && <button type="button" role="menuitem" className="dfc-menuitem" disabled={weekendBusy} onClick={() => { setWeekActionsAnchor(null); handleAddWeekendDays(["saturday"]); }}>Añadir sábado</button>}
-                {!weekendOptionState.hasSunday && <button type="button" role="menuitem" className="dfc-menuitem" disabled={weekendBusy} onClick={() => { setWeekActionsAnchor(null); handleAddWeekendDays(["sunday"]); }}>Añadir domingo</button>}
-                <button type="button" role="menuitem" className="dfc-menuitem dfc-menuitem--danger" onClick={() => { setWeekActionsAnchor(null); setWeekDeleteConfirmOpen(true); }}><TrashIcon /> Borrar semana</button>
-              </OriginMenu>}
+              <small id="week-delete-hint">Mantén pulsado 1,5 s para borrar {selectedMealType === "dinner" ? "las cenas" : "las comidas"} de esta semana{weekStart < todayDateKey ? ", incluidos los días pasados." : "."}</small>
+              <HoldToConfirm key={weekScope}
+                label={`Borrar semana de ${selectedMealType === "dinner" ? "cenas" : "comidas"}`}
+                description="week-delete-hint" busy={weekDeleteBusy} disabled={weekendBusy || weekRandomizing}
+                onConfirm={handleConfirmWeekDelete} onAccessibleConfirm={() => { setWeekDeleteStatus(null); setWeekDeleteConfirmOpen(true); }}/>
+              {weekDeleteStatus && !weekDeleteConfirmOpen && <p className={`lf-week-delete-status ${weekDeleteStatus.type}`} role={weekDeleteStatus.type === "error" ? "alert" : "status"}>{weekDeleteStatus.message}</p>}
             </div>
           ) : null}
         </div>
@@ -3697,70 +3698,6 @@ export default function WeekPage() {
                   {attendeeDialogBusy ? "Guardando..." : "Guardar"}
                 </button>
               ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
-      {weekendDialogOpen ? (
-        <div
-          className="kitchen-modal-backdrop"
-          role="presentation"
-          onClick={closeWeekendDialog}
-        >
-          <div
-            className="kitchen-modal kitchen-weekend-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Añadir fin de semana"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="kitchen-modal-header">
-              <h3>Añadir fin de semana</h3>
-              <p className="kitchen-muted">
-                Estos dias se anadiran a la semana visible y usaran la misma logica de planificacion.
-              </p>
-            </div>
-            <div className="kitchen-modal-actions kitchen-weekend-modal-actions">
-              {!weekendOptionState.hasSaturday ? (
-                <button
-                  type="button"
-                  className="kitchen-button secondary"
-                  onClick={() => handleAddWeekendDays(["saturday"])}
-                  disabled={weekendBusy}
-                >
-                  {weekendBusy ? "Anadiendo..." : `Anadir ${formatWeekendOptionLabel("saturday")}`}
-                </button>
-              ) : null}
-              {!weekendOptionState.hasSunday ? (
-                <button
-                  type="button"
-                  className="kitchen-button secondary"
-                  onClick={() => handleAddWeekendDays(["sunday"])}
-                  disabled={weekendBusy}
-                >
-                  {weekendBusy ? "Anadiendo..." : `Anadir ${formatWeekendOptionLabel("sunday")}`}
-                </button>
-              ) : null}
-              {weekendOptionState.availableDays.length === 2 ? (
-                <button
-                  type="button"
-                  className="kitchen-button"
-                  onClick={() => handleAddWeekendDays(["saturday", "sunday"])}
-                  disabled={weekendBusy}
-                >
-                  {weekendBusy ? "Anadiendo..." : "Anadir ambos"}
-                </button>
-              ) : null}
-            </div>
-            <div className="kitchen-modal-actions">
-              <button
-                type="button"
-                className="kitchen-button kitchen-button-ghost"
-                onClick={closeWeekendDialog}
-                disabled={weekendBusy}
-              >
-                Cerrar
-              </button>
             </div>
           </div>
         </div>
@@ -3980,6 +3917,7 @@ export default function WeekPage() {
           >
             <div className="kitchen-modal-header">
               <h3>Borrar semana</h3>
+              {weekDeleteStatus?.type === "error" && <p className="kitchen-alert error" role="alert">{weekDeleteStatus.message}</p>}
               <p className="kitchen-muted">
                 {weekStart < todayDateKey && <strong>También se borrarán los días pasados de esta semana. </strong>}Se restablecerán los platos y la planificación de los días habituales de {selectedMealType === "dinner" ? "cenas" : "comidas"}.
                 Si falta un día habitual, se volverá a crear su turno. Los turnos añadidos manualmente fuera de la agenda y la otra franja se conservarán.
@@ -4110,7 +4048,7 @@ export default function WeekPage() {
               <h3>{isOptionalWeekendDayKey(deleteDialogDay, weekStart) ? "Eliminar dia opcional" : "Eliminar plato de la planificación"}</h3>
               <p className="kitchen-muted">
                 {isOptionalWeekendDayKey(deleteDialogDay, weekStart)
-                  ? "Este dia es opcional. Se eliminara del WeekNavigator y de la semana visible, y podras volver a anadirlo despues desde FINDE."
+                  ? "Este día es opcional. Se eliminará de la semana visible y podrás volver a añadirlo desde la cabecera."
                   : "Esta acción quitará el plato del día y lo dejará vacío."}
               </p>
             </div>
