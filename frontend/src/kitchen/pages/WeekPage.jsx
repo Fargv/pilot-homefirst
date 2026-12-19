@@ -3508,10 +3508,9 @@ export default function WeekPage() {
           ) : null}
           {isOwnerAdmin && plan && !isNavLoading && !loadError ? (
             <div className="kitchen-week-delete-row">
-              <small id="week-delete-hint">Mantén pulsado 1,5 s para borrar {selectedMealType === "dinner" ? "las cenas" : "las comidas"} de esta semana{weekStart < todayDateKey ? ", incluidos los días pasados." : "."}</small>
               <HoldToConfirm key={weekScope}
                 label={`Borrar semana de ${selectedMealType === "dinner" ? "cenas" : "comidas"}`}
-                description="week-delete-hint" busy={weekDeleteBusy} disabled={weekendBusy || weekRandomizing}
+                busy={weekDeleteBusy} disabled={weekendBusy || weekRandomizing}
                 onConfirm={handleConfirmWeekDelete} onAccessibleConfirm={() => { setWeekDeleteStatus(null); setWeekDeleteConfirmOpen(true); }}/>
               {weekDeleteStatus && !weekDeleteConfirmOpen && <p className={`lf-week-delete-status ${weekDeleteStatus.type}`} role={weekDeleteStatus.type === "error" ? "alert" : "status"}>{weekDeleteStatus.message}</p>}
             </div>

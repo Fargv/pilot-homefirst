@@ -446,8 +446,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
   .lf-week-mobile-tabs .kitchen-weekday-tabs .kitchen-weekday-tab.is-active { color: var(--hf-brand); background: var(--nav-active-bg); border-color: var(--border-focus); }
   .lf-week-mobile-tabs .kitchen-weekday-tabs .kitchen-weekend-chip-add { color: var(--hf-brand); border-style: dashed; font-weight: 700; }
 }
-.kitchen-week-delete-row { align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-block: 16px 4px; }
-.kitchen-week-delete-row small { font-size: 12px; color: var(--text-secondary); max-width: 100%; }
+.kitchen-week-delete-row { display: flex; justify-content: center !important; align-items: center; margin-block: 16px 4px; }
 .lf-hold-confirm { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 140px; padding: 0 12px; border: 1px solid var(--danger-border, var(--border-soft)); border-radius: var(--radius-sm); background: var(--surface); color: var(--danger-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .lf-hold-confirm:disabled { opacity: .6; cursor: default; }
 .lf-hold-label { position: relative; display: inline-flex; align-items: center; gap: 8px; }
@@ -456,7 +455,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .lf-hold-confirm.is-holding .lf-hold-fill { animation: lf-hold-progress var(--hold-time) linear forwards; }
 @keyframes lf-hold-progress { to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .lf-hold-confirm.is-holding .lf-hold-fill { animation: none; transform: scaleX(1); } }
-@media (max-width: 767px) { .kitchen-week-delete-row { flex-direction: column-reverse; align-items: flex-end; gap: 4px; } .kitchen-week-delete-row small { text-align: right; } }
+@media (max-width: 767px) { .kitchen-week-delete-row { justify-content: center !important; } }
 .kitchen-modal.kitchen-week-delete-modal { background: var(--surface) !important; color: var(--text-primary) !important; border-color: var(--border-soft) !important; }
 .kitchen-modal .kitchen-week-delete-confirm { background: var(--danger-bg) !important; color: var(--danger-text) !important; border: 1px solid var(--danger-border,var(--border-soft)) !important; box-shadow: none !important; }
 .lf-week-delete-status { flex: 0 0 100%; margin: 0; font-size: 13px; text-align: right; color: var(--text-secondary); }
