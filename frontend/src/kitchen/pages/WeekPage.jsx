@@ -1995,7 +1995,7 @@ export default function WeekPage() {
   };
 
   const handleRandomAssignCta = async (day, canEdit, isAssigned, options = {}) => {
-    const { mode = "all", packId = null } = options;
+    const { mode = "all", packId = null, unrestricted = false } = options;
     const dayKey = day.date.slice(0, 10);
     setDayErrors((prev) => ({ ...prev, [dayKey]: "" }));
 
@@ -2014,7 +2014,7 @@ export default function WeekPage() {
 
     const fetchRandomCandidate = async () => {
       const mealType = dayMealType(day);
-      const randBody = { mealType };
+      const randBody = { mealType, ...(unrestricted ? { unrestricted: true } : {}) };
       if (mode === "mine") randBody.myDishesOnly = true;
       if (mode === "catalog" && packId) randBody.packId = packId;
       return apiSync(`/api/kitchen/weeks/${clickWeekStart}/day/${dayKey}/random-main`, {
@@ -2815,7 +2815,7 @@ export default function WeekPage() {
                 "--dc2-badge-text": cookBadgeText,
                 "--hf-anim-i": index
               }}
-              className={`kitchen-card kitchen-day-card dc2 ${locked ? "lf-past" : ""} hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${isPlanned ? "is-planned" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
+              className={`kitchen-card kitchen-day-card dc2 ${locked ? "lf-past" : ""} hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${isPlanned ? "is-planned" : ""} ${previewDate === dayKey ? "is-flipped-card" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
               tabIndex={-1}
               ref={(node) => {
                 if (!node) {
@@ -3003,11 +3003,11 @@ export default function WeekPage() {
                     <p className="dc2-empty-copy">El {dayTitlePrimary.toLowerCase()} está libre. Elige algo rico y queda hecho.</p>
                     {canShowAssignCta ? <div className="dc2-empty-actions">
                       <button type="button" className="dc2-empty-cta" data-tour-id="planning-add-dish"
-                        onClick={() => handleAssignCta(day, canEdit, isAssigned)}>＋ Añadir plato</button>
+                        onClick={() => handleAssignCta(day, canEdit, isAssigned)}>＋ Escribir o buscar un plato</button>
                       <div className="dc2-empty-secondary">
-                        <button type="button" onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)} disabled={randomDisabled} title={randomTitle}><DiceIcon /> Sugerir uno</button>
+                        <button type="button" onClick={() => setAlternativeDate(dayKey)} disabled={randomDisabled} title="Ver sugerencias para este día"><BookOpen size={14} aria-hidden="true" /> Sugerencias para ti</button>
                         <span aria-hidden="true">·</span>
-                        <button type="button" onClick={() => openRandomizeMenu({ day, canEdit, isAssigned })} disabled={randomDisabled} title="Elegir al azar"><Shuffle size={14} aria-hidden="true" /> Al azar</button>
+                        <button type="button" onClick={() => handleRandomAssignCta(day, canEdit, isAssigned, { unrestricted: true })} disabled={randomDisabled} title="Asignar un plato al azar"><DiceIcon /> Al azar</button>
                       </div>
                     </div> : null}
                       </>
@@ -3018,7 +3018,7 @@ export default function WeekPage() {
                     <div className={`dc2-flip-stage${previewDate === dayKey ? " is-flipped" : ""}`}>
                     <div className="dc2-flip-inner">
                     <div className="dc2-flip-face dc2-flip-front">
-                    <div className="dc2-dish">
+                    <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={event => { if (!event.target.closest("button")) setPreviewDate(current => current === dayKey ? null : dayKey); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
                       <div className="dc2-dish-hero">
                         {dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
                         <span className="dc2-dish-fallback" aria-hidden={dishPhoto ? "true" : undefined}>{dishEmoji || (displayDishName || "?").slice(0, 1).toLocaleUpperCase("es-ES")}</span>
@@ -3093,22 +3093,22 @@ export default function WeekPage() {
                         <button
                           type="button"
                           className="dc2-btn dc2-btn-edit"
-                          onClick={() => canRerandomizeInView ? setAlternativeDate(dayKey) : startEditingDay(day)}
+                          onClick={() => setAlternativeDate(dayKey)}
                           aria-label="Cambiar plato"
                         >
-                          <EditIcon /> <span>Cambiar</span>
+                          <EditIcon /> <span>Cambiar plato</span>
                         </button>
                       ) : null}
                     </div>
                     </div>
                     <div className="dc2-flip-face dc2-flip-back" aria-hidden={previewDate !== dayKey}>
                       <div className="dc2-back-heading"><strong>Ingredientes</strong><button type="button" onClick={() => setPreviewDate(null)} aria-label="Volver a la tarjeta"><RotateCw size={15} aria-hidden="true" /></button></div>
+                      <div className="dc2-back-meta">{recipeMinutes ? `${recipeMinutes} min` : "Tiempo sin indicar"} · {recipeSteps.length} {recipeSteps.length === 1 ? "paso" : "pasos"} · {recipeServings || "—"} raciones</div>
                       <ul className="dc2-back-ingredients">
                         {recipeIngredients.length ? recipeIngredients.map((item, ingredientIndex) => <li key={`${item.ingredientId || item.displayName || item.name || "ingredient"}-${ingredientIndex}`}>
                           <span>{item.displayName || item.name || "Ingrediente"}</span><strong>{displayIngredientQuantity(item, getRecipeBaseServings(mainDish), recipeServings)}</strong>
                         </li>) : <li className="dc2-back-empty">No hay ingredientes guardados para este plato.</li>}
                       </ul>
-                      <div className="dc2-back-meta">{recipeMinutes ? `${recipeMinutes} min` : "Tiempo sin indicar"} · {recipeSteps.length} {recipeSteps.length === 1 ? "paso" : "pasos"} · {recipeServings || "—"} raciones</div>
                       <div className="dc2-back-actions">
                         <button type="button" className="dc2-back-recipe" onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null })}><BookIcon /> Ver receta</button>
                         <button type="button" className="dc2-back-return" onClick={() => setPreviewDate(null)}>Volver</button>
@@ -3120,6 +3120,8 @@ export default function WeekPage() {
                 )
               ) : (
                 <>
+                  <div className="dc2-edit-panel-head"><h4>Editar {dayTitlePrimary} {dayTitleSecondary}</h4></div>
+                  <div className="dc2-edit-field dc2-edit-servings"><span className="kitchen-label">Comensales</span><button type="button" className="kitchen-input" onClick={() => openAttendeeDialog(day, canManageAttendees)}>{attendeeCount} {attendeeCount === 1 ? "persona" : "personas"} · Editar</button></div>
                   {currentMealType === "dinner" ? (
                     <div className="kitchen-field kitchen-toggle-field">
                       <div className="kitchen-toggle-row">
@@ -3304,7 +3306,7 @@ export default function WeekPage() {
                       <button
                         type="button"
                         className="kitchen-day-icon-action kitchen-day-edit-inline-action"
-                        onClick={() => handleRandomAssignCta(day, canEdit, isAssigned)}
+                        onClick={() => handleRandomAssignCta(day, canEdit, isAssigned, { unrestricted: true })}
                         disabled={randomDisabled}
                         aria-label="Asignar plato aleatorio"
                         title={randomTitle}
@@ -4008,6 +4010,7 @@ export default function WeekPage() {
       {alternativeDay && (
         <DishAlternatives week={weekStart} day={alternativeDay} mealType={selectedMealType}
           dishes={dishMap} close={() => setAlternativeDate(null)}
+          random={() => { const target = alternativeDay; setAlternativeDate(null); void handleRandomAssignCta(target, true, Boolean(target?.mainDishId), { unrestricted: true }); }}
           create={name => { setAlternativeDate(null); openDishModal(alternativeDay.date.slice(0,10), name, { mealType: selectedMealType }); }}
           choose={dish => {
             setAlternativeDate(null);

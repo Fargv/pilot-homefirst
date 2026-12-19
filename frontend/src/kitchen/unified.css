@@ -585,7 +585,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .dc2-empty-secondary button:hover:not(:disabled) { color: #2456c8; }
 .dc2-empty-secondary button:disabled { opacity: .48; cursor: default; }
 .dc2-flip-stage { flex: 1 1 auto; min-width: 0; min-height: 278px; margin: 16px 18px 18px; perspective: 1100px; }
-.dc2-flip-inner { position: relative; width: 100%; height: 100%; min-height: inherit; transform-style: preserve-3d; transition: transform 650ms cubic-bezier(.3,.7,.25,1); }
+.dc2-flip-inner { position: relative; width: 100%; height: 100%; min-height: inherit; transform-style: preserve-3d; transition: transform 360ms cubic-bezier(.22,.75,.22,1); }
 .dc2-flip-stage.is-flipped .dc2-flip-inner { transform: rotateY(180deg); }
 .dc2-flip-face { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; height: 100%; padding: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .dc2-flip-front { transform: rotateY(0); }
@@ -662,23 +662,10 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
   .kitchen-week-days { display: flex !important; align-items: stretch !important; gap: 0 !important; overflow-x: auto; scroll-snap-type: x mandatory; }
   .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2 { flex: 0 0 100%; min-height: 380px !important; height: auto !important; scroll-snap-align: start; }
   .dc2-flip-stage { min-height: 278px; }
-  body:has(.kitchen-dinner-canvas) .kitchen-ui-header, body:has(.kitchen-dinner-canvas) .kitchen-ui-bottom-nav { background: #0b1628 !important; color: #edf2fc !important; border-color: rgba(175,199,239,.18) !important; }
+
 }
 @media (min-width: 768px) and (max-width: 1190px) { .kitchen-container.kitchen-week-canvas { padding-inline: 24px; } }
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas { background-color: #0b1628; background-image: radial-gradient(circle at 16% 12%, rgba(170,198,246,.14) 0 1px, transparent 1.7px), radial-gradient(circle at 70% 8%, rgba(170,198,246,.12) 0 1px, transparent 1.8px), linear-gradient(160deg,#0b1628,#070f1e 76%); color: #edf2fc; }
-body:has(.kitchen-dinner-canvas) { background: #070f1e !important; }
-body:has(.kitchen-dinner-canvas) .kitchen-ui-header, body:has(.kitchen-dinner-canvas) .kitchen-ui-bottom-nav { background: #0b1628 !important; color: #edf2fc !important; border-color: rgba(175,199,239,.18) !important; }
-body:has(.kitchen-dinner-canvas) .kitchen-ui-header :is(a,button), body:has(.kitchen-dinner-canvas) .kitchen-ui-bottom-nav :is(a,button) { color: #cbd7eb; }
-body:has(.kitchen-dinner-canvas) .kitchen-ui-header a.active, body:has(.kitchen-dinner-canvas) .kitchen-ui-bottom-nav .active { color: #fff; }
-.kitchen-dinner-canvas .kitchen-week-header, .kitchen-dinner-canvas .planning-context { background: transparent !important; color: #edf2fc !important; }
-.kitchen-dinner-canvas .kitchen-week-header .page-header { background: transparent !important; color: #edf2fc !important; }
-.kitchen-dinner-canvas .kitchen-week-header .page-header-title, .kitchen-dinner-canvas .planning-context :is(button,summary,p) { color: #edf2fc !important; }
-.kitchen-dinner-canvas .kitchen-week-header .page-header-controls,
-.kitchen-dinner-canvas .kitchen-week-header .page-header-footer { background: transparent !important; color: #edf2fc !important; }
-.kitchen-dinner-canvas .planning-title-actions .phdr-seg-group { background: #172943 !important; }
-.kitchen-dinner-canvas .planning-title-actions .phdr-seg { color: #c6d6ef !important; }
-.kitchen-dinner-canvas .planning-title-actions .phdr-seg.is-active { background: #8db1ff !important; color: #10213b !important; }
-.kitchen-dinner-canvas .lf-weekend-header-actions button { border-color: #3e5371; background: #172943; color: #dce8ff; }
+.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas { background: transparent !important; color: var(--text-primary) !important; }
 .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty.is-dinner-mode { background: #0f1a2f !important; }
 [data-theme="dark"] .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty:not(.is-dinner-mode) { background: #202b3b !important; border-color: #526071 !important; color: #d9e1eb !important; }
 [data-theme="dark"] .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty:not(.is-dinner-mode) .dc2-header { color: #e0e7f0 !important; border-color: #465365 !important; }
@@ -692,3 +679,79 @@ body:has(.kitchen-dinner-canvas) .kitchen-ui-header a.active, body:has(.kitchen-
   .dc2-flip-stage.is-flipped .dc2-flip-front { opacity: 0; pointer-events: none; }
 }
 .kitchen-day-card.is-dinner-mode .dc2-day-name::after { content: none !important; }
+
+/* Planning corrections: dinner colors belong to day cards only. */
+.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas { background: transparent !important; color: var(--text-primary) !important; }
+.kitchen-dinner-canvas .kitchen-week-header,
+.kitchen-dinner-canvas .planning-context,
+.kitchen-dinner-canvas .kitchen-week-header .page-header,
+.kitchen-dinner-canvas .kitchen-week-header .page-header-title,
+.kitchen-dinner-canvas .planning-context :is(button,summary,p),
+.kitchen-dinner-canvas .kitchen-week-header .page-header-controls,
+.kitchen-dinner-canvas .kitchen-week-header .page-header-footer { background: initial !important; color: inherit !important; }
+.kitchen-dinner-canvas .planning-title-actions .phdr-seg-group { background: var(--surface-muted) !important; }
+.kitchen-dinner-canvas .planning-title-actions .phdr-seg { color: var(--text-secondary) !important; }
+.kitchen-dinner-canvas .planning-title-actions .phdr-seg.is-active { background: var(--surface) !important; color: var(--hf-brand) !important; }
+.kitchen-dinner-canvas .lf-weekend-header-actions button { border-color: var(--border-soft) !important; background: var(--surface) !important; color: var(--text-secondary) !important; }
+.kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-planned { box-shadow: 0 14px 34px -16px rgba(24,52,110,.28) !important; }
+.kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-planned.is-dinner-mode { box-shadow: 0 14px 34px -16px rgba(3,10,24,.75) !important; }
+.dc2-dish[role="button"] { cursor: pointer; }
+.dc2-dish[role="button"]:focus-visible { outline: 2px solid #2456c8; outline-offset: 3px; border-radius: 14px; }
+.dc2-flip-stage { min-height: 278px; height: 278px; flex: 0 0 278px; }
+.dc2-flip-inner { min-height: 0; height: 100%; }
+.dc2-flip-back { border-radius: 16px; }
+.dc2-back-heading { flex: 0 0 auto; }
+.dc2-back-meta { flex: 0 0 auto; margin: 8px 0 0; }
+.dc2-back-ingredients { min-height: 0; max-height: none; }
+.dc2-back-actions { width: 100%; }
+.dc2-back-actions button { min-width: 0; }
+.dc2-back-recipe { min-height: 44px; }
+.dc2-back-return { flex-basis: 90px; }
+.kitchen-card.kitchen-day-card.dc2.is-dinner-mode .dc2-flip-back { background: #182b4b; color: #edf2fc; }
+.kitchen-card.kitchen-day-card.dc2.is-dinner-mode .dc2-back-meta { color: #c3d2eb; }
+.kitchen-card.kitchen-day-card.dc2.is-dinner-mode .dc2-back-ingredients li { color: #e2eaf8; }
+.kitchen-card.kitchen-day-card.dc2.is-dinner-mode .dc2-back-ingredients li strong { color: #fff; }
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) { background: #202b3b !important; color: #edf2fc !important; border-color: #465365 !important; }
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-header { background: linear-gradient(110deg,#2c3b52,#263448) !important; color: #edf2fc !important; border-color: #465365 !important; }
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-day-name,
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-dish-name { color: #edf2fc !important; }
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-day-date,
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-attendees-text,
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-cook-timing { color: #c3cfde !important; }
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-cook-badge,
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-btn-edit { background: #29384d !important; color: #edf2fc !important; border-color: #536176 !important; }
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-ingredients-toggle { background: #29384d; color: #edf2fc; border-color: #465365; }
+[data-theme="dark"] .kitchen-card.kitchen-day-card.dc2:not(.is-dinner-mode) .dc2-tag { background: #29384d !important; color: #c3cfde !important; }
+@media (max-width: 767px) { .dc2-flip-stage { min-height: 278px; height: 278px; flex-basis: 278px; } }
+.dc2-edit-panel-head { padding: 18px 18px 0; }
+.dc2-edit-panel-head h4 { margin: 0; color: #17212f; font-size: 19px; line-height: 1.25; }
+.dc2.is-editing { gap: 12px !important; padding-bottom: 16px !important; }
+.dc2.is-editing > .kitchen-field,
+.dc2.is-editing > .dc2-edit-field,
+.dc2.is-editing > .kitchen-day-ingredients,
+.dc2.is-editing > .dc2-edit-add-btn,
+.dc2.is-editing > .dc2-edit-toolbar { margin-inline: 18px; }
+.dc2-edit-servings { display: grid; gap: 5px; }
+.dc2-edit-servings .kitchen-input { display: flex; align-items: center; justify-content: flex-start; min-height: 44px; padding: 0 12px; border: 1px solid #d9e0eb; border-radius: 13px; background: #fff; color: #344054; text-align: left; }
+.dc2-edit-toolbar { display: grid !important; gap: 8px; width: auto !important; margin-top: 8px !important; }
+.dc2-edit-save-btn { border-radius: 13px !important; background: #e7eefc !important; color: #1b47a8 !important; }
+.dc2-edit-secondary-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.lf-alternative-random { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 12px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface); color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
+/* The planned-card flip stage spans the complete card; its back covers the day header too. */
+.kitchen-card.kitchen-day-card.dc2.is-planned { min-height: 320px !important; }
+.kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-header { position: relative; z-index: 1; }
+.kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-flip-stage { position: absolute; z-index: 2; inset: 0; width: auto; height: auto; min-height: 0; margin: 0; perspective: 1200px; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-inner { height: 100%; min-height: 0; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding: 86px 18px 18px; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-back { inset: 0; padding: 18px; border-radius: 20px; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-stage { flex: initial; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-dish { flex: 1 1 auto; }
+@media (max-width: 767px) {
+  .kitchen-card.kitchen-day-card.dc2.is-planned { min-height: 380px !important; }
+  .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 86px; }
+}
+.kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-flip-stage { pointer-events: none; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { pointer-events: none; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front :is(.dc2-dish,.dc2-actions) { pointer-events: auto; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-back { pointer-events: none; }
+.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-stage.is-flipped .dc2-flip-back { pointer-events: auto; }

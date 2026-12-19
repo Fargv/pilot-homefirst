@@ -841,14 +841,26 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
     const allEligibleRaw = await resolveDishCatalogForHousehold({
       Model: KitchenDish,
       householdId: effectiveHouseholdId,
-      filter: buildRandomizableMainDishFilter({ isDinner: isDinnerMeal(mealType) })
+      filter: req.body?.unrestricted === true
+        ? buildManualPlanningDishFilter({ isDinner: isDinnerMeal(mealType) })
+        : buildRandomizableMainDishFilter({ isDinner: isDinnerMeal(mealType) })
     });
+    const household = await Household.findById(effectiveHouseholdId)
+      .select("avoidRepeatsEnabled avoidRepeatsWeeks randomizationUseDietFilter randomizationDefaultDietPackIds subscriptionPlan planSource betaPro")
+      .lean();
+    const householdAccess = await resolveHouseholdCapabilities(household);
+    if (!householdAccess.functional.singleDayRandomization || (isDinnerMeal(mealType) && !householdAccess.functional.dinners))
+      return res.status(403).json({ error: "Esta sugerencia no está incluida en el plan del hogar." });
+    if (req.body?.unrestricted === true) {
+      if (!allEligibleRaw.length) return res.json({ ok: true, dish: null, reason: "no_dishes" });
+      return res.json({ ok: true, dish: allEligibleRaw[Math.floor(Math.random() * allEligibleRaw.length)], reason: null });
+    }
     const [dayMembers, dayHome] = await Promise.all([
       loadHouseholdMembers(effectiveHouseholdId), Household.findById(effectiveHouseholdId).select("menuChoices favoriteDishIds").lean()
     ]);
     const attendees = new Set(dinersForAssignment(day, day.attendeeIds || [], buildDefaultAttendeeIds(dayMembers, mealType)).map(String));
     const profiles = [dayHome?.menuChoices, ...dayMembers.filter(m => attendees.has(String(m._id))).map(m => m.menuChoices)];
-    const ranking = rankDishes(allEligibleRaw, profiles, {...req.body,favorites:dayHome?.favoriteDishIds}, formatDateISO(date));
+    const ranking = rankDishes(allEligibleRaw, profiles, {...req.body,favorites:dayHome?.favoriteDishIds}, String(req.body?.suggestionSeed || formatDateISO(date)));
     const allEligible = ranking.map(r => r.dish);
     const scores = new Map(ranking.map(row => [row.dish, row.score]));
     const choose = group => pickRandomItem(group.filter(d => scores.get(d) === scores.get(group[0])));
@@ -867,9 +879,6 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
       return res.json({ ok: true, dish: null, reason: "no_dishes" });
     }
 
-    const household = await Household.findById(effectiveHouseholdId)
-      .select("avoidRepeatsEnabled avoidRepeatsWeeks randomizationUseDietFilter randomizationDefaultDietPackIds subscriptionPlan planSource betaPro")
-      .lean();
     const avoidRepeatsEnabled = Boolean(household?.avoidRepeatsEnabled);
     const avoidRepeatsWeeks = normalizeAvoidRepeatsWeeks(household?.avoidRepeatsWeeks);
     const recentDishIds = avoidRepeatsEnabled
@@ -877,9 +886,6 @@ router.post("/:weekStart/day/:date/random-main", requireAuth, async (req, res) =
       : new Set();
 
     // Apply diet filter for single-day randomization
-    const householdAccess = await resolveHouseholdCapabilities(household);
-    if (!householdAccess.functional.singleDayRandomization || (isDinnerMeal(mealType) && !householdAccess.functional.dinners))
-      return res.status(403).json({ error: "Esta sugerencia no está incluida en el plan del hogar." });
     const singleDayDietEnabled = householdAccess.functional.dietRandomization
       && Boolean(household?.randomizationUseDietFilter);
     const singleDayDietPackIds = singleDayDietEnabled
