@@ -121,7 +121,7 @@ async function buildHouseholdResponse(household, { license = null, usage = null 
     inviteCode: household.inviteCode || null,
     ownerUserId: household.ownerUserId || null,
     dinnersEnabled: Boolean(household.dinnersEnabled),
-    ingredientPolicy: household.ingredientPolicy || "ask",
+    ingredientPolicy: household.dinnersIncludeInShopping ? "always" : household.ingredientPolicy === "never" ? "never" : "ask",
     dinnersIncludeInShopping: Boolean(household.dinnersIncludeInShopping),
     avoidRepeatsEnabled: Boolean(household.avoidRepeatsEnabled),
     avoidRepeatsWeeks: normalizeAvoidRepeatsWeeks(household.avoidRepeatsWeeks),
@@ -529,7 +529,7 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
     if (!parsedDinnersIncludeInShopping.ok) {
       return res.status(400).json({ ok: false, error: "dinnersIncludeInShopping debe ser booleano." });
     }
-    if (!dinnersFeatureEnabled && incomingDinnersIncludeInShopping !== undefined) {
+    if (!dinnersFeatureEnabled && (incomingDinnersIncludeInShopping !== undefined || policy !== undefined)) {
       return res.status(403).json({
         ok: false,
         code: "DINNER_FEATURE_NOT_AVAILABLE",
@@ -608,7 +608,7 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
           avoidRepeatsEnabled: parsedEnabled.value,
           dinnersEnabled: parsedDinnersEnabled.value,
           ...(policy !== undefined ? { ingredientPolicy: policy, dinnersIncludeInShopping: policy === "always" }
-            : incomingDinnersIncludeInShopping !== undefined ? { dinnersIncludeInShopping: parsedDinnersIncludeInShopping.value } : {}),
+            : incomingDinnersIncludeInShopping !== undefined ? { dinnersIncludeInShopping: parsedDinnersIncludeInShopping.value, ingredientPolicy: parsedDinnersIncludeInShopping.value ? "always" : "ask" } : {}),
           avoidRepeatsWeeks: normalizeAvoidRepeatsWeeks(nextWeeks),
           monthlyBudget: parsedBudget.value,
           cycleStartDay: parsedCycleStartDay.value,

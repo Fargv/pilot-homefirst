@@ -521,7 +521,7 @@ export default function WeekPage() {
     });
   }, []);
 
-  const handleConfirmWeekRandomize = useCallback(async (mode = "all", packId = null) => {
+  const handleConfirmWeekRandomize = useCallback(async (mode = "all", packId = null, days = safeDays) => {
     if (!canUseFullWeekRandomization) {
       setWeekNotice({
         type: "error",
@@ -536,11 +536,17 @@ export default function WeekPage() {
     setWeekNotice(null);
     try {
       const reqBody = { overwriteAll: false, mealType: selectedMealType, both: mode === "both" };
-      const include = ingredientPolicy === "ask"
-        ? await askIngredientChoice({dishName: "Menú semanal", count: null})
-        : ingredientPolicy === "always";
-      if (include === null || targetWeek !== weekStartRef.current) return;
-      reqBody.includeMainIngredients = include;
+      // Weekly proposals can include both meals. Only pending dinner slots need a decision.
+      const includesDinners = (selectedMealType === "dinner" || mode === "both")
+        && days.some(day => dayMealType(day) === "dinner"
+          && day.date?.slice(0, 10) >= localDay() && !day.mainDishId && !day.isLeftovers);
+      if (includesDinners) {
+        const include = ingredientPolicy === "ask"
+          ? await askIngredientChoice({dishName: "Cenas de la semana", count: null})
+          : ingredientPolicy === "always";
+        if (include === null || targetWeek !== weekStartRef.current) return;
+        reqBody.includeMainIngredients = include;
+      }
       if (mode === "mine") reqBody.myDishesOnly = true;
       if (mode === "catalog" && packId) reqBody.packId = packId;
       const data = await apiSync(`/api/kitchen/weeks/${targetWeek}/randomize`, {
@@ -604,7 +610,7 @@ export default function WeekPage() {
     } finally {
       setWeekRandomizing(false);
     }
-  }, [askIngredientChoice, ingredientPolicy, canUseFullWeekRandomization, selectedMealType, subscriptionsEnabled, user]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [askIngredientChoice, ingredientPolicy, canUseFullWeekRandomization, selectedMealType, subscriptionsEnabled, user, safeDays]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleConfirmWeekDelete = useCallback(async () => {
     if (!isOwnerAdmin || weekDeleteBusy || weekendBusy || weekRandomizing || weekMutationLock.current || weekScopeRef.current !== weekScope) return;
@@ -767,7 +773,7 @@ export default function WeekPage() {
       setDishesLoadedForHouseholdKey(householdKeyAtRequest);
       setUsers(usersData.users || []);
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
-      setIngredientPolicy(householdData?.household?.ingredientPolicy || "ask");
+      setIngredientPolicy(householdData?.household?.dinnersIncludeInShopping ? "always" : householdData?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setSubscriptionPlan(String(householdData?.household?.subscriptionPlan || "basic").toLowerCase());
       setHouseholdPlanSource(String(householdData?.household?.planSource || ""));
       setHouseholdBetaProActive(Boolean(householdData?.household?.betaProActive));
@@ -1509,8 +1515,9 @@ export default function WeekPage() {
     };
   }, []);
 
-  const chooseInclusion = useCallback(async ({ dayKey, dishId, dishName, dish }) => {
+  const chooseInclusion = useCallback(async ({ day, dayKey, dishId, dishName, dish }) => {
     if (!dishId) return { proceed: true, include: false };
+    if (dayMealType(day) !== "dinner") return { proceed: true, include: true };
     if (ingredientPolicy !== "ask") return { proceed: true, include: ingredientPolicy === "always" };
     const selected = dishMap.get(String(dishId)) || dish;
     const count = new Set((selected?.ingredients || []).map(item =>
@@ -2082,15 +2089,8 @@ export default function WeekPage() {
         if (!day?.cookUserId && userRef.current) {
           retryPayload.cookUserId = userRef.current?.id || userRef.current?._id || null;
         }
-        {
-          const shoppingChoice = await chooseInclusion({
-            day,
-            dayKey,
-            dishId: retryDish._id, dishName: retryDish.name, dish: retryDish
-          });
-          if (!shoppingChoice.proceed) return;
-          retryPayload.includeMainIngredients = shoppingChoice.include ?? false;
-        }
+        // This is the same assignment; keep the decision already made for this operation.
+        retryPayload.includeMainIngredients = firstUpdatePayload.includeMainIngredients;
         updateResult = await updateDay(
           day,
           retryPayload,
@@ -2171,7 +2171,7 @@ export default function WeekPage() {
       });
       if (weekStartRef.current !== weekStart) return;
       setPlan(data.plan || null);
-      if (suggest && data.plan) await handleConfirmWeekRandomize();
+      if (suggest && data.plan) await handleConfirmWeekRandomize("all", null, data.plan.days || []);
     } catch (err) {
       if (weekStartRef.current !== weekStart) return;
       setWeekNotice({ type: "error", message: err.message || "No se pudo crear la planificación semanal." });
@@ -3955,7 +3955,7 @@ export default function WeekPage() {
           </div>
         </div>
       ) : null}
-      {ingredientChoiceDialog && <IngredientDialog {...ingredientChoiceDialog} canRemember={user?.role === "owner"}
+      {ingredientChoiceDialog && <IngredientDialog {...ingredientChoiceDialog} canRemember={isOwnerAdmin || user?.globalRole === "diod"}
         save={saveIngredientPolicy} resolve={resolveIngredientChoice} close={closeIngredientChoiceDialog} />}
       {alternativeDay && (
         <DishAlternatives week={weekStart} day={alternativeDay} mealType={selectedMealType}
@@ -4088,11 +4088,11 @@ function IngredientDialog({dishName, count, canRemember, save, resolve, close}) 
   }
   return <div className="kitchen-modal-backdrop plan-shade" onClick={cancel}>
     <section className="plan-dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" ref={ref} onClick={e=>e.stopPropagation()}>
-      <h3 id="add-title">¿Añadir ingredientes a la lista?</h3>
+      <h3 id="add-title">¿Añadir ingredientes a la lista de la compra?</h3>
       <div className="plan-summary"><strong>{dishName}</strong>
-        <span>{count == null ? "Se incluirán los ingredientes de los nuevos platos." : count === 1 ? "1 ingrediente para la lista de la compra" : count+" ingredientes para la lista de la compra"}</span>
+        <span>{count == null ? "Decide si quieres añadir los ingredientes de las nuevas cenas." : count === 1 ? "1 ingrediente para la lista de la compra" : count+" ingredientes para la lista de la compra"}</span>
       </div>
-      {canRemember && <label><input type="checkbox" checked={remember} disabled={busy} onChange={e=>setRemember(e.target.checked)}/> No volver a preguntar</label>}
+      {canRemember && <label><input type="checkbox" checked={remember} disabled={busy} onChange={e=>setRemember(e.target.checked)}/> No volver a mostrar</label>}
       {error && <span role="alert">{error}</span>}
       <footer><button disabled={busy} onClick={cancel}>Cancelar</button>
         <button className="neutral" disabled={busy} onClick={()=>decide(false)}>No, ya los tengo</button>

@@ -550,7 +550,7 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
     const mealType = normalizeMealType(req.query?.mealType || req.body?.mealType || "lunch");
 
     let householdDinnersIncludeInShopping = false;
-    const preference = isDinnerMeal(mealType) || req.body?.mainDishId
+    const preference = isDinnerMeal(mealType)
       ? await Household.findById(effectiveHouseholdId)
         .select("subscriptionPlan planSource betaPro dinnersIncludeInShopping ingredientPolicy").lean()
       : null;
@@ -705,10 +705,10 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       day.leftoversSourceMealType = null;
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
-      if (!req.body?.expectedPlanUpdate && ["always", "never"].includes(preference?.ingredientPolicy)) {
-        day.includeMainIngredients = preference.ingredientPolicy === "always";
-      } else if (isDinnerMeal(mealType) && typeof includeMainIngredients !== "boolean") {
-        day.includeMainIngredients = householdDinnersIncludeInShopping;
+      if (!req.body?.expectedPlanUpdate) {
+        // Lunches always contribute ingredients. The household preference only affects dinners.
+        day.includeMainIngredients = !isDinnerMeal(mealType) || householdDinnersIncludeInShopping
+          || (preference?.ingredientPolicy !== "never" && includeMainIngredients === true);
       }
     }
     if (sideDishId && isDinnerMeal(mealType) && typeof includeSideIngredients !== "boolean") {
@@ -1202,10 +1202,8 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       day.leftoversSourceMealType = null;
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
-      day.includeMainIngredients = household?.ingredientPolicy === "always" ? true
-        : household?.ingredientPolicy === "never" ? false
-        : typeof req.body.includeMainIngredients === "boolean" ? req.body.includeMainIngredients
-        : isDinnerMeal(currentMeal) ? dinnerIncludeInShopping : true;
+      day.includeMainIngredients = !isDinnerMeal(currentMeal) || dinnerIncludeInShopping
+        || (household?.ingredientPolicy !== "never" && req.body.includeMainIngredients === true);
       day.includeSideIngredients = isDinnerMeal(currentMeal) ? dinnerIncludeInShopping : true;
       applyAttendeesToDay(day, diners);
       usedInCurrentWeek.add(pickedDishId);

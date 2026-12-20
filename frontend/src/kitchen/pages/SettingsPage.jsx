@@ -638,7 +638,7 @@ export default function SettingsPage() {
       setHouseholdName(householdData?.household?.name || "");
       setHouseholdNameDraft(householdData?.household?.name || "");
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
-      setIngredientPolicy(householdData?.household?.ingredientPolicy || "ask");
+      setIngredientPolicy(householdData?.household?.dinnersIncludeInShopping ? "always" : householdData?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setAvoidRepeatsEnabled(Boolean(householdData?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(householdData?.household?.avoidRepeatsWeeks));
       setMonthlyBudget(householdData?.household?.monthlyBudget === null || householdData?.household?.monthlyBudget === undefined ? "" : String(householdData.household.monthlyBudget));
@@ -965,7 +965,7 @@ export default function SettingsPage() {
         body: payloadString
       });
       setDinnersEnabled(Boolean(data?.household?.dinnersEnabled));
-      setIngredientPolicy(data?.household?.ingredientPolicy || "ask");
+      setIngredientPolicy(data?.household?.dinnersIncludeInShopping ? "always" : data?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setAvoidRepeatsEnabled(Boolean(data?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(data?.household?.avoidRepeatsWeeks));
       setMonthlyBudget(data?.household?.monthlyBudget === null || data?.household?.monthlyBudget === undefined ? "" : String(data.household.monthlyBudget));
@@ -1755,6 +1755,30 @@ export default function SettingsPage() {
           )}
         </div>
 
+        {canUseDinners && dinnersEnabled && (
+          <div className="settings-household-pref-row">
+            <div className="settings-household-pref-main">
+              <div className="settings-household-pref-title">
+                <span>Las cenas añaden ingredientes a la lista de la compra</span>
+                <SaveStatusChip status={saveStatuses.ingredients} />
+              </div>
+              <p className="kitchen-muted">
+                {ingredientPolicy === "always" ? "Los ingredientes de las cenas se añaden automáticamente."
+                  : ingredientPolicy === "never" ? "No se añaden ni se pregunta. Activa esta opción para volver a añadirlos."
+                  : "Te preguntaremos al planificar una cena."}
+              </p>
+            </div>
+            <label className="kitchen-toggle" aria-label="Las cenas añaden ingredientes a la lista de la compra">
+              <input type="checkbox" className="kitchen-toggle-input"
+                checked={ingredientPolicy === "always"} disabled={householdPrefsSaving}
+                onChange={event => {
+                  void saveHouseholdPreferences({ ingredientPolicy: event.target.checked ? "always" : "ask" }, "ingredients");
+                }} />
+              <span className="kitchen-toggle-track" />
+            </label>
+          </div>
+        )}
+
         <div className="settings-household-pref-input-row">
           {budgetFeatureEnabled ? (
             <>
@@ -2383,18 +2407,6 @@ export default function SettingsPage() {
               <div className="settings-section">
                 <p className="settings-section-label">Qué comemos</p>
                 <div className="settings-section-group">
-                  {canManageHousehold && (
-                    <label className="settings-nav-row">
-                      <span className="settings-nav-row-main">Al planificar un plato, añadir sus ingredientes a la lista <SaveStatusChip status={saveStatuses.ingredients} /></span>
-                      <select className="kitchen-input" style={{width:"auto"}} value={ingredientPolicy} disabled={householdPrefsSaving}
-                        onChange={event => {
-                          setIngredientPolicy(event.target.value);
-                          void saveHouseholdPreferences({ ingredientPolicy: event.target.value }, "ingredients");
-                        }}>
-                        <option value="ask">Preguntar</option><option value="always">Siempre</option><option value="never">Nunca</option>
-                      </select>
-                    </label>
-                  )}
                   {canViewHousehold ? (
                     <button type="button" className={`settings-nav-row${!basicsFeatureEnabled ? " settings-nav-row-locked" : ""}`} onClick={() => setPanel("basicos")}>
                       <span className="settings-nav-row-icon settings-nav-icon-basics" aria-hidden="true">
