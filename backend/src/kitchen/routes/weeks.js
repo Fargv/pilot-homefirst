@@ -1,3 +1,4 @@
+import { setLeftovers, clearSnapshot } from "../leftovers.js";
 import { rankDishes } from "../menuChoices.js";
 import express from "express";
 import mongoose from "mongoose";
@@ -280,15 +281,9 @@ async function hydrateLeftoversDishNames(plan, effectiveHouseholdId) {
   });
   const nameById = new Map(dishes.map((dish) => [String(dish._id), dish.name]));
   for (const day of plan.days || []) {
-    if (!day?.leftoversSourceDishId) continue;
+    if (!day?.leftoversSourceDishId || day.leftoversSourceDishName) continue;
     day.leftoversSourceDishName = nameById.get(String(day.leftoversSourceDishId)) || null;
   }
-}
-
-function usedForLeftovers(plan, day) {
-  return Boolean(day.mainDishId && plan.days.some(d => d.isLeftovers && d.leftoversSourceDate &&
-    isSameDay(d.leftoversSourceDate, day.date) && normalizeMealType(d.leftoversSourceMealType) === dayMealType(day) &&
-    String(d.leftoversSourceDishId) === String(day.mainDishId)));
 }
 
 function findDayByDateAndMeal(plan, date, mealType = "lunch") {
@@ -665,10 +660,6 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Algun comensal no pertenece a este hogar." });
     }
 
-    if ((shouldRemoveOptionalDay || (mainDishId !== undefined && String(mainDishId) !== String(day.mainDishId)) ||
-        (isLeftovers && !day.isLeftovers)) && usedForLeftovers(plan,day)) {
-      return res.status(409).json({error:"Hay una cena que aprovecha este plato. Cambia primero esa cena."});
-    }
     if (shouldRemoveOptionalDay) {
       recordRemovedPlanSlot(plan, date, mealType);
       plan.days = (plan.days || []).filter(
@@ -685,6 +676,10 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       return res.json({ ok: true, plan, ...(warning ? { warning } : {}) });
     }
 
+    const changingLeftovers = isDinnerMeal(mealType) && (isLeftovers === true || (day.isLeftovers && !mainDishId));
+    if (changingLeftovers && day.cookUserId && !isHouseholdAdmin(req.kitchenUser) && !isSelfAssignment(req,day.cookUserId)) {
+      return res.status(403).json({error:"No puedes modificar esta cena."});
+    }
     if (cookUserId !== undefined) day.cookUserId = cookUserId || null;
     if (cookUserId === undefined && mainDishId && !day.cookUserId) {
       day.cookUserId = req.kitchenUser._id;
@@ -724,43 +719,18 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
     } else if (day.isLeftovers) {
-      if (leftoversSourceDate !== undefined) day.leftoversSourceDate = leftoversSourceDate ? parseISODate(leftoversSourceDate) : null;
-      if (leftoversSourceMealType !== undefined) day.leftoversSourceMealType = leftoversSourceMealType ? normalizeMealType(leftoversSourceMealType) : null;
-      if (leftoversSourceDishId !== undefined) day.leftoversSourceDishId = leftoversSourceDishId || null;
-      if (day.leftoversSourceDishId && leftoversSourceDishId !== undefined) {
-        const when = day.leftoversSourceDate;
-        const source = when && when >= monday && findDayByDateAndMeal(plan, when, day.leftoversSourceMealType);
-        if (!when || when > day.date || (when >= monday && (!source || source === day || source.isLeftovers ||
-            String(source.mainDishId) !== String(day.leftoversSourceDishId)))) {
-          return res.status(409).json({ ok:false, error:"El plato de origen ha cambiado. Elige otra preparación." });
-        }
+      if (isLeftovers === true && !setLeftovers(day, req.body)) {
+        return res.status(400).json({error:"Revisa los platos seleccionados para la cena."});
       }
-      if (day.leftoversSourceDishId) {
-        const [sourceDish] = await resolveDishCatalogForHousehold({
-          Model: KitchenDish,
-          householdId: effectiveHouseholdId,
-          ids: [day.leftoversSourceDishId],
-          filter: { active: true }
-        });
-        day.leftoversSourceDishName = sourceDish?.name || null;
-      } else {
-        day.leftoversSourceDishName = null;
-      }
-      day.mainDishId = day.leftoversSourceDishId || null;
-      day.includeMainIngredients = false;
-      if (typeof includeSideIngredients !== "boolean") {
-        day.includeSideIngredients = false;
-      }
-      day.ingredientOverrides = [];
-      day.baseIngredientExclusions = [];
     } else if (Object.prototype.hasOwnProperty.call(req.body || {}, "isLeftovers")) {
       day.leftoversSourceDate = null;
       day.leftoversSourceMealType = null;
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
     }
-    if (Array.isArray(ingredientOverrides)) day.ingredientOverrides = normalizeIngredientOverrides(ingredientOverrides);
-    if (Array.isArray(baseIngredientExclusions)) {
+    if (!day.isLeftovers && (isLeftovers === false || mainDishId)) clearSnapshot(day);
+    if (!day.isLeftovers && Array.isArray(ingredientOverrides)) day.ingredientOverrides = normalizeIngredientOverrides(ingredientOverrides);
+    if (!day.isLeftovers && Array.isArray(baseIngredientExclusions)) {
       day.baseIngredientExclusions = normalizeBaseIngredientExclusions(baseIngredientExclusions);
     }
     const nextExtraGuests = extraGuests !== undefined ? normalizeExtraGuests(extraGuests) : normalizeExtraGuests(day.extraGuests);
@@ -780,7 +750,7 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       plan.$where = { updatedAt: plan.updatedAt };
     }
 
-    const affectsShopping = plan.isModified("days") && plan.modifiedPaths({ includeChildren: true })
+    const affectsShopping = !changingLeftovers && plan.isModified("days") && plan.modifiedPaths({ includeChildren: true })
       .some(path => /\.(mainDishId|sideDishId|servings|includeMainIngredients|includeSideIngredients|isLeftovers|leftoversSource\w+|ingredientOverrides|baseIngredientExclusions)(\.|$)/.test(path));
     await plan.save();
     if (String(previousAssignment.cookUserId || "") !== String(day.cookUserId || "")) await notifyCookAssignments({
@@ -1026,7 +996,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       return res.status(403).json({ error: "Las cenas no están incluidas en el plan del hogar." });
     const today = madridDay();
     const targetDays = plan.days.filter(day =>
-      (both || dayMealType(day) === mealType) && !usedForLeftovers(plan,day) && canSuggest(day, today, overwriteAll));
+      (both || dayMealType(day) === mealType) && canSuggest(day, today, overwriteAll));
 
     if (!targetDays.length) {
       return res.json({
@@ -1196,6 +1166,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       explanations.push({ date: formatDateISO(day.date), meal: currentMeal, name: choice.dish.name,
         reasons: [...choice.reasons, baseEligible.length ? "sin repetir plato esta semana" : "variedad limitada"] });
       assigned.push(day);
+      clearSnapshot(day);
       day.mainDishId = pickedDishId;
       day.isLeftovers = false;
       day.leftoversSourceDate = null;
@@ -1322,6 +1293,7 @@ router.post("/:weekStart/copy-from/:otherWeekStart", requireAuth, requireRole("a
       includeSideIngredients: typeof day.includeSideIngredients === "boolean"
         ? day.includeSideIngredients
         : (dayMealType(day) === "dinner" ? false : true),
+      leftoverSources:day.leftoverSources, leftoverText:day.leftoverText, leftoverPortion:day.leftoverPortion,
       isLeftovers: Boolean(day.isLeftovers),
       leftoversSourceDate: day.leftoversSourceDate || null,
       leftoversSourceMealType: day.leftoversSourceMealType || null,
@@ -1472,7 +1444,7 @@ router.post("/:weekStart/day/:date/move", requireAuth, async (req, res) => {
       return res.status(404).json({ ok: false, error: "No encontramos los días de origen o destino en esa semana." });
     }
 
-    if (usedForLeftovers(plan,sourceDay) || usedForLeftovers(plan,targetDay) || sourceDay.isLeftovers || targetDay.isLeftovers) {
+    if (sourceDay.isLeftovers || targetDay.isLeftovers) {
       return res.status(409).json({error:"Quita la reserva de sobras antes de intercambiar estos platos."});
     }
     const cloneIngredientOverrides = (items = []) => (

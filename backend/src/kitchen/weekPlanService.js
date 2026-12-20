@@ -1,3 +1,4 @@
+import { clearSnapshot } from "./leftovers.js";
 import { KitchenWeekPlan } from "./models/KitchenWeekPlan.js";
 import { KitchenUser } from "./models/KitchenUser.js";
 import { Household } from "./models/Household.js";
@@ -48,6 +49,7 @@ function resetDayPlanning(day, attendeeIds = [], dinnerIncludeInShopping = false
   day.includeMainIngredients = isDinner ? dinnerIncludeInShopping : true;
   day.sideDishId = null;
   day.includeSideIngredients = isDinner ? dinnerIncludeInShopping : true;
+  clearSnapshot(day);
   day.isLeftovers = false;
   day.leftoversSourceDate = null;
   day.leftoversSourceMealType = null;

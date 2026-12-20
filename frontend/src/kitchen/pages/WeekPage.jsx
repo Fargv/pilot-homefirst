@@ -1,3 +1,4 @@
+import Leftovers, { ContainerIcon, LeftoverBody, snapshot } from "../components/Leftovers.jsx";
 import { useRememberedView } from "../weekContext.jsx";
 import HoldToConfirm from "../components/ui/HoldToConfirm.jsx";
 import Delayed from "../components/Delayed.jsx";
@@ -17,6 +18,7 @@ import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery,
 
 // Planning edits affect the week plan and the shopping list
 const savePreference = createSyncedApi([["user"]]);
+const saveLeftovers = createSyncedApi([["planning"]]);
 const apiSync = createSyncedApi([["planning"], ["shopping"]]);
 import { useAuth } from "../auth";
 import WeekDayTabs from "../components/WeekDayTabs.jsx";
@@ -313,7 +315,7 @@ export default function WeekPage() {
   useEffect(() => onTourPrepare((action) => {
     if (action !== TOUR_PREPARE.REVEAL_EMPTY_PLANNING_DAY) return;
     const days = visibleDaysRef.current || [];
-    const emptyIndex = days.findIndex((day) => !day?.mainDishId);
+    const emptyIndex = days.findIndex((day) => !day?.mainDishId && !day?.isLeftovers);
     if (emptyIndex >= 0) setActiveIndex(emptyIndex);
   }), []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -341,9 +343,7 @@ export default function WeekPage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [mainDishQueries, setMainDishQueries] = useState({});
   const [mainDishOpen, setMainDishOpen] = useState({});
-  const [leftoversByDay, setLeftoversByDay] = useState({});
-  const [leftoverOptionsByDay, setLeftoverOptionsByDay] = useState({});
-  const [leftoverLoadingByDay, setLeftoverLoadingByDay] = useState({});
+  const [leftoverDay, setLeftoverDay] = useState(null);
   const [assigneeOpen, setAssigneeOpen] = useState({});
   const [moveTargetByDay, setMoveTargetByDay] = useState({});
   const [swapDialogDay, setSwapDialogDay] = useState(null);
@@ -1207,7 +1207,8 @@ export default function WeekPage() {
       });
     }
     try {
-      const data = await apiSync(`/api/kitchen/weeks/${targetWeekStart}/day/${day.date.slice(0, 10)}?mealType=${mealType}`, {
+      const write = requestUpdates.isLeftovers || (day.isLeftovers && requestUpdates.isLeftovers === false) ? saveLeftovers : apiSync;
+      const data = await write(`/api/kitchen/weeks/${targetWeekStart}/day/${day.date.slice(0, 10)}?mealType=${mealType}`, {
         method: "PUT",
         body: JSON.stringify({ ...requestUpdates, mealType })
       });
@@ -1221,7 +1222,7 @@ export default function WeekPage() {
               includeMainIngredients: day.includeMainIngredients, expectedPlanUpdate: data.plan.updatedAt } });
         }
       }
-      setDayStatus((prev) => ({ ...prev, [dayKey]: "saved" }));
+      setDayStatus((prev) => ({ ...prev, [dayKey]: write === saveLeftovers ? "" : "saved" }));
       if (saveTimers.current[dayKey]) {
         clearTimeout(saveTimers.current[dayKey]);
       }
@@ -1413,21 +1414,12 @@ export default function WeekPage() {
     return result;
   };
 
-  const loadLeftoverOptions = useCallback(async (day) => {
-    const dayKey = day?.date?.slice?.(0, 10);
-    if (!dayKey) return;
-    setLeftoverLoadingByDay((prev) => ({ ...prev, [dayKey]: true }));
-    try {
-      const data = await apiSync(
-        `/api/kitchen/weeks/${weekStartRef.current}/day/${dayKey}/leftovers?mealType=dinner`
-      );
-      setLeftoverOptionsByDay((prev) => ({ ...prev, [dayKey]: data?.leftovers || [] }));
-    } catch (err) {
-      setLeftoverOptionsByDay((prev) => ({ ...prev, [dayKey]: [] }));
-    } finally {
-      setLeftoverLoadingByDay((prev) => ({ ...prev, [dayKey]: false }));
-    }
-  }, []);
+  async function removeLeftovers(day) {
+    const result = await updateDay(day,{isLeftovers:false});
+    if (result?.updatedAt) setUndoDish({dayKey:day.date.slice(0,10),mealType:"dinner",
+      updatedAt:result.updatedAt,planId:result._id,message:"Sobras quitadas",
+      fields:{...snapshot(day),expectedPlanUpdate:result.updatedAt}});
+  }
 
   const openAttendeeDialog = (day, editable) => {
     const dayKey = day?.date?.slice?.(0, 10);
@@ -1793,19 +1785,6 @@ export default function WeekPage() {
     setAddIngredientsOpen((prev) => ({ ...prev, [dayKey]: Boolean(day.ingredientOverrides?.length) }));
     setMainDishQueries((prev) => ({ ...prev, [dayKey]: dishName || "" }));
     setMainDishOpen((prev) => ({ ...prev, [dayKey]: false }));
-    const isDinnerDay = dayMealType(day) === "dinner";
-    setLeftoversByDay((prev) => ({
-      ...prev,
-      [dayKey]: {
-        enabled: isDinnerDay && Boolean(day?.isLeftovers),
-        sourceKey: day?.leftoversSourceDate && day?.leftoversSourceDishId
-          ? `${new Date(day.leftoversSourceDate).toISOString().slice(0, 10)}|${normalizeMealType(day.leftoversSourceMealType)}|${day.leftoversSourceDishId}`
-          : ""
-      }
-    }));
-    if (isDinnerDay) {
-      void loadLeftoverOptions(day);
-    }
     return true;
   };
 
@@ -2487,7 +2466,7 @@ export default function WeekPage() {
             }}>Actualizar lista</button>
           </div>}
           {undoDay && <div className="lf-undo" role="status" key={undoDish.updatedAt}>
-            <span>Plato cambiado</span>
+            <span>{undoDish.message || "Plato cambiado"}</span>
             <button type="button" onClick={async () => {
               setUndoDish(null);
               const restored = await updateDay(undoDay, undoDish.fields, { undo: true });
@@ -2785,14 +2764,10 @@ export default function WeekPage() {
                   )
                   : false;
           const extrasOn = Boolean(extraIngredientsValue.length);
-          const currentMealType = dayMealType(day);
-          const leftoversState = leftoversByDay[dayKey] || { enabled: false, sourceKey: "" };
-          const leftoversOptions = leftoverOptionsByDay[dayKey] || [];
-          const leftoversLoading = Boolean(leftoverLoadingByDay[dayKey]);
           const cardHeader = (<div className="dc2-header">
                 <div className="dc2-header-main">
                   <h3 className="dc2-day-name">
-                    {!locked && isOwnerAdmin && isPlanned && !isEditing && (
+                    {!locked && isOwnerAdmin && isPlanned && !day.isLeftovers && !isEditing && (
                       <button type="button" className="lf-grip lf-swap-handle" {...bindSwapDrag(dayKey)}
                         aria-label="Intercambiar día" title="Arrastra a otro día o pulsa para intercambiar"
                         onClick={() => startSwapDialog(day)}>⠿</button>
@@ -2800,7 +2775,7 @@ export default function WeekPage() {
                     <span className="dc2-day-name-text">{dayTitlePrimary || formattedDayLabel}</span>
                     {dayTitleSecondary ? <span className="dc2-day-date">{dayTitleSecondary}</span> : null}
                     <span className={`dc2-plan-seal${isPlanned ? " is-planned" : ""}`} aria-label={isPlanned ? "Día planificado" : "Día sin plato"}>
-                      {isPlanned ? <Check size={13} aria-hidden="true" /> : null}
+                      {day.isLeftovers ? <ContainerIcon size={15}/> : isPlanned ? <Check size={13} aria-hidden="true" /> : null}
                     </span>
                     {selectedMealType === "dinner" && <Moon size={14} aria-hidden="true" />}
                     {isToday ? <span className="dc2-today-chip">Hoy</span> : null}
@@ -2818,17 +2793,17 @@ export default function WeekPage() {
                       title={canManageAttendees ? "Editar comensales" : "Ver comensales"}>
                       {canManageAttendees ? <EditIcon /> : <EyeIcon />}
                     </button>
-                    {!isEmptyState && showCookTiming ? <span className="dc2-cook-timing">Cocina el {day.cookTiming === "same_day" ? "mismo día" : "día anterior"}</span> : null}
+                    {!day.isLeftovers && !isEmptyState && showCookTiming ? <span className="dc2-cook-timing">Cocina el {day.cookTiming === "same_day" ? "mismo día" : "día anterior"}</span> : null}
                   </div>
                 </div>
                 <div className="dc2-header-actions">
-                  {isEditing && isOwnerAdmin ? <div className="kitchen-day-cook-block is-editing">{renderAssigneePicker(day, dayKey, cookUser)}</div> : (
+                  {day.isLeftovers ? <span className="dc2-cook-badge lf-badge">SOBRAS</span> : isEditing && isOwnerAdmin ? <div className="kitchen-day-cook-block is-editing">{renderAssigneePicker(day, dayKey, cookUser)}</div> : (
                     <span className="dc2-cook-badge">
                       {isPlanned && cookUser ? <span className="dc2-cook-avatar" aria-hidden="true">{getUserInitialsFromProfile(cookUser.initials, cookUser._id || cookUser.id, cookUser.displayName)}</span> : null}
                       {(isPlanned && cookUser?.displayName) || "Sin cocinar"}
                     </span>
                   )}
-                  {!isEditing && canDeletePlanning ? <button type="button" className="dc2-header-more"
+                  {!day.isLeftovers && !isEditing && canDeletePlanning ? <button type="button" className="dc2-header-more"
                     onClick={(event) => openDayCardMenu(dayKey, event.currentTarget)} aria-haspopup="menu"
                     aria-expanded={dayCardMenu?.dayKey === dayKey} aria-label="Más acciones" title="Más acciones"><MoreHorizontal size={20} aria-hidden="true" /></button> : null}
                 </div>
@@ -2859,7 +2834,14 @@ export default function WeekPage() {
             >
               {(isEditing || isEmptyState) && cardHeader}
               {!isEditing ? (
-                isEmptyState ? (
+                day.isLeftovers ? (
+                  <div className="dc2-flip-face dc2-flip-front lf-snapshot">
+                    {cardHeader}
+                    <LeftoverBody day={day} busy={dayStatus[dayKey]==="saving"}
+                      change={!locked && (canEdit || !isAssigned) ? ()=>setLeftoverDay(day) : null}
+                      remove={()=>removeLeftovers(day)}/>
+                  </div>
+                ) : isEmptyState ? (
                   <div className="dc2-empty">
                     {isAssigning ? (
                       <div className="dc2-assign-flow">
@@ -2991,8 +2973,11 @@ export default function WeekPage() {
                     <p className="dc2-empty-message">Aún no hay plato</p>
                     <p className="dc2-empty-copy">El {dayTitlePrimary.toLowerCase()} está libre. Elige algo rico y queda hecho.</p>
                     {canShowAssignCta ? <div className="dc2-empty-actions">
+                      <div className="lf-entry">
                       <button type="button" className="dc2-empty-cta" data-tour-id="planning-add-dish"
-                        onClick={() => handleAssignCta(day, canEdit, isAssigned)}>＋ Escribir o buscar un plato</button>
+                        onClick={() => handleAssignCta(day, canEdit, isAssigned)}>{selectedMealType==="dinner"?"＋ Añadir plato":"＋ Escribir o buscar un plato"}</button>
+                      {selectedMealType==="dinner" && <button className="dc2-empty-cta" onClick={()=>setLeftoverDay(day)}><ContainerIcon/> Cenar sobras</button>}
+                      </div>
                       <div className="dc2-empty-secondary">
                         <button type="button" onClick={() => setAlternativeDate(dayKey)} disabled={randomDisabled} title="Ver sugerencias para este día"><BookOpen size={14} aria-hidden="true" /> Sugerencias para ti</button>
                         <span aria-hidden="true">·</span>
@@ -3113,78 +3098,6 @@ export default function WeekPage() {
                 <>
                   <div className="dc2-edit-panel-head"><h4>Editar {dayTitlePrimary} {dayTitleSecondary}</h4></div>
                   <div className="dc2-edit-field dc2-edit-servings"><span className="kitchen-label">Comensales</span><button type="button" className="kitchen-input" onClick={() => openAttendeeDialog(day, canManageAttendees)}>{attendeeCount} {attendeeCount === 1 ? "persona" : "personas"} · Editar</button></div>
-                  {currentMealType === "dinner" ? (
-                    <div className="kitchen-field kitchen-toggle-field">
-                      <div className="kitchen-toggle-row">
-                        <span className="kitchen-label">Cenar sobras</span>
-                        <label className="kitchen-toggle">
-                          <input
-                            type="checkbox"
-                            className="kitchen-toggle-input"
-                            checked={Boolean(leftoversState.enabled)}
-                            onChange={async (event) => {
-                              const enabled = event.target.checked;
-                              setLeftoversByDay((prev) => ({
-                                ...prev,
-                                [dayKey]: { ...(prev[dayKey] || {}), enabled, sourceKey: enabled ? (prev[dayKey]?.sourceKey || "") : "" }
-                              }));
-                              if (enabled) {
-                                await loadLeftoverOptions(day);
-                                await updateDay(day, {
-                                  isLeftovers: true,
-                                  leftoversSourceDate: null,
-                                  leftoversSourceMealType: null,
-                                  leftoversSourceDishId: null,
-                                  includeMainIngredients: false,
-                                  includeSideIngredients: false
-                                });
-                              } else {
-                                await updateDay(day, { isLeftovers: false });
-                              }
-                            }}
-                          />
-                          <span className="kitchen-toggle-track" />
-                        </label>
-                      </div>
-                      <p className="kitchen-muted">Si el plato es de esta semana, sumamos las raciones a la preparación original. Los platos de semanas anteriores no modifican la compra.</p>
-                    </div>
-                  ) : null}
-                  {currentMealType === "dinner" && leftoversState.enabled ? (
-                    <label className="kitchen-field">
-                      <span className="kitchen-label">Elegir sobras</span>
-                      <select
-                        className="kitchen-select"
-                        value={leftoversState.sourceKey || ""}
-                        onChange={async (event) => {
-                          const sourceKey = event.target.value;
-                          setLeftoversByDay((prev) => ({
-                            ...prev,
-                            [dayKey]: { ...(prev[dayKey] || {}), sourceKey }
-                          }));
-                          const [sourceDate, sourceMealType, sourceDishId] = String(sourceKey || "").split("|");
-                          await updateDay(day, {
-                            isLeftovers: true,
-                            leftoversSourceDate: sourceDate || null,
-                            leftoversSourceMealType: sourceMealType || null,
-                            leftoversSourceDishId: sourceDishId || null,
-                            includeMainIngredients: false,
-                            includeSideIngredients: false
-                          });
-                        }}
-                      >
-                        <option value="">{leftoversLoading ? "Cargando sobras..." : "Seleccionar plato"}</option>
-                        {leftoversOptions.map((item) => (
-                          <option
-                            key={`${item.date}-${item.mealType}-${item.mainDishId}`}
-                            value={`${item.date}|${item.mealType}|${item.mainDishId}`}
-                          >
-                            {item.dishName}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                  {!(currentMealType === "dinner" && leftoversState.enabled) ? (
                     <label className="kitchen-field">
                       <span className="kitchen-label">Plato principal</span>
                       <div className="kitchen-edit-main-dish-row">
@@ -3200,7 +3113,7 @@ export default function WeekPage() {
                         className="kitchen-input"
                         value={mainDishQuery}
                         placeholder="Busca un plato…"
-                        disabled={currentMealType === "dinner" && leftoversState.enabled}
+
                         onFocus={() => setMainDishOpen((prev) => ({ ...prev, [dayKey]: true }))}
                         onBlur={() => {
                           const trimmed = mainDishQuery.trim();
@@ -3318,10 +3231,6 @@ export default function WeekPage() {
                       ) : null}
                       </div>
                     </label>
-                  ) : null}
-
-                  {!(currentMealType === "dinner" && leftoversState.enabled) ? (
-                    <>
                   <div className="kitchen-day-ingredients">
                     <span className="kitchen-label">Ingredientes</span>
                     <div className="kitchen-day-ingredient-pills">
@@ -3424,9 +3333,6 @@ export default function WeekPage() {
                       />
                     </div>
                   )}
-                    </>
-                  ) : null}
-
                   <div className="dc2-edit-toolbar">
                     <button
                       type="button"
@@ -3957,8 +3863,11 @@ export default function WeekPage() {
       ) : null}
       {ingredientChoiceDialog && <IngredientDialog {...ingredientChoiceDialog} canRemember={isOwnerAdmin || user?.globalRole === "diod"}
         save={saveIngredientPolicy} resolve={resolveIngredientChoice} close={closeIngredientChoiceDialog} />}
+      {leftoverDay && selectedMealType==="dinner" && <Leftovers week={weekStart} day={leftoverDay}
+        close={()=>setLeftoverDay(null)} save={fields=>updateDay(leftoverDay,fields)} />}
       {alternativeDay && (
         <DishAlternatives week={weekStart} day={alternativeDay} mealType={selectedMealType}
+          leftovers={selectedMealType==="dinner" ? ()=>{setAlternativeDate(null);setPreviewDate(null);setLeftoverDay(alternativeDay);} : null}
           dishes={dishMap} close={() => setAlternativeDate(null)}
           random={() => { const target = alternativeDay; setAlternativeDate(null); void handleRandomAssignCta(target, true, Boolean(target?.mainDishId), { unrestricted: true }); }}
           create={name => { setAlternativeDate(null); openDishModal(alternativeDay.date.slice(0,10), name, { mealType: selectedMealType }); }}

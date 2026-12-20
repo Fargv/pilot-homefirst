@@ -1,3 +1,4 @@
+import { ContainerIcon } from "./Leftovers.jsx";
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "../api.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
@@ -5,7 +6,7 @@ import { alternatives, alternativePools, recipeTime } from "../utils/alternative
 import ExpandableSearch from "./ui/ExpandableSearch.jsx";
 import { Dices, Sparkles, Search, RefreshCw } from "lucide-react";
 
-export default function DishAlternatives({ week, day, mealType, dishes, close, choose, create, random }) {
+export default function DishAlternatives({ week, day, mealType, dishes, close, choose, create, random, leftovers }) {
   const [mode, setMode] = useState("taste");
   const [route, setRoute] = useState("suggested");
   const [search, setSearch] = useState("");
@@ -58,6 +59,7 @@ export default function DishAlternatives({ week, day, mealType, dishes, close, c
         <div className="plan-routes" role="group" aria-label="Cómo elegir el plato">
           {[["suggested","Sugerencias para ti",Sparkles],["own","Escribir o buscar un plato",Search]].map(([key,label,Icon]) =>
             <button type="button" aria-pressed={route===key} key={key} onClick={()=>setRoute(key)}><Icon size={18}/>{label}</button>)}
+          {leftovers && <button type="button" onClick={leftovers}><ContainerIcon/>Cenar sobras</button>}
           {random && <button type="button" onClick={random}><Dices size={18}/>Al azar</button>}
         </div>
         <div className="plan-results">

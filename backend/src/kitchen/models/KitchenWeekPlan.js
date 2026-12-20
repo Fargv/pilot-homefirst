@@ -33,6 +33,12 @@ const WeekDaySchema = new mongoose.Schema(
     includeMainIngredients: { type: Boolean, default: true },
     sideDishId: { type: mongoose.Schema.Types.ObjectId, ref: "KitchenDish" },
     includeSideIngredients: { type: Boolean, default: true },
+    leftoverSources: { type: [new mongoose.Schema({
+      date: String, mealType: { type:String, enum:["lunch","dinner"] },
+      mainDishId: mongoose.Schema.Types.ObjectId, dishName:String
+    }, { _id:false })], default:undefined },
+    leftoverText: String,
+    leftoverPortion: { type:String, enum:["1","2","all",null] },
     isLeftovers: { type: Boolean, default: false },
     leftoversSourceDate: { type: Date, default: null },
     leftoversSourceMealType: { type: String, enum: ["lunch", "dinner", null], default: null },

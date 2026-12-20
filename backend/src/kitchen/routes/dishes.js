@@ -146,13 +146,6 @@ async function unassignDishFromCurrentAndFutureWeeks({ householdId, dishId }) {
         day.sideDishId = null;
         dayChanged = true;
       }
-      if (day.leftoversSourceDishId && String(day.leftoversSourceDishId) === String(dishId)) {
-        day.isLeftovers = false;
-        day.leftoversSourceDishId = null;
-        day.leftoversSourceDate = null;
-        day.leftoversSourceMealType = null;
-        dayChanged = true;
-      }
       if (dayChanged) {
         planChanged = true;
         changedDays += 1;
