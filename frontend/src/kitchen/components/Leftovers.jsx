@@ -45,7 +45,7 @@ export default function Leftovers({day,week,close,save}) {
   const initial = snapshot(day);
   const [selected,setSelected] = useState(initial.leftoverSources);
   const [text,setText] = useState(initial.leftoverText);
-  const [portion,setPortion] = useState(initial.leftoverPortion);
+
   const [items,setItems] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
@@ -58,9 +58,10 @@ export default function Leftovers({day,week,close,save}) {
     apiRequest(`/api/kitchen/weeks/${week}/day/${date}/leftovers?mealType=dinner`,{signal:controller.signal})
       .then(({leftovers})=>{
         if (controller.signal.aborted) return;
-        const choices = new Map(leftovers.map(item=>[key(item),item]));
+        const recentMeals = leftovers.filter(item=>item.mealType==="lunch");
+        const choices = new Map(recentMeals.map(item=>[key(item),item]));
         saved.forEach(item=>choices.set(key(item),item));
-        const latest = leftovers.find(item=>item.mealType==="lunch") || leftovers[0];
+        const latest = recentMeals.find(item=>item.date===date) || recentMeals.find(item=>item.date<date);
         if (!day.isLeftovers && latest) setSelected([latest]);
         const list = [...choices.values()];
         if (latest) list.unshift(...list.splice(list.findIndex(item=>key(item)===key(latest)),1));
@@ -86,7 +87,7 @@ export default function Leftovers({day,week,close,save}) {
   }
   async function submit() {
     setBusy(true);
-    const result = await save({isLeftovers:true,leftoverSources:selected,leftoverText:text,leftoverPortion:portion});
+    const result = await save({isLeftovers:true,leftoverSources:selected,leftoverText:text,leftoverPortion:null});
     if (result) close();
     else { setBusy(false); setError("No se pudo guardar la cena. Vuelve a intentarlo."); }
   }
@@ -95,15 +96,13 @@ export default function Leftovers({day,week,close,save}) {
       <header><span className="lf-box"><ContainerIcon size={24}/></span><div><h3>Cenar sobras</h3><small>{label(date)} · Cena</small></div></header>
       {items===null ? <small>Cargando platos…</small> : <>
         {items.length>0 && <div><h4>{items[0].date===date?"Sobras de hoy":"Sobras recientes"}</h4>{row(items[0])}</div>}
-        {items.length>1 && <div><h4>De tus últimos platos</h4><div className="lf-history-list">{items.slice(1).map(row)}</div></div>}
-        <div><label htmlFor="lf-note">Otra cosa: escribe lo que sea</label>
-        <textarea id="lf-note" rows="2" placeholder="Ej. Lo que quedó de la pizza" value={text} onChange={e=>setText(e.target.value)}/></div>
-        <div><h4>Cantidad <span>· Opcional</span></h4><div className="lf-portion">{Object.entries(portions).map(([id,name])=>
-          <button key={id} aria-pressed={portion===id} onClick={()=>setPortion(portion===id?null:id)}>{name}</button>)}</div></div>
-        {preview && <div className="lf-preview" aria-live="polite"><small>Vista previa</small><strong>{preview}</strong></div>}
+        <div><h4>De tus últimas comidas</h4><div className="lf-history-list">{items.filter(item=>!items[0] || key(item)!==key(items[0])).map(row)}{items.length<=1 && <small>No hay más comidas recientes.</small>}</div></div>
+        <div><label htmlFor="lf-note">Otra cosa o instrucciones</label>
+        <textarea id="lf-note" rows="2" placeholder="Ej. Pizza de ayer, sin cebolla…" value={text} onChange={e=>setText(e.target.value)}/></div>
+
       </>}
       {error && <small role="alert">{error}</small>}
-      <footer><button disabled={busy} onClick={cancel}>Cancelar</button><button className="chosen" disabled={!preview || busy || !items} onClick={submit}>Guardar sobras</button></footer>
+      <footer><button disabled={busy} onClick={cancel}>Cancelar</button><button className="chosen" disabled={!(selected.length || text) || busy || !items} onClick={submit}>Confirmar cena</button></footer>
     </section>
   </div>;
 }

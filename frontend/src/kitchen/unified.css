@@ -843,3 +843,13 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .plan-dialog .plan-routes button svg { flex:none; }
 .dc2 .lf-snapshot .dc2-header { min-height:88px; box-sizing:border-box; }
 .dc2 .lf-snapshot .lf-saved { flex:1; align-content:center; }
+.plan-dialog.lf-sheet { background:#131f36!important; color:#edf2fc!important; border:1px solid rgba(175,199,239,.22)!important; box-shadow:0 28px 80px rgba(2,8,22,.55)!important; }
+.plan-dialog.lf-sheet :is(h3,h4,label,strong) { color:#edf2fc; }
+.plan-dialog.lf-sheet :is(small,.lf-age) { color:#a9badd; }
+.plan-dialog.lf-sheet .lf-source { background:#192945; border-color:#354767; }
+.plan-dialog.lf-sheet .lf-source[aria-pressed=true] { background:#27467f; border-color:#5279bd; color:#fff; }
+.plan-dialog.lf-sheet textarea { background:#182740; border-color:#405472; color:#edf2fc; }
+.plan-dialog.lf-sheet .lf-tick { border-color:#7284a3; }
+.plan-dialog.lf-sheet .lf-sheet footer .chosen,.plan-dialog.lf-sheet footer button.chosen { background:#a8c7ff!important; color:#102039!important; }
+.dc2.is-dinner-mode .lf-entry .dc2-empty-cta { min-height:40px!important;height:40px!important; }
+.lf-history-list { min-height:150px; }
