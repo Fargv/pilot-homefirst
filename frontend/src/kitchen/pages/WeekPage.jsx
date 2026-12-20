@@ -2835,11 +2835,29 @@ export default function WeekPage() {
               {(isEditing || isEmptyState) && cardHeader}
               {!isEditing ? (
                 day.isLeftovers ? (
-                  <div className="dc2-flip-face dc2-flip-front lf-snapshot">
-                    {cardHeader}
-                    <LeftoverBody day={day} busy={dayStatus[dayKey]==="saving"}
-                      change={!locked && (canEdit || !isAssigned) ? ()=>setLeftoverDay(day) : null}
-                      remove={()=>removeLeftovers(day)}/>
+                  <div className={`dc2-flip-stage${previewDate === dayKey ? " is-flipped" : ""} lf-flip-stage`}>
+                    <div className="dc2-flip-inner">
+                      <div className="dc2-flip-face dc2-flip-front lf-snapshot"
+                        onClick={event=>{if(!event.target.closest("button"))setPreviewDate(current=>current===dayKey?null:dayKey);}}>
+                        {cardHeader}
+                        <LeftoverBody day={day} busy={dayStatus[dayKey]==="saving"}
+                          change={!locked && (canEdit || !isAssigned) ? ()=>setLeftoverDay(day) : null}
+                          remove={()=>removeLeftovers(day)}/>
+                      </div>
+                      <div className="dc2-flip-face dc2-flip-back lf-snapshot-back" onClick={()=>setPreviewDate(null)}>
+                        <div className="dc2-context">{formattedDayLabel} · Cena</div>
+                        <div className="dc2-back-heading"><strong>Sobras</strong></div>
+                        <LeftoverBody day={day}/>
+                        <ul className="dc2-back-ingredients lf-origin-list">
+                          {snapshot(day).leftoverSources.map((source,index)=><li key={index}>
+                            <span>{source.dishName}<small>{formatDateLabel(source.date)} · {source.mealType==="dinner"?"Cena":"Comida"} · {Math.max(0,Math.floor((Date.parse(day.date)-Date.parse(source.date))/86400000))} días en la nevera</small></span>
+                          </li>)}
+                          {!snapshot(day).leftoverSources.length && <li>Sin plato de origen guardado.</li>}
+                          {snapshot(day).leftoverText && <li><span>{snapshot(day).leftoverText}</span></li>}
+                        </ul>
+                        <div className="dc2-back-meta">Las sobras no añaden ingredientes a la compra.</div>
+                      </div>
+                    </div>
                   </div>
                 ) : isEmptyState ? (
                   <div className="dc2-empty">
@@ -3078,7 +3096,7 @@ export default function WeekPage() {
                     </div>
                     <div className="dc2-flip-face dc2-flip-back" inert={previewDate !== dayKey ? "" : undefined}>
                       <div className="dc2-context">{formattedDayLabel} · {displayDishName}</div>
-                      <div className="dc2-back-heading"><strong>Ingredientes</strong><button type="button" onClick={() => setPreviewDate(null)} aria-label="Volver a la tarjeta"><RotateCw size={15} aria-hidden="true" /></button></div>
+                      <div className="dc2-back-heading"><strong>Ingredientes</strong></div>
                       <div className="dc2-back-meta">{recipeMinutes ? `${recipeMinutes} min` : "Tiempo sin indicar"} · {recipeSteps.length} {recipeSteps.length === 1 ? "paso" : "pasos"} · {recipeServings || "—"} {recipeServings === 1 ? "ración" : "raciones"}</div>
                       <ul className="dc2-back-ingredients">
                         {recipeIngredients.length ? recipeIngredients.map((item, ingredientIndex) => <li key={`${item.ingredientId || item.displayName || item.name || "ingredient"}-${ingredientIndex}`}>
@@ -3087,7 +3105,7 @@ export default function WeekPage() {
                       </ul>
                       <div className="dc2-back-actions">
                         <button type="button" className="dc2-back-recipe" onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null })}><BookIcon /> Ver receta</button>
-                        <button type="button" className="dc2-back-return" onClick={() => setPreviewDate(null)}>Volver</button>
+                        
                       </div>
                     </div>
                     </div>
