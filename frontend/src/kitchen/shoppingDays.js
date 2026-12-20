@@ -1,3 +1,4 @@
+import { formatCulinaryQuantity } from "./utils/recipeScaling.js";
 export const SHOPPING_DAYS = [
   { key: "monday", label: "Lunes" }, { key: "tuesday", label: "Martes" },
   { key: "wednesday", label: "Miércoles" }, { key: "thursday", label: "Jueves" },
@@ -131,13 +132,9 @@ export function getDayCoverage(items, dayKey, weekStart) {
   };
 }
 
-const quantityFormat = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
-
 export function shoppingQuantity(item) {
   if (!Number.isFinite(item.quantity) || item.quantity <= 0 || !item.unit) return "";
-  const plural = { unidad: "unidades", rama: "ramas", diente: "dientes", cucharada: "cucharadas" };
-  const unit = item.quantity > 1 ? plural[item.unit] || item.unit : item.unit;
-  return `${quantityFormat.format(item.quantity)} ${unit}`;
+  return formatCulinaryQuantity(item.quantity,item.unit);
 }
 
 export function getShoppingSourceDetails(item) {

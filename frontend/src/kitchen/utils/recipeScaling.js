@@ -71,89 +71,31 @@ export function getInitialServings({ recipe, dish, plannedMeal, context } = {}) 
   return baseServings;
 }
 
-function getRoundType(unit) {
-  if (unit === "g" || unit === "ml") return "weight";
-  if (unit === "kg" || unit === "l" || unit === "oz" || unit === "lb") return "decimal";
-  return "fraction";
-}
-
-const KITCHEN_FRACTION_UNITS = new Set([
-  "unidad",
-  "unidades",
-  "cucharada",
-  "cucharadas",
-  "cucharadita",
-  "cucharaditas",
-  "taza",
-  "tazas",
-  "vaso",
-  "vasos",
-]);
-
-const COMMON_FRACTIONS = [
-  { value: 1 / 4, label: "1/4" },
-  { value: 1 / 3, label: "1/3" },
-  { value: 1 / 2, label: "1/2" },
-  { value: 2 / 3, label: "2/3" },
-  { value: 3 / 4, label: "3/4" },
-];
-
-function formatFractionAmount(amount) {
-  const whole = Math.floor(amount);
-  const fraction = amount - whole;
-  if (fraction < 0.01) return String(whole);
-
-  const closest = COMMON_FRACTIONS.reduce((best, item) => (
-    Math.abs(item.value - fraction) < Math.abs(best.value - fraction) ? item : best
-  ), COMMON_FRACTIONS[0]);
-
-  if (Math.abs(closest.value - fraction) <= 0.04) {
-    return whole > 0 ? `${whole} ${closest.label}` : closest.label;
-  }
-
-  return String(+amount.toFixed(2));
-}
-
-/**
- * Format a scaled amount intelligently based on its unit.
- * Returns null if amount is not a valid number.
- */
+const spoon = /^(cdtas?|cdas?|cucharad(?:ita)?s?|pizcas?)$/i;
+const fractions = [[0,""],[.25,"1/4"],[1/3,"1/3"],[.5,"1/2"],[2/3,"2/3"],[.75,"3/4"],[1,""]];
 export function formatScaledQuantityAmount(amount, unit) {
-  if (amount === null || amount === undefined || isNaN(amount)) return null;
-  const rt = getRoundType(unit);
-  if (/^(cdtas?|cdas?|pizcas?)$/i.test(unit)) return String(+amount.toFixed(3));
-
-  if (rt === "weight") {
-    if (amount < 100) return String(+amount.toFixed(1));
-    return String(Math.round(amount));
-  }
-
-  if (rt === "decimal") {
-    return String(+amount.toFixed(2));
-  }
-
-  if (KITCHEN_FRACTION_UNITS.has(unit)) {
-    return formatFractionAmount(amount);
-  }
-
-  return String(+amount.toFixed(2));
+  if (amount == null || !Number.isFinite(Number(amount))) return null;
+  amount=Number(amount);
+  if (unit==="g" || unit==="ml") return String(amount>0?Math.max(1,Math.round(amount)):0);
+  if (/^(kg|l|oz|lb)$/.test(unit)) return Number(amount.toFixed(2)).toLocaleString("es-ES");
+  if (spoon.test(unit) && amount>0 && amount<.1875) return "una pizca";
+  const whole=Math.floor(amount), fraction=amount-whole;
+  const [value,label]=fractions.reduce((best,next)=>Math.abs(next[0]-fraction)<Math.abs(best[0]-fraction)?next:best);
+  if (value===1) return String(whole+1);
+  if (!whole && !value && amount>0) return "1/4";
+  return [whole||(!label?"0":""),label].filter(v=>v!=="").join(" ");
 }
-
 export const formatScaledAmount = formatScaledQuantityAmount;
-
 function formatDisplayUnit(unit, amount) {
-  if (amount === null || amount === undefined || !unit) return unit;
-  const n = Number(amount);
-  if (!Number.isFinite(n)) return unit;
-  const pluralByUnit = {
-    unidad: "unidades",
-    cucharada: "cucharadas",
-    cucharadita: "cucharaditas",
-    taza: "tazas",
-    vaso: "vasos",
-  };
-  if (n > 1 && pluralByUnit[unit]) return pluralByUnit[unit];
-  return unit;
+  const plurals={unidad:"unidades",cucharada:"cucharadas",cucharadita:"cucharaditas",taza:"tazas",vaso:"vasos",pechuga:"pechugas",huevo:"huevos",rama:"ramas",diente:"dientes",pizca:"pizcas"};
+  const singular=Object.keys(plurals).find(key=>key===unit || plurals[key]===unit);
+  return singular ? Number(amount)>1?plurals[singular]:singular : unit;
+}
+export function formatCulinaryQuantity(amount,unit,note) {
+  if(amount==null) return [unit==="pizca"?"una pizca":unit,note].filter(Boolean).join(" ");
+  const formatted=formatScaledQuantityAmount(amount,unit);
+  if (formatted==="una pizca") return [formatted,note].filter(Boolean).join(" ");
+  return [formatted,formatDisplayUnit(unit,amount),note].filter(Boolean).join(" ");
 }
 
 /**
@@ -188,32 +130,11 @@ export function displayIngredientQuantity(item, baseServings, targetServings) {
 
   if (qty == null || qty === "") return "";
 
-  if (typeof qty === "string") {
-    // Try to parse and scale legacy strings when servings differ
-    if (baseServings && targetServings && baseServings !== targetServings) {
-      const parsed = parseQuantityText(qty);
-      if (parsed && typeof parsed.amount === "number" && parsed.scalable !== false && parsed.unit) {
-        const scaled = scaleIngredientQuantity(parsed, baseServings, targetServings);
-        const formatted = formatScaledQuantityAmount(scaled.amount, scaled.unit);
-        if (formatted !== null) {
-          return [formatted, formatDisplayUnit(scaled.unit, scaled.amount), scaled.note].filter(Boolean).join(" ");
-        }
-      }
-    }
-    return qty;
-  }
+  const parsed = typeof qty === "string" ? parseQuantityText(qty) : qty;
+  if (!parsed || typeof parsed !== "object") return String(qty);
+  const scaled = scaleIngredientQuantity(parsed,baseServings,targetServings,item.name);
+  return formatCulinaryQuantity(scaled.amount,scaled.unit,scaled.note) || scaled.originalText || "";
 
-  if (typeof qty !== "object") return "";
-
-  const scaled = scaleIngredientQuantity(qty, baseServings, targetServings, item.name);
-
-  if (scaled.amount === null || scaled.amount === undefined) {
-    const parts = [scaled.unit, scaled.note].filter(Boolean);
-    return parts.join(" ") || (scaled.originalText ?? "");
-  }
-
-  const formatted = formatScaledQuantityAmount(scaled.amount, scaled.unit);
-  return [formatted ?? String(scaled.amount), formatDisplayUnit(scaled.unit, scaled.amount), scaled.note].filter(Boolean).join(" ");
 }
 
 /**
@@ -245,6 +166,7 @@ const UNIT_ALIASES = {
   cucharadita: "cucharadita", cucharaditas: "cucharadita", cdta: "cucharadita", cdtas: "cucharadita",
   taza: "taza", tazas: "tazas",
   vaso: "vaso", vasos: "vasos",
+  pechuga:"pechuga", pechugas:"pechuga", huevo:"huevo", huevos:"huevo",
   unidad: "unidad", unidades: "unidades", ud: "unidad", uds: "unidades",
   pizca: "pizca", pizcas: "pizca",
   oz: "oz", onza: "oz", onzas: "oz",
@@ -281,6 +203,7 @@ export function parseQuantityText(text) {
   // Normalize unicode fractions and written fractions
   let s = t
     .replace(/¼/g, "0.25").replace(/½/g, "0.5").replace(/¾/g, "0.75")
+    .replace(/(\d+)\s+(\d+)\/(\d+)/g, (_, w,n,d)=>String(Number(w)+Number(n)/Number(d)))
     .replace(/(\d+)\/(\d+)/g, (_, n, d) => String(Number(n) / Number(d)));
 
   // Extract leading amount: word number or numeric

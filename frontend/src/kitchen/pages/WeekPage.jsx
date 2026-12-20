@@ -3094,7 +3094,7 @@ export default function WeekPage() {
                       <button
                         type="button"
                         className="dc2-btn dc2-btn-recipe"
-                        onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null })}
+                        onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null, contextLabel: `${dayTitlePrimary || formattedDayLabel}, ${dayMealType(day) === "dinner" ? "cena" : "comida"}` })}
                         aria-label="Ver receta e ingredientes"
                       >
                         <BookIcon /> <span>Ver receta</span>
@@ -3121,7 +3121,7 @@ export default function WeekPage() {
                         </li>) : <li className="dc2-back-empty">No hay ingredientes guardados para este plato.</li>}
                       </ul>
                       <div className="dc2-back-actions">
-                        <button type="button" className="dc2-back-recipe" onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null })}><BookIcon /> Ver receta</button>
+                        <button type="button" className="dc2-back-recipe" onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null, contextLabel: `${dayTitlePrimary || formattedDayLabel}, ${dayMealType(day) === "dinner" ? "cena" : "comida"}` })}><BookIcon /> Ver receta</button>
                         
                       </div>
                     </div>
@@ -4007,6 +4007,7 @@ export default function WeekPage() {
         <RecipeModal
           dish={recipeModal.dish}
           targetServings={recipeModal.servings}
+          contextLabel={recipeModal.contextLabel}
           onClose={() => setRecipeModal(null)}
         />
       ) : null}

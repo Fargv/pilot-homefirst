@@ -31,6 +31,7 @@ export function CookingSessionProvider({ children }) {
     const saved = loadSession();
     return saved?.scope === scope ? { ...saved, executionId: saved.executionId || createExecutionId() } : null;
   });
+  const [closedSession, setClosedSession] = useState(null);
   const [timerTick, setTimerTick] = useState(0);
   const [isStepperOpen, setIsStepperOpen] = useState(() => {
     const saved = loadSession();
@@ -109,6 +110,7 @@ export function CookingSessionProvider({ children }) {
       ? parsedSteps
       : [{ index: 0, text: "Esta receta no tiene pasos definidos.", html: null, detectedTimers: [] }];
 
+    setClosedSession(null);
     notifiedRef.current.clear();
     setSession({
       scope,
@@ -137,6 +139,35 @@ export function CookingSessionProvider({ children }) {
     try { localStorage.removeItem(STEPPER_OPEN_KEY); } catch {}
   }, []);
 
+  const closeWithUndo = useCallback(() => {
+    if (!session) return;
+    setClosedSession(session);
+    endSession();
+  }, [session,endSession]);
+  useEffect(()=>{
+    if (!closedSession) return;
+    const timeout=setTimeout(()=>setClosedSession(null),6500);
+    return ()=>clearTimeout(timeout);
+  },[closedSession]);
+  const undoClose = () => {
+    if (!closedSession) return;
+    setSession(closedSession);setClosedSession(null);
+    setIsStepperOpen(false);
+    try { localStorage.setItem(STEPPER_OPEN_KEY,"false"); } catch {}
+  };
+  const toggleIngredient = (stepIndex,key) => setSession(prev=>{
+    if (!prev) return prev;
+    const checked={...prev.checkedStepIngredients};
+    const values=new Set(checked[stepIndex]||[]);
+    if(values.has(key)) values.delete(key);else values.add(key);
+    checked[stepIndex]=[...values];
+    return {...prev,checkedStepIngredients:checked};
+  });
+  const addExtraTimer = (stepIndex,minutes) => setSession(prev=>{
+    if (!prev) return prev;
+    const steps=prev.steps.map((step,i)=>i===stepIndex?{...step,detectedTimers:[...(step.detectedTimers||[]),{id:createExecutionId(),durationSec:minutes*60,label:"Temporizador extra"}]}:step);
+    return {...prev,steps};
+  });
   const goToStep = useCallback((index) => {
     setSession((prev) => {
       if (!prev) return prev;
@@ -187,6 +218,15 @@ export function CookingSessionProvider({ children }) {
         }
         notifiedRef.current.delete(key);
         timers[key] = startTimer(t);
+      } else if (action === "extend") {
+        if (t && ["running","paused"].includes(normalizeTimerStatus(t.status))) {
+          timers[key] = {...t, durationMs:t.durationMs+60000, originalDurationMs:t.originalDurationMs+60000};
+        }
+      } else if (action === "reset") {
+        if (t) {
+          notifiedRef.current.delete(key);
+          delete timers[key];
+        }
       } else if (action === "pause") {
         if (t) timers[key] = pauseTimer(t);
       } else if (action === "resume") {
@@ -208,6 +248,7 @@ export function CookingSessionProvider({ children }) {
 
   const value = {
     alarmMessage,
+    closedSession, closeWithUndo, undoClose, toggleIngredient, addExtraTimer,
     session,
     isStepperOpen,
     startSession,

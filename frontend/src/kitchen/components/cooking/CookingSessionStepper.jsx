@@ -1,3 +1,5 @@
+import { ArrowLeft, ArrowRight, Check, ChevronDown, X, ChefHat, List, Clock, Pause, Play, RotateCcw, Users, Bell } from "lucide-react";
+import { enablePushNotifications,getPushNotificationStatus } from "../../push.js";
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCookingSession } from "../../contexts/CookingSessionContext.jsx";
@@ -9,115 +11,7 @@ import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../tour/guidedOnboarding
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
 
-function ArrowLeftIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-      strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M19 12H6M11 6l-6 6 6 6" />
-    </svg>
-  );
-}
-
-function ArrowRightIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-      strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M5 12h13M13 6l6 6-6 6" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-      strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M20 6 9 17l-5-5" />
-    </svg>
-  );
-}
-
-function MinimizeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ display: "block" }}>
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
-}
-
-function XIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-      strokeWidth="2.5" strokeLinecap="round" aria-hidden="true" style={{ display: "block" }}>
-      <path d="M18 6 6 18M6 6l12 12" />
-    </svg>
-  );
-}
-
-function ChefHatIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-      strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M6 13.5a4 4 0 1 1 1.2-7.8 4.2 4.2 0 0 1 7.6 0A4 4 0 1 1 18 13.5" />
-      <path d="M7 13.5V19a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5.5" />
-    </svg>
-  );
-}
-
-function ListIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-      strokeWidth="1.9" strokeLinecap="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M9 6h11M9 12h11M9 18h11M4.4 6h.02M4.4 12h.02M4.4 18h.02" />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7.6V12l3 1.9" />
-    </svg>
-  );
-}
-
-function SmallPlayIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true" style={{ display: "block" }}>
-      <path d="M6.5 4.5l9 5.5-9 5.5v-11z" />
-    </svg>
-  );
-}
-
-function SmallPauseIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true" style={{ display: "block" }}>
-      <rect x="5" y="4" width="3.5" height="12" rx="1" />
-      <rect x="11.5" y="4" width="3.5" height="12" rx="1" />
-    </svg>
-  );
-}
-
-function SmallXIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor"
-      strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" style={{ display: "block" }}>
-      <path d="M15 5 5 15M5 5l10 10" />
-    </svg>
-  );
-}
-
-function SmallJumpIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor"
-      strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block" }}>
-      <path d="M5 10h9M10 6l4 4-4 4" />
-    </svg>
-  );
-}
-
+const ArrowLeftIcon=ArrowLeft, ArrowRightIcon=ArrowRight, CheckIcon=Check, MinimizeIcon=ChevronDown, XIcon=X, ChefHatIcon=ChefHat, ListIcon=List, ClockIcon=Clock, SmallPlayIcon=Play, SmallPauseIcon=Pause, SmallXIcon=X, SmallJumpIcon=ArrowRight;
 function sortTimerEntries(entries) {
   const rank = { finished: 0, running: 1, paused: 2 };
   return entries.sort(([, a], [, b]) => {
@@ -247,24 +141,7 @@ function ActiveTimersPanel({ session, tick, onTimerAction, onGoToStep }) {
   );
 }
 
-function RefreshIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4.5V9h4.5" />
-    </svg>
-  );
-}
-
-function UsersIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 20v-2a4 4 0 0 0-3-3.87M16 4.13a3.5 3.5 0 0 1 0 6.74" />
-    </svg>
-  );
-}
-
+const RefreshIcon=RotateCcw, UsersIcon=Users;
 // ─── Completion screen ────────────────────────────────────────────────────────
 
 function CompletionScreen({ session, onCookAgain, onClose }) {
@@ -277,16 +154,16 @@ function CompletionScreen({ session, onCookAgain, onClose }) {
       <div className="cm-complete-check" aria-hidden="true">
         <div className="cm-complete-check-ring" />
         <svg width="104" height="104" viewBox="0 0 104 104" style={{ position: "relative" }}>
-          <circle cx="52" cy="52" r="48" fill="var(--success-bg, #f0fdf4)" stroke="var(--success-border, #bbf7d0)" strokeWidth="2" />
+          <circle cx="52" cy="52" r="48" fill="var(--rc-tint)" stroke="var(--rc-border)" strokeWidth="2" />
           <path d="M33 53l13 13 26-29" fill="none"
-            stroke="var(--success-text, #166534)" strokeWidth="6"
+            stroke="var(--rc-accent)" strokeWidth="6"
             strokeLinecap="round" strokeLinejoin="round"
             className="cm-complete-check-path" />
         </svg>
       </div>
 
-      <div className="cm-complete-eyebrow">Buen trabajo</div>
-      <h2 className="cm-complete-title">Receta completada</h2>
+
+      <h2 className="cm-complete-title">Plato listo</h2>
       <p className="cm-complete-recipe">{session.recipeName}</p>
 
       <div className="cm-complete-stats">
@@ -361,7 +238,10 @@ function CancelSheet({ onKeep, onConfirm }) {
 export default function CookingSessionStepper() {
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [ingredientPanelOpen, setIngredientPanelOpen] = useState(false);
-  const [checkedStepIngredients, setCheckedStepIngredients] = useState({});
+  const [stepIndexOpen,setStepIndexOpen]=useState(false);
+  const [pushEnabled,setPushEnabled]=useState(false);
+  const [pushError,setPushError]=useState("");
+  useEffect(()=>{getPushNotificationStatus().then(v=>setPushEnabled(v.isSubscribed && v.permission==="granted")).catch(()=>{});},[]);
   const {
     session,
     isStepperOpen,
@@ -371,13 +251,14 @@ export default function CookingSessionStepper() {
     completeSession,
     minimizeStepper,
     timerAction,
-    timerTick, alarmMessage,
+    timerTick, alarmMessage, toggleIngredient, addExtraTimer,
   } = useCookingSession();
 
   // Keyboard navigation
   useEffect(() => {
     if (!isStepperOpen || !session || session.isComplete) return;
     const handler = (e) => {
+      if (e.target.closest?.("input,textarea,select") || cancelConfirmOpen && e.key !== "Escape") return;
       if (e.key === "ArrowRight" || e.key === "ArrowDown") {
         if (session.currentStepIndex < session.steps.length - 1) {
           goToStep(session.currentStepIndex + 1);
@@ -405,10 +286,6 @@ export default function CookingSessionStepper() {
       setCancelConfirmOpen(false);
     }
   }, [isStepperOpen, session]);
-
-  useEffect(() => {
-    setCheckedStepIngredients({});
-  }, [session?.recipeId, session?.startedAt]);
 
   if (!session || !isStepperOpen) return null;
 
@@ -438,22 +315,6 @@ export default function CookingSessionStepper() {
     }
   };
 
-  const toggleStepIngredient = (stepIndex, ingredientKey) => {
-    setCheckedStepIngredients((prev) => {
-      const stepKey = String(stepIndex);
-      const current = new Set(prev[stepKey] || []);
-      if (current.has(ingredientKey)) {
-        current.delete(ingredientKey);
-      } else {
-        current.add(ingredientKey);
-      }
-      return {
-        ...prev,
-        [stepKey]: Array.from(current)
-      };
-    });
-  };
-
   const stepper = (
     <div
       className="cooking-stepper-overlay"
@@ -475,9 +336,9 @@ export default function CookingSessionStepper() {
         ) : (
           <>
           {/* ── Top bar ── */}
-          <div className="cm-topbar">
+          <header className="rc-cook-header"><div className="cm-topbar">
             <div className="cm-topbar-left">
-              <span className="cm-topbar-label">
+              <strong className="rc-cook-name">{recipeName}</strong><span className="cm-topbar-label">
                 Paso {currentStepIndex + 1} de {steps.length}
               </span>
               <div className="cm-topbar-dots" aria-hidden="true">
@@ -499,20 +360,10 @@ export default function CookingSessionStepper() {
             <div className="cm-topbar-right">
               {pausedTimerCount > 0 && (
                 <span className="cm-topbar-paused" aria-label={`${pausedTimerCount} temporizador${pausedTimerCount !== 1 ? "es" : ""} en pausa`}>
-                  ⏸ {pausedTimerCount}
+                  <Pause size={13}/> {pausedTimerCount}
                 </span>
               )}
-              {ingredients && ingredients.length > 0 && (
-                <button
-                  type="button"
-                  className="cm-iconbtn"
-                  onClick={() => setIngredientPanelOpen((v) => !v)}
-                  aria-label="Ver ingredientes"
-                  aria-expanded={ingredientPanelOpen}
-                >
-                  <ListIcon />
-                </button>
-              )}
+              <button className="cm-iconbtn" aria-label="Índice de pasos" aria-expanded={stepIndexOpen} onClick={()=>setStepIndexOpen(v=>!v)}><List size={18}/></button>
               <button
                 type="button"
                 className="cm-iconbtn"
@@ -548,9 +399,11 @@ export default function CookingSessionStepper() {
             />
           </div>
 
+          </header>
+          {stepIndexOpen&&<div className="rc-index">{steps.map((step,i)=><button key={i} onClick={()=>{goToStep(i);setStepIndexOpen(false);}}><span>{i+1} · {step.title||`Paso ${i+1}`}</span>{i===currentStepIndex&&<Check size={16}/>}</button>)}{ingredients?.length>0&&<button onClick={()=>{setIngredientPanelOpen(true);setStepIndexOpen(false);}}>Todos los ingredientes</button>}</div>}
           {/* ── Scrollable step content ── */}
           <div className="cm-step-scroll">
-            {alarmMessage && <p role="status" className="kitchen-muted">{alarmMessage}</p>}
+
             <ActiveTimersPanel
               session={session}
               tick={timerTick}
@@ -571,9 +424,12 @@ export default function CookingSessionStepper() {
               allIngredients={ingredients || []}
               baseServings={baseServings || 4}
               selectedServings={selectedServings || 4}
-              checkedIngredients={checkedStepIngredients[String(currentStep.index ?? currentStepIndex)] || []}
-              onToggleIngredient={(ingredientKey) => toggleStepIngredient(currentStep.index ?? currentStepIndex, ingredientKey)}
+              checkedIngredients={session.checkedStepIngredients?.[String(currentStep.index ?? currentStepIndex)] || []}
+              onToggleIngredient={(ingredientKey) => toggleIngredient(currentStep.index ?? currentStepIndex, ingredientKey)}
+              onAddTimer={minutes=>addExtraTimer(currentStepIndex,minutes)}
             />
+            {!pushEnabled && <div className="rc-notification"><Bell size={18}/><span>Avisos al terminar.</span><button className="rc-primary" onClick={async()=>{try{const result=await enablePushNotifications();setPushEnabled(result.isSubscribed && result.permission==="granted");setPushError("");}catch(error){setPushError(error.message);}}}>Activar</button></div>}
+            {pushError&&<small role="alert">{pushError}</small>}
           </div>
 
           {/* ── Navigation ── */}

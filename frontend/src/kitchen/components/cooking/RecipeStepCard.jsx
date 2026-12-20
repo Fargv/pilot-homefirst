@@ -1,18 +1,9 @@
 import { stepText } from "../../utils/recipeScaling.js";
-import React from "react";
+import React, { useState } from "react";
+import { Plus, ShoppingBasket as Basket, Lightbulb } from "lucide-react";
 import RecipeTimer from "./RecipeTimer.jsx";
 import { displayIngredientQuantity } from "../../utils/recipeScaling.js";
 import { buildTimerId } from "../../utils/timerService.js";
-
-function BasketIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-      <path d="M3.2 9.5h17.6l-1.4 9A2.6 2.6 0 0 1 16.9 21H7.1a2.6 2.6 0 0 1-2.5-2.5l-1.4-9Z" />
-      <path d="M8 9.5l3.2-6M16 9.5l-3.2-6M9.2 13.5v3.5M14.8 13.5v3.5M12 13.5v3.5" />
-    </svg>
-  );
-}
 
 export default function RecipeStepCard({
   step,
@@ -30,7 +21,10 @@ export default function RecipeStepCard({
   selectedServings = 4,
   checkedIngredients = [],
   onToggleIngredient,
+  onAddTimer,
 }) {
+  const [extraOpen,setExtraOpen]=useState(false);
+  const [minutes,setMinutes]=useState(5);
   const { html, detectedTimers, title, tips, stepIngredients } = step;
   const ingredientRefs = Array.isArray(stepIngredients) ? stepIngredients : [];
 
@@ -43,19 +37,20 @@ export default function RecipeStepCard({
           {stepNumber}
         </div>
         <div className="cm-step-label-col">
-          <div className="cm-step-eyebrow">Paso {stepNumber}</div>
-          {title && <div className="cm-step-tag">{title}</div>}
+          <div className="cm-step-eyebrow">Paso {stepNumber} de {totalSteps}</div>
+
         </div>
       </div>
 
       {/* ── Body ── */}
+      <h2 className="cm-step-tag">{title || `Paso ${stepNumber}`}</h2>
       <div className="cm-step-body">
         {html ? (
           <div className="cm-step-html" dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
           <p>{stepText(step, allIngredients, baseServings, selectedServings)}</p>
         )}
-        {tips && <p className="cm-step-tips">💡 {tips}</p>}
+        {tips && <p className="cm-step-tips"><Lightbulb size={15}/> {tips}</p>}
       </div>
 
       {/* ── Timer(s) ── */}
@@ -96,7 +91,7 @@ export default function RecipeStepCard({
       {/* ── Per-step ingredients ── */}
       <div className={`cm-step-ing${ingredientRefs.length === 0 ? " cm-step-ing--empty" : ""}`}>
         <div className="cm-step-ing-header">
-          <BasketIcon />
+          <Basket size={16}/>
           <span>Ingredientes para este paso</span>
         </div>
         {ingredientRefs.length > 0 ? (
@@ -127,6 +122,10 @@ export default function RecipeStepCard({
           <p className="cm-step-ing-empty">Este paso no tiene ingredientes vinculados.</p>
         )}
       </div>
+      {extraOpen ? <form className="rc-extra-timer" onSubmit={event=>{event.preventDefault();onAddTimer?.(minutes);setExtraOpen(false);}}>
+        <label>Minutos <input type="number" min="1" max="480" required value={minutes} onChange={e=>setMinutes(Number(e.target.value))}/></label>
+        <button className="rc-primary">Añadir</button><button type="button" className="rc-secondary" onClick={()=>setExtraOpen(false)}>Cancelar</button>
+      </form>:<button className="rc-extra-button" onClick={()=>setExtraOpen(true)}><Plus/>Otro temporizador</button>}
     </div>
   );
 }
