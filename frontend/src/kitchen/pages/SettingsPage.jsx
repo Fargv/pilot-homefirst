@@ -236,7 +236,7 @@ export default function SettingsPage() {
   const [householdNameDraft, setHouseholdNameDraft] = useState("");
   const [householdNameEditing, setHouseholdNameEditing] = useState(false);
   const [dinnersEnabled, setDinnersEnabled] = useState(false);
-  const [dinnersIncludeInShopping, setDinnersIncludeInShopping] = useState(false);
+  const [ingredientPolicy, setIngredientPolicy] = useState("ask");
   const [avoidRepeatsEnabled, setAvoidRepeatsEnabled] = useState(false);
   const [avoidRepeatsWeeks, setAvoidRepeatsWeeks] = useState(1);
   const [monthlyBudget, setMonthlyBudget] = useState("");
@@ -638,7 +638,7 @@ export default function SettingsPage() {
       setHouseholdName(householdData?.household?.name || "");
       setHouseholdNameDraft(householdData?.household?.name || "");
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
-      setDinnersIncludeInShopping(Boolean(householdData?.household?.dinnersIncludeInShopping));
+      setIngredientPolicy(householdData?.household?.ingredientPolicy || "ask");
       setAvoidRepeatsEnabled(Boolean(householdData?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(householdData?.household?.avoidRepeatsWeeks));
       setMonthlyBudget(householdData?.household?.monthlyBudget === null || householdData?.household?.monthlyBudget === undefined ? "" : String(householdData.household.monthlyBudget));
@@ -894,9 +894,7 @@ export default function SettingsPage() {
     const nextDinnersEnabled = Object.prototype.hasOwnProperty.call(nextValues, "dinnersEnabled")
       ? Boolean(nextValues.dinnersEnabled)
       : Boolean(dinnersEnabled);
-    const nextDinnersIncludeInShopping = Object.prototype.hasOwnProperty.call(nextValues, "dinnersIncludeInShopping")
-      ? Boolean(nextValues.dinnersIncludeInShopping)
-      : Boolean(dinnersIncludeInShopping);
+
     const nextWeeks = clampAvoidRepeatWeeks(
       Object.prototype.hasOwnProperty.call(nextValues, "avoidRepeatsWeeks")
         ? nextValues.avoidRepeatsWeeks
@@ -927,7 +925,7 @@ export default function SettingsPage() {
     const payloadString = JSON.stringify({
       avoidRepeatsEnabled: nextEnabled,
       dinnersEnabled: nextDinnersEnabled,
-      ...(canUseDinners ? { dinnersIncludeInShopping: nextDinnersIncludeInShopping } : {}),
+      ...(nextValues.ingredientPolicy ? { ingredientPolicy: nextValues.ingredientPolicy } : {}),
       avoidRepeatsWeeks: Number(nextWeeks),
       ...(budgetFeatureEnabled
         ? {
@@ -950,7 +948,7 @@ export default function SettingsPage() {
     // the optimistic toggle/input instead of leaving stale state
     const revertSnapshot = {
       dinnersEnabled,
-      dinnersIncludeInShopping,
+      ingredientPolicy,
       avoidRepeatsEnabled,
       avoidRepeatsWeeks,
       monthlyBudget,
@@ -967,7 +965,7 @@ export default function SettingsPage() {
         body: payloadString
       });
       setDinnersEnabled(Boolean(data?.household?.dinnersEnabled));
-      setDinnersIncludeInShopping(Boolean(data?.household?.dinnersIncludeInShopping));
+      setIngredientPolicy(data?.household?.ingredientPolicy || "ask");
       setAvoidRepeatsEnabled(Boolean(data?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(data?.household?.avoidRepeatsWeeks));
       setMonthlyBudget(data?.household?.monthlyBudget === null || data?.household?.monthlyBudget === undefined ? "" : String(data.household.monthlyBudget));
@@ -987,7 +985,7 @@ export default function SettingsPage() {
       setSaveStatus(statusKey, "saved");
     } catch (err) {
       setDinnersEnabled(revertSnapshot.dinnersEnabled);
-      setDinnersIncludeInShopping(revertSnapshot.dinnersIncludeInShopping);
+      setIngredientPolicy(revertSnapshot.ingredientPolicy);
       setAvoidRepeatsEnabled(revertSnapshot.avoidRepeatsEnabled);
       setAvoidRepeatsWeeks(revertSnapshot.avoidRepeatsWeeks);
       setMonthlyBudget(revertSnapshot.monthlyBudget);
@@ -1757,37 +1755,6 @@ export default function SettingsPage() {
           )}
         </div>
 
-        {/* ── Dinner shopping inclusion toggle ─────────────────────────── */}
-        {canUseDinners && dinnersEnabled ? (
-          <div className="settings-household-pref-row">
-            <div className="settings-household-pref-main">
-              <div className="settings-household-pref-title">
-                <span>🛒 Incluir cenas en la lista de la compra</span>
-                <SaveStatusChip status={saveStatuses["dinners-shopping"]} />
-              </div>
-              <p className="kitchen-muted">
-                {dinnersIncludeInShopping
-                  ? "Los ingredientes de cenas se añaden automáticamente a la lista semanal."
-                  : "Las cenas no generan productos en la lista de la compra."}
-              </p>
-            </div>
-            <label className="kitchen-toggle" aria-label="Incluir cenas en la lista de la compra">
-              <input
-                type="checkbox"
-                className="kitchen-toggle-input"
-                checked={dinnersIncludeInShopping}
-                disabled={householdPrefsSaving}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setDinnersIncludeInShopping(checked);
-                  void saveHouseholdPreferences({ dinnersIncludeInShopping: checked }, "dinners-shopping");
-                }}
-              />
-              <span className="kitchen-toggle-track" />
-            </label>
-          </div>
-        ) : null}
-
         <div className="settings-household-pref-input-row">
           {budgetFeatureEnabled ? (
             <>
@@ -2416,6 +2383,18 @@ export default function SettingsPage() {
               <div className="settings-section">
                 <p className="settings-section-label">Qué comemos</p>
                 <div className="settings-section-group">
+                  {canManageHousehold && (
+                    <label className="settings-nav-row">
+                      <span className="settings-nav-row-main">Al planificar un plato, añadir sus ingredientes a la lista <SaveStatusChip status={saveStatuses.ingredients} /></span>
+                      <select className="kitchen-input" style={{width:"auto"}} value={ingredientPolicy} disabled={householdPrefsSaving}
+                        onChange={event => {
+                          setIngredientPolicy(event.target.value);
+                          void saveHouseholdPreferences({ ingredientPolicy: event.target.value }, "ingredients");
+                        }}>
+                        <option value="ask">Preguntar</option><option value="always">Siempre</option><option value="never">Nunca</option>
+                      </select>
+                    </label>
+                  )}
                   {canViewHousehold ? (
                     <button type="button" className={`settings-nav-row${!basicsFeatureEnabled ? " settings-nav-row-locked" : ""}`} onClick={() => setPanel("basicos")}>
                       <span className="settings-nav-row-icon settings-nav-icon-basics" aria-hidden="true">

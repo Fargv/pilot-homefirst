@@ -9,11 +9,30 @@ function normalizeWeekStart(value) {
 
 const ActiveWeekContext = createContext(null);
 
+import { useAuth } from "./auth";
+
+export function useRememberedView(name, fallback, valid) {
+  const { user } = useAuth();
+  const id = user?.id || user?._id;
+  const key = id && `lunchfy:view:${id}:${user.activeHouseholdId || user.householdId}:${name}`;
+  const [value, setValue] = useState(() => {
+    try {
+      const saved = key && localStorage.getItem(key);
+      if (saved && valid(saved)) return saved;
+    } catch { /* Private browsing */ }
+    return fallback;
+  });
+  React.useEffect(() => {
+    try { if (key && valid(value)) localStorage.setItem(key, value); } catch { /* Storage disabled */ }
+  }, [key, value, valid]);
+  return [value, setValue];
+}
+
 export function ActiveWeekProvider({ children }) {
   // This provider lives across route changes and remounts on account/household change.
   const [shoppingWrites] = useState(createWriteQueue);
   React.useLayoutEffect(() => () => shoppingWrites.close(), [shoppingWrites]);
-  const [activeWeek, setActiveWeekState] = useState(() => normalizeWeekStart(""));
+  const [activeWeek, setActiveWeekState] = useRememberedView("week", normalizeWeekStart(""), day => mondayOf(day) === day);
 
   const setActiveWeek = (valueOrUpdater) => {
     setActiveWeekState((prev) => {

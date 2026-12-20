@@ -1,3 +1,4 @@
+import { useRememberedView } from "../weekContext.jsx";
 import { learnReceipt } from "../receiptLearning.js";
 import ReceiptReader from "../components/ReceiptReader.jsx";
 import Delayed from "../components/Delayed.jsx";
@@ -247,7 +248,7 @@ function HouseholdShopping({ user }) {
   }, []);
 
   const { activeWeek: weekStart, setActiveWeek: setWeekStart, shoppingWrites } = useActiveWeek();
-  const [tab, setTab] = useState("pending");
+  const [tab, setTab] = useRememberedView("shopping", "pending", value => ['pending', 'purchased'].includes(value));
   const [selectedDays, setSelectedDays] = useState(() => new Set());
   const [loadError, setLoadError] = useState("");
   const loadVersion = useRef(0);

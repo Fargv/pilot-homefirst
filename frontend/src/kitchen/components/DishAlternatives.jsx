@@ -3,7 +3,7 @@ import { apiRequest } from "../api.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { alternatives, alternativePools, recipeTime } from "../utils/alternatives.js";
 import ExpandableSearch from "./ui/ExpandableSearch.jsx";
-import { Dices } from "lucide-react";
+import { Dices, Sparkles, Search, RefreshCw } from "lucide-react";
 
 export default function DishAlternatives({ week, day, mealType, dishes, close, choose, create, random }) {
   const [mode, setMode] = useState("taste");
@@ -11,6 +11,7 @@ export default function DishAlternatives({ week, day, mealType, dishes, close, c
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [ids, setIds] = useState(null);
+  const [previous, setPrevious] = useState([]);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const ref = useDialogFocus(true, close);
@@ -27,19 +28,41 @@ export default function DishAlternatives({ week, day, mealType, dishes, close, c
     return () => controller.abort();
   }, [week, day.date, mealType, refresh]);
   const options = alternatives(ids || [], dishes, mode, query);
+  if (mode === "taste") options.sort((a,b) => Number(previous.includes(a._id)) - Number(previous.includes(b._id)));
+  const title = day.mainDishId ? "Cambiar plato" : "Sugerencias para ti";
+  const date = new Date(day.date.slice(0,10)+"T12:00:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
+  function row(dish, index) {
+    const time = recipeTime(dish);
+    const ingredients = dish.ingredients?.length ? dish.ingredients : dish.recipe?.ingredients || [];
+    const first = ingredients[0]?.displayName || ingredients[0]?.name;
+    const steps = Array.isArray(dish.recipe?.steps) ? dish.recipe.steps.length : 0;
+    const reasons = [
+      time && time <= 20 && "Listo en poco tiempo",
+      first && "Con " + first.toLocaleLowerCase("es"),
+      ingredients.length && ingredients.length <= 5 && "Solo " + ingredients.length + (ingredients.length === 1 ? " ingrediente" : " ingredientes"),
+      steps && steps <= 4 && (steps === 1 ? "En un solo paso" : "En "+steps+" pasos"),
+      dish.dishCategoryId?.name && "Otra idea de "+dish.dishCategoryId.name.toLocaleLowerCase("es")
+    ].filter(Boolean);
+    const photo = [dish.photoUrl,dish.imageUrl,dish.photo,dish.image,dish.recipe?.imageUrl].find(v=>typeof v==="string" && v.trim());
+    return <button key={dish._id} type="button" className="plan-row" onClick={()=>choose(dish)}>
+      <span className="plan-thumb" aria-hidden="true">{/pollo|ave/i.test(dish.name) ? "🍗" : /crema|sopa|lentejas/i.test(dish.name) ? "🥣" : /pescado|merluza|atún/i.test(dish.name) ? "🐟" : /verdura|ensalada/i.test(dish.name) ? "🥗" : "🍽️"}{photo && <img src={photo} alt="" onError={e=>e.currentTarget.remove()} />}</span>
+      <span><strong>{dish.name}</strong>{route==="suggested" && <small>{reasons[index % reasons.length] || "Sin repetir plato esta semana"}</small>}</span>
+      <small>{time ? time+" min" : "Sin tiempo indicado"}</small>
+    </button>;
+  }
   const { own: ownMatches } = alternativePools(dishes, day.mainDishId, mealType, search);
   return (
-    <div className="kitchen-modal-backdrop" onClick={close}>
-      <section ref={ref} className="kitchen-modal lf-options" role="dialog" aria-modal="true"
-        aria-label="Cambiar plato" onClick={event => event.stopPropagation()}>
-        <h3>Cambiar plato</h3>
-        <p className="kitchen-muted">{day.mainDishId ? `Sustituye ${dishes.get(day.mainDishId)?.name || "el plato"} solo para este día.` : "Elige un plato para este día."}</p>
-        <div className="lf-alternative-routes" role="group" aria-label="Cómo elegir el plato">
-          {[["suggested","Sugerencias para ti"],["own","Escribir o buscar un plato"]].map(([key,label]) => <button type="button" className={`phdr-seg${route === key ? " is-active" : ""}`} aria-pressed={route === key} key={key} onClick={() => setRoute(key)}>{label}</button>)}
+    <div className="kitchen-modal-backdrop plan-shade" onClick={close}>
+      <section ref={ref} className="plan-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={event => event.stopPropagation()}>
+        <header><h3>{title}</h3><small>{date} · {mealType==="dinner" ? "Cena" : "Comida"}</small></header>
+        <div className="plan-routes" role="group" aria-label="Cómo elegir el plato">
+          {[["suggested","Sugerencias para ti",Sparkles],["own","Escribir o buscar un plato",Search]].map(([key,label,Icon]) =>
+            <button type="button" aria-pressed={route===key} key={key} onClick={()=>setRoute(key)}><Icon size={18}/>{label}</button>)}
+          {random && <button type="button" onClick={random}><Dices size={18}/>Al azar</button>}
         </div>
-        {random && <button type="button" className="lf-alternative-random" onClick={random}><Dices size={16} aria-hidden="true" /> Al azar</button>}
+        <div className="plan-results">
         {route === "suggested" && <>
-        <div className="lf-reasons">
+        <div className="plan-filters">
           {[["taste","Otra idea"],["time","Menos tiempo"],["ingredient","Sin un ingrediente"]].map(([key,label]) =>
             <button type="button" key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>{label}</button>)}
         </div>
@@ -50,19 +73,15 @@ export default function DishAlternatives({ week, day, mealType, dishes, close, c
         </>}
         {mode === "time" && <small>Primero los más rápidos con tiempo de preparación y cocción registrado.</small>}
         <div role="status">{error || (ids === null ? "Buscando platos…" : !options.length ? "No hay alternativas con estos criterios." : "")}</div>
-        {options.slice(0,5).map(dish => (
-          <button key={dish._id} type="button" className="lf-option" onClick={() => choose(dish)}>
-            <strong>{dish.name}</strong><span>{recipeTime(dish) ? `${recipeTime(dish)} min · ` : ""}Para variar el menú</span>
-          </button>
-        ))}
-        <button type="button" className="kitchen-button secondary" disabled={ids === null} onClick={() => { setIds(null); setRefresh(value => value + 1); }}>Ver otros</button>
+        {options.slice(0,5).map(row)}
+        <button type="button" className="plan-refresh" disabled={!error && ids === null} onClick={() => { setPrevious(options.slice(0,5).map(d=>d._id)); setIds(null); setRefresh(value => value + 1); }}><RefreshCw size={15}/>Ver otros</button>
         </>}
         {route === "own" && <>
           <ExpandableSearch value={search} onChange={setSearch} label="Buscar un plato" />
-          <div className="lf-alternative-list">{ownMatches.map(dish => <button key={dish._id} type="button" className="lf-option" onClick={() => choose(dish)}><strong>{dish.name}</strong>{recipeTime(dish) && <span>{recipeTime(dish)} min</span>}</button>)}{!ownMatches.length && <p className="kitchen-muted">No hay platos que coincidan.</p>}</div>
+          <div className="lf-alternative-list">{ownMatches.map(row)}{!ownMatches.length && <p className="kitchen-muted">No hay platos que coincidan.</p>}</div>
           {create && search.trim() && !ownMatches.length && <button type="button" className="kitchen-button secondary" onClick={() => create(search.trim())}>Crear «{search.trim()}»</button>}
         </>}
-        <button type="button" className="kitchen-button secondary" onClick={close}>Cancelar</button>
+        </div><footer><button type="button" onClick={close}>Cancelar</button></footer>
       </section>
     </div>
   );

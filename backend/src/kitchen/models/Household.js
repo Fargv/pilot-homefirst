@@ -54,6 +54,7 @@ const HouseholdSchema = new mongoose.Schema(
     ownerUserId: { type: mongoose.Schema.Types.ObjectId, ref: "KitchenUser", required: true },
     inviteCode: { type: String, trim: true, minlength: 6, maxlength: 6, default: null },
     dinnersEnabled: { type: Boolean, default: false },
+    ingredientPolicy: { type: String, enum: ["ask", "always", "never"] },
     dinnersIncludeInShopping: { type: Boolean, default: false },
     favoriteDishIds: { type: [String], default: undefined },
     menuChoices: { type: mongoose.Schema.Types.Mixed, default: undefined },

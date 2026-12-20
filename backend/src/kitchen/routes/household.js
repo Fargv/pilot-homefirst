@@ -121,6 +121,7 @@ async function buildHouseholdResponse(household, { license = null, usage = null 
     inviteCode: household.inviteCode || null,
     ownerUserId: household.ownerUserId || null,
     dinnersEnabled: Boolean(household.dinnersEnabled),
+    ingredientPolicy: household.ingredientPolicy || "ask",
     dinnersIncludeInShopping: Boolean(household.dinnersIncludeInShopping),
     avoidRepeatsEnabled: Boolean(household.avoidRepeatsEnabled),
     avoidRepeatsWeeks: normalizeAvoidRepeatsWeeks(household.avoidRepeatsWeeks),
@@ -416,7 +417,7 @@ router.get("/summary", requireAuth, async (req, res) => {
   try {
     const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
     const household = await Household.findById(effectiveHouseholdId)
-      .select("_id name inviteCode ownerUserId dinnersEnabled dinnersIncludeInShopping avoidRepeatsEnabled avoidRepeatsWeeks monthlyBudget cycleStartDay subscriptionPlan subscriptionStatus subscriptionRequestedPlan trialEndsAt subscriptionEndsAt isPro assignedByAdmin planSource betaPro randomizationUseDietFilter randomizationDefaultDietPackIds stripeSubscriptionId stripeCustomerId paymentProvider paymentMode planUpdatedAt")
+      .select("_id name inviteCode ownerUserId dinnersEnabled ingredientPolicy dinnersIncludeInShopping avoidRepeatsEnabled avoidRepeatsWeeks monthlyBudget cycleStartDay subscriptionPlan subscriptionStatus subscriptionRequestedPlan trialEndsAt subscriptionEndsAt isPro assignedByAdmin planSource betaPro randomizationUseDietFilter randomizationDefaultDietPackIds stripeSubscriptionId stripeCustomerId paymentProvider paymentMode planUpdatedAt")
       .lean();
     if (!household) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
@@ -503,6 +504,10 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
       });
     }
 
+    const policy = req.body?.ingredientPolicy;
+    if (policy !== undefined && !["ask", "always", "never"].includes(policy)) {
+      return res.status(400).json({ error: "Preferencia de ingredientes no válida." });
+    }
     const incomingEnabled = req.body?.avoidRepeatsEnabled;
     const incomingDinnersEnabled = req.body?.dinnersEnabled;
     const incomingDinnersIncludeInShopping = req.body?.dinnersIncludeInShopping;
@@ -602,7 +607,8 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
         $set: {
           avoidRepeatsEnabled: parsedEnabled.value,
           dinnersEnabled: parsedDinnersEnabled.value,
-          dinnersIncludeInShopping: parsedDinnersIncludeInShopping.value,
+          ...(policy !== undefined ? { ingredientPolicy: policy, dinnersIncludeInShopping: policy === "always" }
+            : incomingDinnersIncludeInShopping !== undefined ? { dinnersIncludeInShopping: parsedDinnersIncludeInShopping.value } : {}),
           avoidRepeatsWeeks: normalizeAvoidRepeatsWeeks(nextWeeks),
           monthlyBudget: parsedBudget.value,
           cycleStartDay: parsedCycleStartDay.value,

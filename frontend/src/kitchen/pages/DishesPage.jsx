@@ -1,3 +1,4 @@
+import { useRememberedView } from "../weekContext.jsx";
 import Delayed from "../components/Delayed.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
@@ -149,7 +150,7 @@ export default function DishesPage() {
   const [activeDish, setActiveDish] = useState(null);
   const [dishSearchTerm, setDishSearchTerm] = useState("");
   const [selectedDishCategoryId, setSelectedDishCategoryId] = useState("");
-  const [activeTab, setActiveTab] = useState("main");
+  const [activeTab, setActiveTab] = useRememberedView("kitchen", "main", value => ['main', 'ingredients'].includes(value));
   const [catalogOnly, setCatalogOnly] = useState(false);
   const [mineOnly, setMineOnly] = useState(false);
   const [selectedCatalogPackId, setSelectedCatalogPackId] = useState("");

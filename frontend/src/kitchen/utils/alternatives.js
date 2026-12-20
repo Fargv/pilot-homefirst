@@ -1,6 +1,9 @@
 export function recipeTime(dish) {
   const { prepMinutes, cookMinutes } = dish.recipe || {};
-  if (prepMinutes == null || cookMinutes == null) return null;
+  if (prepMinutes == null || cookMinutes == null) {
+    const steps = dish.recipe?.steps;
+    return Array.isArray(steps) ? Math.round(steps.reduce((n, step) => n + (Number(step?.durationSeconds) || 0), 0) / 60) || null : null;
+  }
   const total = Number(prepMinutes) + Number(cookMinutes);
   return Number.isFinite(total) && total > 0 ? total : null;
 }

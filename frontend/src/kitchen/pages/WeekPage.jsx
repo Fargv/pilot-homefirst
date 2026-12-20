@@ -1,3 +1,4 @@
+import { useRememberedView } from "../weekContext.jsx";
 import HoldToConfirm from "../components/ui/HoldToConfirm.jsx";
 import Delayed from "../components/Delayed.jsx";
 import { getRecipeBaseServings, displayIngredientQuantity } from "../utils/recipeScaling.js";
@@ -15,6 +16,7 @@ import { apiRequest } from "../api.js";
 import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery, userQuery } from "../queryClient.js";
 
 // Planning edits affect the week plan and the shopping list
+const savePreference = createSyncedApi([["user"]]);
 const apiSync = createSyncedApi([["planning"], ["shopping"]]);
 import { useAuth } from "../auth";
 import WeekDayTabs from "../components/WeekDayTabs.jsx";
@@ -204,7 +206,7 @@ function ChevronDownIcon(props) {
 }
 
 const MAX_DISH_RESULTS = 8;
-const WEEK_MEAL_TAB_KEY = "kitchen_week_meal_tab";
+
 const OPTIONAL_WEEKEND_DAY_OFFSETS = {
   saturday: 5,
   sunday: 6
@@ -295,7 +297,7 @@ export default function WeekPage() {
   const [categories, setCategories] = useState([]);
   const [dishCategories, setDishCategories] = useState([]);
   const [dinnersEnabled, setDinnersEnabled] = useState(false);
-  const [dinnersIncludeInShopping, setDinnersIncludeInShopping] = useState(false);
+  const [ingredientPolicy, setIngredientPolicy] = useState("ask");
   const [subscriptionPlan, setSubscriptionPlan] = useState("basic");
   const [householdPlanSource, setHouseholdPlanSource] = useState("");
   const [householdBetaProActive, setHouseholdBetaProActive] = useState(false);
@@ -316,10 +318,7 @@ export default function WeekPage() {
   }), []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { notifyWeekly("app_activity"); }, []);
-  const [mealTab, setMealTab] = useState(() => {
-    if (typeof window === "undefined") return "lunch";
-    return normalizeMealType(window.localStorage.getItem(WEEK_MEAL_TAB_KEY) || "lunch");
-  });
+  const [mealTab, setMealTab] = useRememberedView("meal", "lunch", value => ['lunch', 'dinner'].includes(value));
   const [loading, setLoading] = useState(true);
   const [dishesLoading, setDishesLoading] = useState(false);
   const [dishesLoadedForHouseholdKey, setDishesLoadedForHouseholdKey] = useState("");
@@ -381,7 +380,7 @@ export default function WeekPage() {
   const [dishModalDayKey, setDishModalDayKey] = useState(null);
   const [dishModalMode, setDishModalMode] = useState("main");
   const [dishModalMealType, setDishModalMealType] = useState("lunch");
-  const [dinnerShoppingChoiceDialog, setDinnerShoppingChoiceDialog] = useState(null);
+  const [ingredientChoiceDialog, setIngredientChoiceDialog] = useState(null);
   const [weekRandomizing, setWeekRandomizing] = useState(false);
   const [weekDeleteConfirmOpen, setWeekDeleteConfirmOpen] = useState(false);
   const [weekDeleteBusy, setWeekDeleteBusy] = useState(false);
@@ -508,6 +507,20 @@ export default function WeekPage() {
     }
   }, [getCurrentHouseholdId, selectedMealType]);
 
+  const askIngredientChoice = useCallback(({ dayKey, dishName, count }) => {
+    return new Promise((resolve) => {
+      if (shoppingChoiceResolverRef.current) {
+        shoppingChoiceResolverRef.current(null);
+      }
+      shoppingChoiceResolverRef.current = resolve;
+      setIngredientChoiceDialog({
+        dayKey,
+        dishName: String(dishName || "").trim(),
+        count
+      });
+    });
+  }, []);
+
   const handleConfirmWeekRandomize = useCallback(async (mode = "all", packId = null) => {
     if (!canUseFullWeekRandomization) {
       setWeekNotice({
@@ -523,6 +536,11 @@ export default function WeekPage() {
     setWeekNotice(null);
     try {
       const reqBody = { overwriteAll: false, mealType: selectedMealType, both: mode === "both" };
+      const include = ingredientPolicy === "ask"
+        ? await askIngredientChoice({dishName: "Menú semanal", count: null})
+        : ingredientPolicy === "always";
+      if (include === null || targetWeek !== weekStartRef.current) return;
+      reqBody.includeMainIngredients = include;
       if (mode === "mine") reqBody.myDishesOnly = true;
       if (mode === "catalog" && packId) reqBody.packId = packId;
       const data = await apiSync(`/api/kitchen/weeks/${targetWeek}/randomize`, {
@@ -586,7 +604,7 @@ export default function WeekPage() {
     } finally {
       setWeekRandomizing(false);
     }
-  }, [canUseFullWeekRandomization, selectedMealType, subscriptionsEnabled, user]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [askIngredientChoice, ingredientPolicy, canUseFullWeekRandomization, selectedMealType, subscriptionsEnabled, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleConfirmWeekDelete = useCallback(async () => {
     if (!isOwnerAdmin || weekDeleteBusy || weekendBusy || weekRandomizing || weekMutationLock.current || weekScopeRef.current !== weekScope) return;
@@ -712,7 +730,7 @@ export default function WeekPage() {
       setIsNavLoading(false);
       setWeekNotice(null);
       setSubscriptionPlan("basic");
-      setDinnersIncludeInShopping(false);
+      setIngredientPolicy("ask");
       setPlan(null);
       setDishes([]);
       setUsers([]);
@@ -741,7 +759,7 @@ export default function WeekPage() {
         fetchCached(planningQuery(weekStart, user)),
         fetchCached(dishesQuery(dinnerQuery, user)),
         fetchCached(membersQuery(user)),
-        fetchCached(userQuery(user?.id, user))
+        fetchCached({ ...userQuery(user?.id, user), staleTime: 0 })
       ]);
       if (requestSeq !== loadRequestSeqRef.current) return;
       setPlan(planData.plan || null);
@@ -749,7 +767,7 @@ export default function WeekPage() {
       setDishesLoadedForHouseholdKey(householdKeyAtRequest);
       setUsers(usersData.users || []);
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
-      setDinnersIncludeInShopping(Boolean(householdData?.household?.dinnersIncludeInShopping));
+      setIngredientPolicy(householdData?.household?.ingredientPolicy || "ask");
       setSubscriptionPlan(String(householdData?.household?.subscriptionPlan || "basic").toLowerCase());
       setHouseholdPlanSource(String(householdData?.household?.planSource || ""));
       setHouseholdBetaProActive(Boolean(householdData?.household?.betaProActive));
@@ -846,16 +864,6 @@ export default function WeekPage() {
       window.clearTimeout(timer);
     });
   }, []);
-
-  useEffect(() => {
-    if (!dinnersEnabled && mealTab !== "lunch") {
-      setMealTab("lunch");
-      return;
-    }
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(WEEK_MEAL_TAB_KEY, normalizeMealType(mealTab));
-    }
-  }, [mealTab, dinnersEnabled]);
 
   useEffect(() => {
     if (!isDiodGlobalMode) return;
@@ -1476,34 +1484,20 @@ export default function WeekPage() {
     return { mainDishId: nextMainDishId || null };
   };
 
-  const closeDinnerShoppingChoiceDialog = useCallback(() => {
+  const closeIngredientChoiceDialog = useCallback(() => {
     if (shoppingChoiceResolverRef.current) {
       shoppingChoiceResolverRef.current(null);
       shoppingChoiceResolverRef.current = null;
     }
-    setDinnerShoppingChoiceDialog(null);
+    setIngredientChoiceDialog(null);
   }, []);
 
-  const resolveDinnerShoppingChoice = useCallback((includeIngredients) => {
+  const resolveIngredientChoice = useCallback((includeIngredients) => {
     if (shoppingChoiceResolverRef.current) {
       shoppingChoiceResolverRef.current(Boolean(includeIngredients));
       shoppingChoiceResolverRef.current = null;
     }
-    setDinnerShoppingChoiceDialog(null);
-  }, []);
-
-  const askDinnerShoppingChoice = useCallback(({ dayKey, dishName, target }) => {
-    return new Promise((resolve) => {
-      if (shoppingChoiceResolverRef.current) {
-        shoppingChoiceResolverRef.current(null);
-      }
-      shoppingChoiceResolverRef.current = resolve;
-      setDinnerShoppingChoiceDialog({
-        dayKey,
-        dishName: String(dishName || "").trim(),
-        target: target === "side" ? "side" : "main"
-      });
-    });
+    setIngredientChoiceDialog(null);
   }, []);
 
   useEffect(() => {
@@ -1515,24 +1509,24 @@ export default function WeekPage() {
     };
   }, []);
 
-  const askDinnerInclusionIfNeeded = useCallback(async ({
-    day,
-    dayKey,
-    dishId,
-    dishName,
-    target,
-    forcePrompt = false
-  }) => {
-    if (dayMealType(day) !== "dinner") return { proceed: true, include: undefined };
+  const chooseInclusion = useCallback(async ({ dayKey, dishId, dishName, dish }) => {
     if (!dishId) return { proceed: true, include: false };
-    const leftoversEnabled = Boolean(leftoversByDay?.[dayKey]?.enabled || day?.isLeftovers);
-    if (leftoversEnabled && !forcePrompt) return { proceed: true, include: false };
-    // If the household has opted in to including dinner in shopping, skip the dialog
-    if (dinnersIncludeInShopping && !leftoversEnabled) return { proceed: true, include: true };
-    const choice = await askDinnerShoppingChoice({ dayKey, dishName, target });
-    if (choice === null) return { proceed: false, include: undefined };
-    return { proceed: true, include: Boolean(choice) };
-  }, [askDinnerShoppingChoice, dinnersIncludeInShopping, leftoversByDay]);
+    if (ingredientPolicy !== "ask") return { proceed: true, include: ingredientPolicy === "always" };
+    const selected = dishMap.get(String(dishId)) || dish;
+    const count = new Set((selected?.ingredients || []).map(item =>
+      item.ingredientId || (item.canonicalName || item.displayName || item.name || "").trim().toLowerCase()
+    )).size;
+    const choice = await askIngredientChoice({ dayKey, dishName: dishName || selected?.name, count });
+    return { proceed: choice !== null, include: choice };
+  }, [askIngredientChoice, ingredientPolicy, dishMap]);
+
+  const saveIngredientPolicy = async (include) => {
+    const policy = include ? "always" : "never";
+    await savePreference("/api/kitchen/household/preferences", {
+      method: "PATCH", body: JSON.stringify({ ingredientPolicy: policy })
+    });
+    setIngredientPolicy(policy);
+  };
 
   const applyMainDishSelection = useCallback(async (day, nextMainDishId, nextMainDishName = "", options = {}) => {
     const { closeOnSuccess = false, assignSelfIfUnassigned = false } = options;
@@ -1544,13 +1538,13 @@ export default function WeekPage() {
     }
     const currentMainDishId = day?.mainDishId ? String(day.mainDishId) : "";
     const nextMainDishKey = nextMainDishId ? String(nextMainDishId) : "";
-    if (dayMealType(day) === "dinner") {
+    {
       if (currentMainDishId !== nextMainDishKey) {
-        const choice = await askDinnerInclusionIfNeeded({
+        const choice = await chooseInclusion({
           day,
           dayKey,
           dishId: nextMainDishId,
-          dishName: nextMainDishName,
+          dishName: nextMainDishName, dish: options.dish,
           target: "main"
         });
         if (!choice.proceed) return null;
@@ -1568,7 +1562,7 @@ export default function WeekPage() {
       }
     }
     return result;
-  }, [askDinnerInclusionIfNeeded, closeDayAssignmentState, triggerAssignmentFeedback, updateDay]);
+  }, [chooseInclusion, closeDayAssignmentState, triggerAssignmentFeedback, updateDay]);
 
   const requestRemoveDayAssignment = (day) => {
     const dayKey = day?.date?.slice(0, 10);
@@ -2055,14 +2049,11 @@ export default function WeekPage() {
     if (!day?.cookUserId && userRef.current) {
       firstUpdatePayload.cookUserId = userRef.current?.id || userRef.current?._id || null;
     }
-    if (dayMealType(day) === "dinner") {
-      const shoppingChoice = await askDinnerInclusionIfNeeded({
+    {
+      const shoppingChoice = await chooseInclusion({
         day,
         dayKey,
-        dishId: randomDish._id,
-        dishName: randomDish.name,
-        target: "main",
-        forcePrompt: true
+        dishId: randomDish._id, dishName: randomDish.name, dish: randomDish
       });
       if (!shoppingChoice.proceed) return;
       firstUpdatePayload.includeMainIngredients = shoppingChoice.include ?? false;
@@ -2091,14 +2082,11 @@ export default function WeekPage() {
         if (!day?.cookUserId && userRef.current) {
           retryPayload.cookUserId = userRef.current?.id || userRef.current?._id || null;
         }
-        if (dayMealType(day) === "dinner") {
-          const shoppingChoice = await askDinnerInclusionIfNeeded({
+        {
+          const shoppingChoice = await chooseInclusion({
             day,
             dayKey,
-            dishId: retryDish._id,
-            dishName: retryDish.name,
-            target: "main",
-            forcePrompt: true
+            dishId: retryDish._id, dishName: retryDish.name, dish: retryDish
           });
           if (!shoppingChoice.proceed) return;
           retryPayload.includeMainIngredients = shoppingChoice.include ?? false;
@@ -2163,7 +2151,7 @@ export default function WeekPage() {
       if (targetDay) {
         await applyMainDishSelection(targetDay, dish._id, dish.name, {
           closeOnSuccess: true,
-          assignSelfIfUnassigned: assigningDayKey === dishModalDayKey
+          dish, assignSelfIfUnassigned: assigningDayKey === dishModalDayKey
         });
         setMainDishQueries((prev) => ({ ...prev, [dishModalDayKey]: dish.name }));
         setMainDishOpen((prev) => ({ ...prev, [dishModalDayKey]: false }));
@@ -2801,31 +2789,7 @@ export default function WeekPage() {
           const leftoversState = leftoversByDay[dayKey] || { enabled: false, sourceKey: "" };
           const leftoversOptions = leftoverOptionsByDay[dayKey] || [];
           const leftoversLoading = Boolean(leftoverLoadingByDay[dayKey]);
-          return (
-            <div
-              key={day.date}
-              id={`daycard-${dayKey}`}
-              data-swap-day={dayKey}
-              style={{
-                "--day-card-bg": cardColors.background,
-                "--day-card-text": cardColors.text,
-                "--day-card-highlight": cardColors.text,
-                "--dc2-accent": cookAccent,
-                "--dc2-badge-bg": cookBadgeBg,
-                "--dc2-badge-text": cookBadgeText,
-                "--hf-anim-i": index
-              }}
-              className={`kitchen-card kitchen-day-card dc2 ${locked ? "lf-past" : ""} hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${isPlanned ? "is-planned" : ""} ${previewDate === dayKey ? "is-flipped-card" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
-              tabIndex={-1}
-              ref={(node) => {
-                if (!node) {
-                  dayRefs.current.delete(dayKey);
-                  return;
-                }
-                dayRefs.current.set(dayKey, node);
-              }}
-            >
-              <div className="dc2-header">
+          const cardHeader = (<div className="dc2-header">
                 <div className="dc2-header-main">
                   <h3 className="dc2-day-name">
                     {!locked && isOwnerAdmin && isPlanned && !isEditing && (
@@ -2838,6 +2802,7 @@ export default function WeekPage() {
                     <span className={`dc2-plan-seal${isPlanned ? " is-planned" : ""}`} aria-label={isPlanned ? "Día planificado" : "Día sin plato"}>
                       {isPlanned ? <Check size={13} aria-hidden="true" /> : null}
                     </span>
+                    {selectedMealType === "dinner" && <Moon size={14} aria-hidden="true" />}
                     {isToday ? <span className="dc2-today-chip">Hoy</span> : null}
                     {dayKey < todayDateKey && <span className="dc2-today-chip">Ya pasó</span>}
                   </h3>
@@ -2867,8 +2832,32 @@ export default function WeekPage() {
                     onClick={(event) => openDayCardMenu(dayKey, event.currentTarget)} aria-haspopup="menu"
                     aria-expanded={dayCardMenu?.dayKey === dayKey} aria-label="Más acciones" title="Más acciones"><MoreHorizontal size={20} aria-hidden="true" /></button> : null}
                 </div>
-              </div>
-
+              </div>);
+          return (
+            <div
+              key={day.date}
+              id={`daycard-${dayKey}`}
+              data-swap-day={dayKey}
+              style={{
+                "--day-card-bg": cardColors.background,
+                "--day-card-text": cardColors.text,
+                "--day-card-highlight": cardColors.text,
+                "--dc2-accent": cookAccent,
+                "--dc2-badge-bg": cookBadgeBg,
+                "--dc2-badge-text": cookBadgeText,
+                "--hf-anim-i": index
+              }}
+              className={`kitchen-card kitchen-day-card dc2 ${locked ? "lf-past" : ""} hf-anim-rise ${selectedDay === dayKey ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${isEditing ? "is-editing" : ""} ${isEmptyState ? "is-empty" : ""} ${isPlanned ? "is-planned" : ""} ${previewDate === dayKey ? "is-flipped-card" : ""} ${assignmentFeedback ? "is-assignment-feedback" : ""} ${selectedMealType === "dinner" ? "is-dinner-mode" : ""}`}
+              tabIndex={-1}
+              ref={(node) => {
+                if (!node) {
+                  dayRefs.current.delete(dayKey);
+                  return;
+                }
+                dayRefs.current.set(dayKey, node);
+              }}
+            >
+              {(isEditing || isEmptyState) && cardHeader}
               {!isEditing ? (
                 isEmptyState ? (
                   <div className="dc2-empty">
@@ -3017,7 +3006,8 @@ export default function WeekPage() {
                   <>
                     <div className={`dc2-flip-stage${previewDate === dayKey ? " is-flipped" : ""}`}>
                     <div className="dc2-flip-inner">
-                    <div className="dc2-flip-face dc2-flip-front">
+                    <div className="dc2-flip-face dc2-flip-front" inert={previewDate === dayKey ? "" : undefined}>
+                    {cardHeader}
                     <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={event => { if (!event.target.closest("button")) setPreviewDate(current => current === dayKey ? null : dayKey); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
                       <div className="dc2-dish-hero">
                         {dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
@@ -3101,9 +3091,10 @@ export default function WeekPage() {
                       ) : null}
                     </div>
                     </div>
-                    <div className="dc2-flip-face dc2-flip-back" aria-hidden={previewDate !== dayKey}>
+                    <div className="dc2-flip-face dc2-flip-back" inert={previewDate !== dayKey ? "" : undefined}>
+                      <div className="dc2-context">{formattedDayLabel} · {displayDishName}</div>
                       <div className="dc2-back-heading"><strong>Ingredientes</strong><button type="button" onClick={() => setPreviewDate(null)} aria-label="Volver a la tarjeta"><RotateCw size={15} aria-hidden="true" /></button></div>
-                      <div className="dc2-back-meta">{recipeMinutes ? `${recipeMinutes} min` : "Tiempo sin indicar"} · {recipeSteps.length} {recipeSteps.length === 1 ? "paso" : "pasos"} · {recipeServings || "—"} raciones</div>
+                      <div className="dc2-back-meta">{recipeMinutes ? `${recipeMinutes} min` : "Tiempo sin indicar"} · {recipeSteps.length} {recipeSteps.length === 1 ? "paso" : "pasos"} · {recipeServings || "—"} {recipeServings === 1 ? "ración" : "raciones"}</div>
                       <ul className="dc2-back-ingredients">
                         {recipeIngredients.length ? recipeIngredients.map((item, ingredientIndex) => <li key={`${item.ingredientId || item.displayName || item.name || "ingredient"}-${ingredientIndex}`}>
                           <span>{item.displayName || item.name || "Ingrediente"}</span><strong>{displayIngredientQuantity(item, getRecipeBaseServings(mainDish), recipeServings)}</strong>
@@ -3964,49 +3955,8 @@ export default function WeekPage() {
           </div>
         </div>
       ) : null}
-      {dinnerShoppingChoiceDialog ? (
-        <div className="kitchen-modal-backdrop" role="presentation">
-          <div
-            className="kitchen-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Confirmar ingredientes para cena"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="kitchen-modal-header">
-              <h3>¿Añadir ingredientes a la lista de la compra?</h3>
-              <p className="kitchen-muted">
-                {`Plato: ${dinnerShoppingChoiceDialog.dishName || "seleccionado"}`}
-              </p>
-            </div>
-            <div className="kitchen-modal-actions">
-              <button
-                type="button"
-                className="kitchen-button secondary"
-                onClick={() => resolveDinnerShoppingChoice(false)}
-              >
-                No, ya los tengo
-              </button>
-              <button
-                type="button"
-                className="kitchen-button"
-                onClick={() => resolveDinnerShoppingChoice(true)}
-              >
-                Sí, añadir
-              </button>
-            </div>
-            <div className="kitchen-modal-actions">
-              <button
-                type="button"
-                className="kitchen-button kitchen-button-ghost"
-                onClick={closeDinnerShoppingChoiceDialog}
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {ingredientChoiceDialog && <IngredientDialog {...ingredientChoiceDialog} canRemember={user?.role === "owner"}
+        save={saveIngredientPolicy} resolve={resolveIngredientChoice} close={closeIngredientChoiceDialog} />}
       {alternativeDay && (
         <DishAlternatives week={weekStart} day={alternativeDay} mealType={selectedMealType}
           dishes={dishMap} close={() => setAlternativeDate(null)}
@@ -4120,3 +4070,33 @@ export default function WeekPage() {
   );
 }
 
+
+function IngredientDialog({dishName, count, canRemember, save, resolve, close}) {
+  const [remember, setRemember] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const cancel = () => { if (!busy) close(); };
+  const ref = useDialogFocus(true, cancel);
+  async function decide(include) {
+    if (busy) return;
+    if (remember) {
+      setBusy(true);
+      try { await save(include); }
+      catch { setBusy(false); setError("No se pudo guardar la preferencia. Vuelve a intentarlo."); return; }
+    }
+    resolve(include);
+  }
+  return <div className="kitchen-modal-backdrop plan-shade" onClick={cancel}>
+    <section className="plan-dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" ref={ref} onClick={e=>e.stopPropagation()}>
+      <h3 id="add-title">¿Añadir ingredientes a la lista?</h3>
+      <div className="plan-summary"><strong>{dishName}</strong>
+        <span>{count == null ? "Se incluirán los ingredientes de los nuevos platos." : count === 1 ? "1 ingrediente para la lista de la compra" : count+" ingredientes para la lista de la compra"}</span>
+      </div>
+      {canRemember && <label><input type="checkbox" checked={remember} disabled={busy} onChange={e=>setRemember(e.target.checked)}/> No volver a preguntar</label>}
+      {error && <span role="alert">{error}</span>}
+      <footer><button disabled={busy} onClick={cancel}>Cancelar</button>
+        <button className="neutral" disabled={busy} onClick={()=>decide(false)}>No, ya los tengo</button>
+        <button className="chosen" disabled={busy} onClick={()=>decide(true)}>Sí, añadir</button></footer>
+    </section>
+  </div>;
+}

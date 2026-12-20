@@ -550,10 +550,12 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
     const mealType = normalizeMealType(req.query?.mealType || req.body?.mealType || "lunch");
 
     let householdDinnersIncludeInShopping = false;
+    const preference = isDinnerMeal(mealType) || req.body?.mainDishId
+      ? await Household.findById(effectiveHouseholdId)
+        .select("subscriptionPlan planSource betaPro dinnersIncludeInShopping ingredientPolicy").lean()
+      : null;
     if (isDinnerMeal(mealType)) {
-      const household = await Household.findById(effectiveHouseholdId)
-        .select("subscriptionPlan planSource betaPro dinnersIncludeInShopping")
-        .lean();
+      const household = preference;
       const access = await resolveHouseholdCapabilities(household);
       if (!access.functional.dinners) {
         return res.status(403).json({
@@ -703,7 +705,9 @@ router.put("/:weekStart/day/:date", requireAuth, async (req, res) => {
       day.leftoversSourceMealType = null;
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
-      if (isDinnerMeal(mealType) && typeof includeMainIngredients !== "boolean") {
+      if (!req.body?.expectedPlanUpdate && ["always", "never"].includes(preference?.ingredientPolicy)) {
+        day.includeMainIngredients = preference.ingredientPolicy === "always";
+      } else if (isDinnerMeal(mealType) && typeof includeMainIngredients !== "boolean") {
         day.includeMainIngredients = householdDinnersIncludeInShopping;
       }
     }
@@ -1081,7 +1085,7 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
     }
 
     const household = await Household.findById(effectiveHouseholdId)
-      .select("avoidRepeatsEnabled avoidRepeatsWeeks randomizationUseDietFilter randomizationDefaultDietPackIds dinnersIncludeInShopping")
+      .select("avoidRepeatsEnabled avoidRepeatsWeeks randomizationUseDietFilter randomizationDefaultDietPackIds ingredientPolicy dinnersIncludeInShopping")
       .lean();
     const avoidRepeatsEnabled = Boolean(household?.avoidRepeatsEnabled);
     const dinnerIncludeInShopping = Boolean(household?.dinnersIncludeInShopping);
@@ -1198,7 +1202,10 @@ router.post("/:weekStart/randomize", requireAuth, async (req, res) => {
       day.leftoversSourceMealType = null;
       day.leftoversSourceDishId = null;
       day.leftoversSourceDishName = null;
-      day.includeMainIngredients = isDinnerMeal(currentMeal) ? dinnerIncludeInShopping : true;
+      day.includeMainIngredients = household?.ingredientPolicy === "always" ? true
+        : household?.ingredientPolicy === "never" ? false
+        : typeof req.body.includeMainIngredients === "boolean" ? req.body.includeMainIngredients
+        : isDinnerMeal(currentMeal) ? dinnerIncludeInShopping : true;
       day.includeSideIngredients = isDinnerMeal(currentMeal) ? dinnerIncludeInShopping : true;
       applyAttendeesToDay(day, diners);
       usedInCurrentWeek.add(pickedDishId);

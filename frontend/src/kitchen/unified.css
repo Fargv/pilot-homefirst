@@ -520,7 +520,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 @media (max-width: 767px) { .lf-week-delete-status { right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); } }
 
 /* Planning premium day card: status is carried by the full-width header. */
-.kitchen-container.kitchen-week-canvas { background: #f2f4f8; transition: background 700ms var(--lf-ease), color 700ms var(--lf-ease); }
+.kitchen-container.kitchen-week-canvas { background: var(--app-bg); transition: background 700ms var(--lf-ease), color 700ms var(--lf-ease); }
 .kitchen-week-mobile-frame { width: min(1190px, 100%); margin-inline: auto; }
 .kitchen-week-days { gap: 16px !important; align-items: stretch !important; }
 @media (min-width: 768px) {
@@ -584,7 +584,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .dc2-empty-secondary button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; border: 0; background: transparent; color: #596579; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .dc2-empty-secondary button:hover:not(:disabled) { color: #2456c8; }
 .dc2-empty-secondary button:disabled { opacity: .48; cursor: default; }
-.dc2-flip-stage { flex: 1 1 auto; min-width: 0; min-height: 278px; margin: 16px 18px 18px; perspective: 1100px; }
+.dc2-flip-stage { flex: 1 1 auto; min-width: 0; min-height: 278px; margin: 16px 18px 18px; perspective: 9000px; }
 .dc2-flip-inner { position: relative; width: 100%; height: 100%; min-height: inherit; transform-style: preserve-3d; transition: transform 360ms cubic-bezier(.22,.75,.22,1); }
 .dc2-flip-stage.is-flipped .dc2-flip-inner { transform: rotateY(180deg); }
 .dc2-flip-face { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; height: 100%; padding: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -665,7 +665,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 
 }
 @media (min-width: 768px) and (max-width: 1190px) { .kitchen-container.kitchen-week-canvas { padding-inline: 24px; } }
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas { background: transparent !important; color: var(--text-primary) !important; }
+
 .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty.is-dinner-mode { background: #0f1a2f !important; }
 [data-theme="dark"] .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty:not(.is-dinner-mode) { background: #202b3b !important; border-color: #526071 !important; color: #d9e1eb !important; }
 [data-theme="dark"] .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-empty:not(.is-dinner-mode) .dc2-header { color: #e0e7f0 !important; border-color: #465365 !important; }
@@ -680,19 +680,6 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 }
 .kitchen-day-card.is-dinner-mode .dc2-day-name::after { content: none !important; }
 
-/* Planning corrections: dinner colors belong to day cards only. */
-.kitchen-container.kitchen-week-canvas.kitchen-dinner-canvas { background: transparent !important; color: var(--text-primary) !important; }
-.kitchen-dinner-canvas .kitchen-week-header,
-.kitchen-dinner-canvas .planning-context,
-.kitchen-dinner-canvas .kitchen-week-header .page-header,
-.kitchen-dinner-canvas .kitchen-week-header .page-header-title,
-.kitchen-dinner-canvas .planning-context :is(button,summary,p),
-.kitchen-dinner-canvas .kitchen-week-header .page-header-controls,
-.kitchen-dinner-canvas .kitchen-week-header .page-header-footer { background: initial !important; color: inherit !important; }
-.kitchen-dinner-canvas .planning-title-actions .phdr-seg-group { background: var(--surface-muted) !important; }
-.kitchen-dinner-canvas .planning-title-actions .phdr-seg { color: var(--text-secondary) !important; }
-.kitchen-dinner-canvas .planning-title-actions .phdr-seg.is-active { background: var(--surface) !important; color: var(--hf-brand) !important; }
-.kitchen-dinner-canvas .lf-weekend-header-actions button { border-color: var(--border-soft) !important; background: var(--surface) !important; color: var(--text-secondary) !important; }
 .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-planned { box-shadow: 0 14px 34px -16px rgba(24,52,110,.28) !important; }
 .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-planned.is-dinner-mode { box-shadow: 0 14px 34px -16px rgba(3,10,24,.75) !important; }
 .dc2-dish[role="button"] { cursor: pointer; }
@@ -737,23 +724,82 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .dc2-edit-save-btn { border-radius: 13px !important; background: #e7eefc !important; color: #1b47a8 !important; }
 .dc2-edit-secondary-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .lf-alternative-random { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 12px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--surface); color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
-/* The planned-card flip stage spans the complete card; its back covers the day header too. */
-.kitchen-card.kitchen-day-card.dc2.is-planned { min-height: 380px !important; }
-.kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-header { position: relative; z-index: 1; }
-.kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-flip-stage { position: absolute; z-index: 2; inset: 0; width: auto; height: auto; min-height: 0; margin: 0; perspective: 1200px; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-inner { height: 100%; min-height: 0; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding: 86px 18px 18px; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-back { inset: 0; padding: 18px; border-radius: 20px; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-stage { flex: initial; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-dish { flex: 1 1 auto; }
-@media (max-width: 767px) {
-  .kitchen-card.kitchen-day-card.dc2.is-planned { min-height: 380px !important; }
-  .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 86px; }
+
+/* The front sizes the row. The back shares its bounds, even for long names. */
+.kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-planned:not(.is-editing) {
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  overflow: visible; min-height: 380px !important;
 }
-.kitchen-card.kitchen-day-card.dc2.is-planned > .dc2-flip-stage { pointer-events: none; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { pointer-events: none; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front :is(.dc2-dish,.dc2-actions) { pointer-events: auto; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-back { pointer-events: none; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-stage.is-flipped .dc2-flip-back { pointer-events: auto; }
-.kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 132px; }
-@media (max-width: 767px) { .kitchen-card.kitchen-day-card.dc2.is-planned .dc2-flip-front { padding-top: 132px; } }
+.dc2.is-planned .dc2-flip-stage { flex: 1; height:auto; min-height:0; margin:0; display:grid; grid-template-columns:minmax(0,1fr); }
+.dc2.is-planned .dc2-flip-inner { height:auto; display:grid; grid-template-columns:minmax(0,1fr); }
+.dc2 .dc2-flip-face { box-sizing:border-box; border-radius:20px; overflow:hidden; box-shadow:0 14px 34px -16px rgba(24,52,110,.28); }
+.dc2 .dc2-flip-front { position:relative; height:auto; background:var(--surface); border:1px solid var(--border-soft); }
+.dc2 .dc2-flip-front .dc2-dish { margin:16px 18px 0; }
+.dc2 .dc2-flip-front .dc2-actions { padding:16px 18px 18px !important; box-sizing:border-box; }
+.dc2 .dc2-actions > :only-child { grid-column:1/-1; }
+.dc2 .dc2-flip-back { padding:16px 18px 18px; }
+.dc2-context { font-size:13px; margin-bottom:8px; overflow-wrap:anywhere; }
+.dc2 .dc2-back-ingredients { grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+.dc2 .dc2-back-ingredients li { overflow-wrap:anywhere; }
+.dc2 .dc2-back-ingredients li strong { max-width:48%; }
+.dc2 .dc2-back-actions button { height:46px; }
+.dc2 .dc2-back-recipe { background:#e7eefc; color:#1b47a8; border-color:transparent; }
+.kitchen-week-canvas .kitchen-week-header, .kitchen-week-canvas .page-header { background:var(--app-bg) !important; color:var(--text-primary) !important; }
+[data-theme=dark] .dc2:not(.is-dinner-mode) .dc2-flip-front { background:#202b3b; }
+[data-theme=dark] .dc2:not(.is-dinner-mode) .dc2-flip-back { background:#263448; color:#edf2fc; }
+[data-theme=dark] .dc2 :is(.dc2-back-ingredients li,.dc2-back-ingredients strong,.dc2-back-meta,.dc2-back-return,.dc2-empty-copy,.dc2-empty-secondary button,.dc2-turn-label,.dc2-edit-panel-head h4) { color:#cdddf9 !important; }
+[data-theme=dark] .dc2:not(.is-dinner-mode) :is(.dc2-header-more,.dc2-dish-hero,.dc2-btn-recipe,.dc2-empty-cta,.dc2-edit-servings .kitchen-input) { background:#344967 !important; color:#edf2fc !important; border-color:#526682 !important; }
+.dc2.is-dinner-mode .dc2-flip-front { background:#131f36; border-color:#344967; }
+.kitchen-week-days > .dc2.kitchen-card.kitchen-day-card.is-empty.is-dinner-mode { border:1.5px dashed #8299bf !important; }
+.kitchen-week-days > .dc2.kitchen-card.kitchen-day-card.is-empty.is-dinner-mode .dc2-header { background:linear-gradient(110deg,#1b2947,#17233c) !important; }
+.dc2.is-dinner-mode .dc2-plan-seal:not(.is-planned) { border:1.5px dashed #b6caef; background:transparent; }
+.dc2.is-dinner-mode .dc2-header-more { background:#182740; color:#edf2fc; }
+.dc2.is-dinner-mode .dc2-day-name svg.lucide-moon { color:#d5e4ff; }
+.dc2.is-dinner-mode .dc2-empty-copy { color:#cdddf9; }
+@media(max-width:440px){
+  .dc2 .dc2-btn { padding:0 4px !important; font-size:13px !important; white-space:normal; }
+  .dc2 .dc2-dish-tags { flex-wrap:wrap; }
+  .dc2 .dc2-day-name { flex-wrap:wrap; }
+  .dc2 .dc2-empty-secondary { gap:2px; flex-wrap:wrap; }
+}
+.plan-shade.kitchen-modal-backdrop { display:grid; place-items:center; padding:12px; background:rgba(9,18,35,.44); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); z-index:9999; }
+.plan-dialog { box-sizing:border-box; width:min(520px,calc(100vw - 24px)); max-height:calc(100dvh - 32px); padding:20px; display:flex; flex-direction:column; gap:16px; background:var(--surface); color:var(--text-primary); border:1px solid var(--border-soft); border-radius:20px; overflow:auto; }
+.plan-dialog h3 { margin:0; font-size:20px; letter-spacing:-.02em; color:inherit; }
+.plan-dialog small,.plan-summary span { display:block; font-size:13px; color:var(--text-secondary); margin-top:4px; }
+.plan-dialog button,.plan-dialog label { display:flex; align-items:center; justify-content:center; gap:8px; padding:0 12px; border:0; min-height:44px; border-radius:13px; background:transparent; color:var(--text-secondary); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+.plan-dialog label { justify-content:start; padding:0; min-height:32px; }
+.plan-dialog label input { width:18px; height:18px; accent-color:var(--hf-brand); }
+.plan-routes,.plan-dialog footer,.plan-filters { display:flex; gap:8px; }
+.plan-dialog .plan-routes button { flex:1; flex-direction:column; font-size:13px; min-height:76px; padding:8px; border:1px solid var(--border-soft); }
+.plan-dialog button:is([aria-pressed=true],.chosen) { background:#e7eefc; color:#1b47a8; border-color:transparent; }
+[data-theme=dark] .plan-dialog button:is([aria-pressed=true],.chosen) { background:#253d66; color:#d9e7ff; }
+.plan-results { overflow:auto; min-height:min(160px,35dvh); overscroll-behavior:contain; }
+.plan-filters { overflow-x:auto; padding-bottom:8px; }
+.plan-filters button { flex:none; border-radius:999px; font-size:13px; min-height:34px; background:var(--surface-muted); }
+.plan-dialog .plan-row { display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:12px; width:100%; text-align:left; color:inherit; padding:10px 4px; border-radius:0; border-bottom:1px solid var(--border-soft); overflow-wrap:anywhere; }
+.plan-dialog .plan-row small { font-weight:400; margin:2px 0 0; }
+.plan-thumb { display:grid; place-items:center; position:relative; border-radius:13px; background:var(--surface-muted); height:44px; font-size:22px; overflow:hidden; }
+.plan-thumb img { position:absolute; width:100%; height:100%; object-fit:cover; }
+.plan-dialog .plan-refresh { color:var(--hf-brand); margin:4px auto 0; }
+.plan-summary { padding:16px; background:var(--surface-muted); border-radius:13px; }
+.plan-dialog footer { border-top:1px solid var(--border-soft); padding-top:12px; justify-content:flex-end; }
+.plan-dialog footer .neutral { border:1px solid var(--border-soft); }
+.plan-dialog footer button:first-child { margin-right:auto; font-weight:400; }
+.plan-dialog button:hover { background:var(--surface-muted); color:var(--text-primary); }
+@media(max-width:480px){
+  .plan-dialog { padding:16px; gap:12px; }
+  .plan-dialog footer { flex-wrap:wrap; }
+  .plan-dialog footer button { padding:0 6px; font-size:13px; }
+  .plan-dialog .plan-routes button { padding:6px; }
+  .plan-row > small { max-width:62px; }
+}
+
+.dc2 .dc2-empty-secondary button { white-space:nowrap; }
+.dc2 .dc2-empty-secondary svg { width:16px; height:16px; flex:none; }
+.plan-dialog .plan-row > small { text-align:right; }
+.plan-dialog .plan-routes button[aria-pressed=true]:hover { color:var(--hf-brand); }
+@media(max-width:767px){
+ .kitchen-week-canvas .kitchen-week-days { padding-block:4px 16px; }
+ .dc2 .dc2-header-main .dc2-day-name { gap:4px; }
+ .dc2 .dc2-header .lf-grip { flex-basis:16px; min-width:16px; width:16px; }
+}
