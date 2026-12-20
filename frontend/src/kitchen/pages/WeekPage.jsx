@@ -353,6 +353,23 @@ export default function WeekPage() {
   const [alternativeDate, setAlternativeDate] = useState(null);
   const [previewDate, setPreviewDate] = useState(null);
   const swipeStart = useRef(null);
+  const flipCloseTimer = useRef(null);
+  const flipCloseIfOutside = useCallback((event) => {
+    if (!previewDate) return;
+    if (event.target.closest?.(".dc2-flip-stage.is-flipped")) return;
+    if (event.target.closest?.(".dc2-btn-recipe,.dc2-back-recipe,[role='dialog']")) return;
+    setPreviewDate(null);
+  }, [previewDate]);
+  useEffect(() => {
+    if (!previewDate) return;
+    document.addEventListener("pointerdown", flipCloseIfOutside, true);
+    return () => document.removeEventListener("pointerdown", flipCloseIfOutside, true);
+  }, [previewDate, flipCloseIfOutside]);
+  useEffect(() => () => clearTimeout(flipCloseTimer.current), []);
+  const closeFlipSoon = () => {
+    clearTimeout(flipCloseTimer.current);
+    flipCloseTimer.current = setTimeout(() => setPreviewDate(null), 420);
+  };
   useEffect(() => {
     if (!undoDish) return;
     const timer = setTimeout(() => setUndoDish(null), 6500);
@@ -3007,11 +3024,11 @@ export default function WeekPage() {
                   </div>
                 ) : (
                   <>
-                    <div className={`dc2-flip-stage${previewDate === dayKey ? " is-flipped" : ""}`}>
+                    <div className={`dc2-flip-stage${previewDate === dayKey ? " is-flipped" : ""}`} onPointerLeave={previewDate === dayKey ? closeFlipSoon : undefined} onPointerEnter={()=>clearTimeout(flipCloseTimer.current)}>
                     <div className="dc2-flip-inner">
                     <div className="dc2-flip-face dc2-flip-front" inert={previewDate === dayKey ? "" : undefined}>
                     {cardHeader}
-                    <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={event => { if (!event.target.closest("button")) setPreviewDate(current => current === dayKey ? null : dayKey); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
+                    <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={() => setPreviewDate(current => current === dayKey ? null : dayKey)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
                       <div className="dc2-dish-hero">
                         {dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
                         <span className="dc2-dish-fallback" aria-hidden={dishPhoto ? "true" : undefined}>{dishEmoji || (displayDishName || "?").slice(0, 1).toLocaleUpperCase("es-ES")}</span>
@@ -3094,7 +3111,7 @@ export default function WeekPage() {
                       ) : null}
                     </div>
                     </div>
-                    <div className="dc2-flip-face dc2-flip-back" inert={previewDate !== dayKey ? "" : undefined}>
+                    <div className="dc2-flip-face dc2-flip-back" inert={previewDate !== dayKey ? "" : undefined} onClick={event => { if (!event.target.closest(".dc2-back-recipe")) setPreviewDate(null); }}>
                       <div className="dc2-context">{formattedDayLabel} · {displayDishName}</div>
                       <div className="dc2-back-heading"><strong>Ingredientes</strong></div>
                       <div className="dc2-back-meta">{recipeMinutes ? `${recipeMinutes} min` : "Tiempo sin indicar"} · {recipeSteps.length} {recipeSteps.length === 1 ? "paso" : "pasos"} · {recipeServings || "—"} {recipeServings === 1 ? "ración" : "raciones"}</div>
