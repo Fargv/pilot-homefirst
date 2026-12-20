@@ -853,3 +853,11 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 .plan-dialog.lf-sheet .lf-sheet footer .chosen,.plan-dialog.lf-sheet footer button.chosen { background:#a8c7ff!important; color:#102039!important; }
 .dc2.is-dinner-mode .lf-entry .dc2-empty-cta { min-height:40px!important;height:40px!important; }
 .lf-history-list { min-height:150px; }
+.plan-dialog.lf-sheet { max-height:calc(100dvh - 28px); padding:16px; gap:9px; overflow:hidden; }
+.lf-sheet header { margin-bottom:2px; }
+.lf-sheet .lf-history-list { min-height:0; max-height:min(32dvh,310px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#91a9ce #1b2b45; }
+.lf-sheet .lf-source { min-height:54px; padding:7px 12px; }
+.lf-sheet .lf-source small { margin-top:2px; }
+.lf-sheet label[for="lf-note"] { min-height:unset; margin:0 0 4px; color:#d5e0f2; font-size:13px; font-weight:650; }
+.lf-sheet textarea { min-height:64px; max-height:94px; resize:none; }
+.lf-sheet textarea::placeholder { color:#b6c5dc; opacity:1; }

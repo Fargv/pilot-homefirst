@@ -97,8 +97,8 @@ export default function Leftovers({day,week,close,save}) {
       {items===null ? <small>Cargando platos…</small> : <>
         {items.length>0 && <div><h4>{items[0].date===date?"Sobras de hoy":"Sobras recientes"}</h4>{row(items[0])}</div>}
         <div><h4>De tus últimas comidas</h4><div className="lf-history-list">{items.filter(item=>!items[0] || key(item)!==key(items[0])).map(row)}{items.length<=1 && <small>No hay más comidas recientes.</small>}</div></div>
-        <div><label htmlFor="lf-note">Otra cosa o instrucciones</label>
-        <textarea id="lf-note" rows="2" placeholder="Ej. Pizza de ayer, sin cebolla…" value={text} onChange={e=>setText(e.target.value)}/></div>
+        <div><label htmlFor="lf-note">Añade una nota sobre la cena</label>
+        <textarea id="lf-note" rows="2" placeholder="Ej. Pizza de ayer, ensalada, pan…" value={text} onChange={e=>setText(e.target.value)}/></div>
 
       </>}
       {error && <small role="alert">{error}</small>}
