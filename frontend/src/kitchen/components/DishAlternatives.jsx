@@ -30,7 +30,7 @@ export default function DishAlternatives({ week, day, mealType, dishes, close, c
   }, [week, day.date, mealType, refresh]);
   const options = alternatives(ids || [], dishes, mode, query);
   if (mode === "taste") options.sort((a,b) => Number(previous.includes(a._id)) - Number(previous.includes(b._id)));
-  const title = day.mainDishId ? "Cambiar plato" : "Sugerencias para ti";
+  const title = day.mainDishId || day.isLeftovers ? "Cambiar plato" : "Sugerencias para ti";
   const date = new Date(day.date.slice(0,10)+"T12:00:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
   function row(dish, index) {
     const time = recipeTime(dish);
