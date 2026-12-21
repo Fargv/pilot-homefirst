@@ -40,7 +40,7 @@ import { canRandomizeFullWeek, canUseDinnersFeature, isWeekRandomizationUnavaila
 import { ProGateButton } from "../components/ui/ProBadge.jsx";
 import { useSubscriptionsEnabled } from "../monetization.jsx";
 import DinnerUpgradeBanner from "../components/ui/DinnerUpgradeBanner.jsx";
-import PageHeader, { useNarrowHeader } from "../components/PageHeader.jsx";
+import PageHeader, { FixedMobileHeader, useNarrowHeader } from "../components/PageHeader.jsx";
 import CategoryThumbnail from "../components/CategoryThumbnail.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
 import { emitOnboardingEvent, onTourPrepare, ONBOARDING_EVENTS, TOUR_PREPARE } from "../components/tour/guidedOnboardingEvents.js";
@@ -2567,6 +2567,7 @@ export default function WeekPage() {
             }}>Deshacer</button>
           </div>}
           {isNavLoading ? <div className="kitchen-week-nav-progress" aria-hidden="true" /> : null}
+          <FixedMobileHeader planning>
           <section className="kitchen-week-header" data-tour-id="week-controls">
             <PageHeader
               className="kitchen-week-page-header"
@@ -2712,6 +2713,7 @@ export default function WeekPage() {
               </div>}
             />
           </section>
+          </FixedMobileHeader>
           <div className="planning-context">
               {proposal?.week === weekStart && proposal.version === plan?.updatedAt && proposal.rows.length > 0 &&
                 <details className="lf-explain">

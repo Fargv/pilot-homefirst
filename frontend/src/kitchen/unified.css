@@ -1218,6 +1218,30 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 }
 
 /* Keep the sticky header out of the carousel's week transition. */
+@media (max-width: 767px) {
+  .kitchen-container:has(.fixed-mobile-header-space) {
+    animation: none !important;
+  }
+  .fixed-mobile-header-space {
+    flex: 0 0 auto;
+    width: 100%;
+    height: var(--fixed-header-height, 230px);
+    margin: -9px 0 var(--space-4);
+  }
+  .fixed-mobile-header-space.is-planning { margin-bottom: 0; }
+  .fixed-mobile-header-space > :is(.page-header,.kitchen-week-header) {
+    position: fixed !important;
+    top: var(--kitchen-topbar-height) !important;
+    left: var(--page-gutter);
+    right: var(--page-gutter);
+    width: auto !important;
+    margin: 0 !important;
+    z-index: 19;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    transition: none;
+  }
+}
 .weekend-edge-panel { display: none; }
 @media (max-width: 767px) {
   .kitchen-week-carousel { position: relative; }

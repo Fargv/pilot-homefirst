@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore } from "react";
+import React, { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 const narrow = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)");
@@ -27,6 +27,24 @@ export function HeaderMore({ children }) {
   </details>;
 }
 
+export function FixedMobileHeader({ children, planning = false }) {
+  const compact = useNarrowHeader();
+  const spacer = useRef(null);
+  useLayoutEffect(() => {
+    if (!compact || !spacer.current) return;
+    const wrapper = spacer.current;
+    const header = wrapper.firstElementChild;
+    if (!header) return;
+    const measure = () => wrapper.style.setProperty("--fixed-header-height", `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [compact]);
+  if (!compact) return children;
+  return <div ref={spacer} className={`fixed-mobile-header-space${planning ? " is-planning" : ""}`}>{children}</div>;
+}
+
 export default function PageHeader({
   title,
   subtitle,
@@ -45,7 +63,7 @@ export default function PageHeader({
     ? className || ""
     : `page-header${className ? ` ${className}` : ""}`;
 
-  return (
+  const header = (
     <div className={outerClass}>
       <div className="page-header-top" ref={topRef}>
         {leading ? <div className="page-header-leading">{leading}</div> : null}
@@ -71,4 +89,7 @@ export default function PageHeader({
       {children}
     </div>
   );
+  return /(?:^|\s)(?:dishes-explorer-panel|catalog-header|shopping-header-card)(?:\s|$)/.test(className)
+    ? <FixedMobileHeader>{header}</FixedMobileHeader>
+    : header;
 }
