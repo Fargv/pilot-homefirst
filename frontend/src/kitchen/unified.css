@@ -1242,6 +1242,37 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
     transition: none;
   }
 }
+
+/* Safari can repaint persistent 3D recipe faces at different scroll offsets.
+   Keep both views in normal 2D layers and display only the chosen face. */
+@media (max-width: 767px) {
+  .kitchen-dishes-page :is(.dfc-card.lf-flip-card,.prd-card) {
+    perspective: none !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  .kitchen-dishes-page .lf-flip-inner {
+    transform-style: flat !important;
+  }
+  .kitchen-dishes-page :is(.lf-flip-inner,.lf-flip-front,.lf-flip-back) {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+    backface-visibility: visible !important;
+    -webkit-backface-visibility: visible !important;
+  }
+  .kitchen-dishes-page .lf-flip-card:not(.is-flipped) .lf-flip-back {
+    display: none !important;
+  }
+  .kitchen-dishes-page .lf-flip-card.is-flipped .lf-flip-front {
+    visibility: hidden !important;
+  }
+  .kitchen-dishes-page .lf-flip-card.is-flipped .lf-flip-back {
+    display: flex !important;
+    visibility: visible !important;
+  }
+}
 .weekend-edge-panel { display: none; }
 @media (max-width: 767px) {
   .kitchen-week-carousel { position: relative; }
