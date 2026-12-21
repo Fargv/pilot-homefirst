@@ -23,6 +23,8 @@ function getDayLong(isoKey) {
 
 export default function WeekDayTabs({
   days = [],
+  weekStart,
+  today,
   selectedDay,
   onSelectDay,
   weekendChips = null,
@@ -61,18 +63,24 @@ export default function WeekDayTabs({
             aria-label={`${long}, ${hasDish ? "plato asignado" : "sin plato"}`}
             title={long}
             data-swap-tab={dayKey}
+            data-weekday={parseDayKey(dayKey)?.getDay()}
+            aria-current={dayKey === today ? "date" : undefined}
             className={`kitchen-weekday-tab${isActive ? " is-active" : ""}`}
             onClick={event => onSelectDay(dayKey, event.detail === 0)}
           >
-            {abbr}<span className={`lf-day-assigned${hasDish ? " is-assigned" : ""}`} aria-hidden="true"/>
+            {abbr}<span hidden className="week-number">{Number(dayKey.slice(-2))}</span><span className={`lf-day-assigned${hasDish ? " is-assigned" : ""}`} aria-hidden="true"/>
           </button>
         );
       })}
       {canAddWeekend && [["saturday","sábado",hasSat],["sunday","domingo",hasSun]].map(([key,name,exists]) =>
         exists ? null : <button key={key} type="button" className="kitchen-weekend-chip kitchen-weekend-chip-add"
+          data-weekday={key === "saturday" ? 6 : 0}
           disabled={busy} title={"Añadir "+name+" a la semana"} aria-label={"Añadir "+name+" a la semana"}
           onClick={()=>weekendChips.onAddWeekend ? weekendChips.onAddWeekend([key]) :
-            (key==="saturday"?weekendChips.onAddSat:weekendChips.onAddSun)?.()}>+{name[0].toUpperCase()}</button>)}
+            (key==="saturday"?weekendChips.onAddSat:weekendChips.onAddSun)?.()}><span className="week-plus">+</span>{name[0].toUpperCase()}
+            <span hidden className="week-number">{new Date(Date.parse(weekStart) + (key === "saturday" ? 5 : 6) * 86400000).getUTCDate()}</span>
+            <span hidden className="week-dot-space" />
+          </button>)}
     </div>
   );
 }

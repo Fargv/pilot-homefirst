@@ -3,7 +3,7 @@ import Delayed from "../components/Delayed.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Pencil, Copy, Trash2, Plus, RotateCw } from "lucide-react";
+import { ShoppingBasket, Heart, BookOpen, Pencil, Copy, Trash2, Plus, RotateCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api.js";
 import { catalogQuery, createSyncedApi, dishesQuery, fetchCached, queryClient } from "../queryClient.js";
@@ -30,7 +30,7 @@ import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
 import { canUseDinnersFeature } from "../subscription.js";
 import { useSubscriptionsEnabled } from "../monetization.jsx";
 import DinnerUpgradeBanner from "../components/ui/DinnerUpgradeBanner.jsx";
-import PageHeader from "../components/PageHeader.jsx";
+import PageHeader, { useNarrowHeader, HeaderMore } from "../components/PageHeader.jsx";
 import { DishGridSkeleton, DishesPageSkeleton } from "../components/ScreenSkeletons.jsx";
 
 const ASSIGN_DAY_LABELS = ["D", "L", "M", "X", "J", "V", "S"];
@@ -112,6 +112,7 @@ function ChevronIcon(props) {
 //   scope:"household" + sourcePackId set  → legacy pack-installed (missing source field)
 //   everything else                       → household-created ("Mis platos")
 export default function DishesPage() {
+  const narrowHeader = useNarrowHeader();
   const { user } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
   const navigate = useNavigate();
@@ -1127,7 +1128,7 @@ export default function DishesPage() {
         {/* ── Unified Explorer Panel ──────────────────────────────────── */}
         <PageHeader
           title={headerTitle}
-          subtitle={
+          subtitle={narrowHeader ? (isIngredientsTab ? "Lo que tienes en casa" : "Tus platos y recetas") :
             !loading && !ingredientsLoading
               ? isIngredientsTab
                 ? `${visibleIngredients.length} ${visibleIngredients.length === 1 ? "producto" : "productos"}`
@@ -1143,7 +1144,7 @@ export default function DishesPage() {
                 aria-selected={activeTab === "main"}
                 onClick={() => setActiveTab("main")}
               >
-                Platos
+                {narrowHeader ? <><BookOpen size={16} /> Recetario</> : "Platos"}
               </button>
               <button
                 className={`phdr-seg${activeTab === "ingredients" ? " is-active" : ""}`}
@@ -1152,7 +1153,7 @@ export default function DishesPage() {
                 aria-selected={activeTab === "ingredients"}
                 onClick={() => setActiveTab("ingredients")}
               >
-                Productos
+                {narrowHeader && <ShoppingBasket size={16} />} Productos
               </button>
             </div>
           }
@@ -1160,7 +1161,8 @@ export default function DishesPage() {
         >
           {/* ── SEARCH + FILTER + ADD ROW ── */}
           <div className="phdr-search-row">
-            <ExpandableSearch key={activeTab} value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm} onChange={isIngredientsTab ? setIngredientSearchTerm : setDishSearchTerm} label={isIngredientsTab ? "Buscar producto" : "Buscar plato"} placeholder="Buscar" />
+            <ExpandableSearch key={activeTab} value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm} onChange={isIngredientsTab ? setIngredientSearchTerm : setDishSearchTerm} label={isIngredientsTab ? "Buscar producto" : "Buscar plato"} alwaysVisible={narrowHeader} placeholder={narrowHeader ? (isIngredientsTab ? "Buscar un producto" : "Buscar un plato") : "Buscar"} />
+            <HeaderMore>
             <button
               type="button"
               className="phdr-icon-btn"
@@ -1168,13 +1170,15 @@ export default function DishesPage() {
               aria-label="Filtros avanzados"
               aria-expanded={filterPanelOpen}
             >
+              {narrowHeader && "Filtros avanzados"}
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
 
               {(isIngredientsTab ? selectedIngredientCategoryId !== "" : mineOnly || dinnerOnly || randomIncludedOnly || selectedDishCategoryId !== "" || catalogOnly || selectedCatalogPackId) ? (
                 <span className="phdr-filter-dot" aria-hidden="true" />
               ) : null}
             </button>
-            {!isIngredientsTab && <button type="button" className="lf-favorite" aria-label="Mostrar solo favoritos" title="Solo favoritos" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(value => !value)}>{favoritesOnly ? "♥" : "♡"}</button>}
+            {!isIngredientsTab && <button type="button" className="lf-favorite" aria-label="Mostrar solo favoritos" title="Solo favoritos" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(value => !value)}>{narrowHeader ? <><Heart size={16} /> Solo favoritos</> : favoritesOnly ? "♥" : "♡"}</button>}
+            </HeaderMore>
             <button
               type="button"
               className="phdr-cta-btn"
@@ -1182,7 +1186,7 @@ export default function DishesPage() {
               onClick={headerActionHandler}
               aria-label={headerActionLabel}
             >
-              <Plus size={20} />
+              <Plus size={narrowHeader ? 16 : 20} />{narrowHeader && headerActionLabel}
             </button>
           </div>
 

@@ -83,7 +83,7 @@ const DAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"];
 
 /* ─── component ───────────────────────────────────────────────── */
 
-export default function WeekDatePicker({ selectedWeek, onWeekChange, className = "" }) {
+export default function WeekDatePicker({ selectedWeek, onWeekChange, className = "", weekCaption }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -172,6 +172,7 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
           aria-haspopup="dialog"
         >
           <Calendar size={13} aria-hidden="true" />
+          {weekCaption && <span hidden className="week-caption">{weekCaption}</span>}
           <span className="wdp-date-label">{formatWeekRange(selectedWeek)}</span>
         </button>
 

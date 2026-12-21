@@ -11,7 +11,8 @@ function CloseIcon() {
     </svg>
   );
 }
-import PageHeader from "../components/PageHeader.jsx";
+import { MoreHorizontal } from "lucide-react";
+import PageHeader, { useNarrowHeader } from "../components/PageHeader.jsx";
 import ExpandableSearch from "../components/ui/ExpandableSearch.jsx";
 import { apiRequest, createCheckoutSession } from "../api.js";
 import { catalogQuery, createSyncedApi, fetchCached } from "../queryClient.js";
@@ -836,6 +837,7 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function CatalogPage() {
+  const narrowHeader = useNarrowHeader();
   const navigate = useNavigate();
   const { user } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
@@ -1130,6 +1132,7 @@ export default function CatalogPage() {
       <div className="catalog-page">
         <PageHeader
           title="Catálogo"
+          className="catalog-header"
           primaryAction={
             wallet && wallet.totalBites != null ? (
               <button
@@ -1146,7 +1149,7 @@ export default function CatalogPage() {
           }
           footer={
             <div className="phdr-search-row">
-              <ExpandableSearch value={search} onChange={setSearch} label="Buscar packs" placeholder="Buscar recetas o packs" />
+              <ExpandableSearch value={search} onChange={setSearch} label="Buscar packs" alwaysVisible={narrowHeader} placeholder={narrowHeader ? "Buscar un pack" : "Buscar recetas o packs"} />
               <button
                 type="button"
                 className="phdr-icon-btn"
@@ -1154,9 +1157,9 @@ export default function CatalogPage() {
                 aria-expanded={filterOpen}
                 aria-label="Mostrar filtros"
               >
-                <svg width="17" height="17" viewBox="0 0 15 15" fill="none" aria-hidden="true">
+                {narrowHeader ? <MoreHorizontal size={20} /> : <svg width="17" height="17" viewBox="0 0 15 15" fill="none" aria-hidden="true">
                   <path d="M1 3h13M3.5 7h8M6 11h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
-                </svg>
+                </svg>}
                 {hasActiveFilters && <span className="phdr-filter-dot" aria-hidden="true" />}
               </button>
             </div>

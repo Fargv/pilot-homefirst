@@ -28,7 +28,7 @@ import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
 import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
-import PageHeader from "../components/PageHeader.jsx";
+import PageHeader, { HeaderMore, useNarrowHeader } from "../components/PageHeader.jsx";
 import BasicsPopup from "../components/BasicsPopup.jsx";
 import { ShoppingPageSkeleton } from "../components/ScreenSkeletons.jsx";
 import Skeleton from "../components/ui/Skeleton.jsx";
@@ -236,6 +236,7 @@ export default function ShoppingPage() {
 }
 
 function HouseholdShopping({ user }) {
+  const narrowHeader = useNarrowHeader();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1202,33 +1203,89 @@ function HouseholdShopping({ user }) {
     );
   }
 
+  const currentMonday = normalizeWeekStartInput(localDay());
+  const addRow = (
+    <div className="shopping-add-inline">
+      <div className="shopping-add-wrapper" role="region" aria-label="Añadir ingrediente">
+        {narrowHeader && <Plus size={16} aria-hidden="true" />}
+        <input
+          ref={quickInputRef}
+          className="kitchen-input shopping-add-input"
+          value={quickQuery}
+          onChange={(event) => {
+            enterQuery.current = null;
+            setQuickSearching(Boolean(event.target.value.trim()));
+            setQuickQuery(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat) return;
+            event.preventDefault();
+            if (!quickQuery.trim() || quickBusy) return;
+            if (quickSearching) enterQuery.current = quickQuery;
+            else submitQuickQuery(quickSuggestions);
+          }}
+          aria-label="Añadir producto a la lista"
+          placeholder={narrowHeader ? "Añadir un producto" : "Añadir producto"}
+        />
+        {!quickCreateOpen && quickQuery ? (
+          <div className="shopping-quick-suggestions">
+            {quickSearching ? <div className="kitchen-muted">Buscando...</div> : null}
+            {!quickSearching ? quickSuggestions.slice(0, 8).map((item) => (
+              <button key={item._id} type="button" className="kitchen-suggestion" onClick={() => handleQuickSelect(item)} disabled={quickBusy}>
+                <span className="kitchen-suggestion-name">{item.name}</span>
+              </button>
+            )) : null}
+            {!quickSearching && !hasExactSuggestion && quickQuery.trim() ? (
+              <button className="kitchen-button ghost shopping-quick-create" type="button" onClick={openQuickCreateModal} disabled={quickBusy}>
+                Crear "{quickQuery.trim()}"
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className="kitchen-button shopping-basics-btn-inline"
+        onClick={() => setBasicsPopupOpen(true)}
+        aria-label="Añadir básicos de compra"
+      >
+        <Plus size={14} />
+        Básicos
+      </button>
+    </div>
+  );
+
   return (
     <KitchenLayout>
       <PageHeader
-        title="Lista"
+        title={narrowHeader ? "Lista de la compra" : "Lista"}
+        footer={narrowHeader ? addRow : null}
         primaryAction={
           <WeekDatePicker
+            weekCaption={narrowHeader ? (weekStart === currentMonday ? "Semana actual" : weekStart > currentMonday ? "Semana siguiente" : "Semana anterior") : undefined}
             selectedWeek={weekStart}
             onWeekChange={updateVisibleWeek}
             className="kitchen-week-header-navigator"
           />
         }
         secondaryRight={
-          <ShareWhatsAppButton
-            iconOnly
-            size={18}
-            className="shopping-header-wa-btn hdr-wa-btn"
-            buttonLabel="Compartir lista de la compra"
-            items={[
-              {
-                id: "shopping-list",
-                label: "Compartir esta lista",
-                description: "Comparte la lista de la compra de esta semana con acceso protegido.",
-                url: buildShoppingShareUrl(weekStart),
-                message: `Aquí tienes la lista de la compra en Lunchfy: ${buildShoppingShareUrl(weekStart)}`
-              }
-            ]}
-          />
+          <HeaderMore>
+            <ShareWhatsAppButton
+              iconOnly
+              size={18}
+              className="shopping-header-wa-btn hdr-wa-btn"
+              buttonLabel="Compartir lista de la compra"
+              items={[
+                {
+                  id: "shopping-list",
+                  label: "Compartir esta lista",
+                  description: "Comparte la lista de la compra de esta semana con acceso protegido.",
+                  url: buildShoppingShareUrl(weekStart),
+                  message: `Aquí tienes la lista de la compra en Lunchfy: ${buildShoppingShareUrl(weekStart)}`
+                }
+              ]}
+            />
+          </HeaderMore>
         }
         secondaryLeft={
           <div className="phdr-seg-group shopping-tabs-compact" role="tablist" aria-label="Estado de la compra">
@@ -1238,8 +1295,8 @@ function HouseholdShopping({ user }) {
               aria-selected={tab === "pending"}
               onClick={() => setTab("pending")}
             >
-              Pendiente
-              {pendingCount !== null && pendingCount > 0 ? (
+              {narrowHeader ? "Por comprar" : "Pendiente"}
+              {pendingCount !== null && (narrowHeader || pendingCount > 0) ? (
                 <span className="phdr-seg-badge">{pendingCount}</span>
               ) : null}
             </button>
@@ -1250,7 +1307,7 @@ function HouseholdShopping({ user }) {
               onClick={() => setTab("purchased")}
             >
               Comprado
-              {purchasedCount !== null && purchasedCount > 0 ? (
+              {purchasedCount !== null && (narrowHeader || purchasedCount > 0) ? (
                 <span className="phdr-seg-badge">{purchasedCount}</span>
               ) : null}
             </button>
@@ -1276,7 +1333,7 @@ function HouseholdShopping({ user }) {
             }}>{rebuilding ? "Actualizando…" : "Actualizar lista"}</button>
         </div>}
         {syncMessage && <p role="status">{syncMessage}</p>}
-        {tab !== "sessions" && (shoppingDaysWithDishes.length > 0 || selectedDays.size > 0) && <section className="shopping-day-filter" aria-label="Filtrar por días">
+        {!narrowHeader && tab !== "sessions" && (shoppingDaysWithDishes.length > 0 || selectedDays.size > 0) && <section className="shopping-day-filter" aria-label="Filtrar por días">
           <div className="shopping-day-options" role="group" aria-label="Días de la semana">
             <button type="button" className={`shopping-day-option shopping-day-all${!selectedDays.size ? " is-selected" : ""}`} aria-pressed={!selectedDays.size} onClick={() => setSelectedDays(new Set())}>Todos</button>
             {shoppingDaysWithDishes.map((day) => {
@@ -1298,54 +1355,7 @@ function HouseholdShopping({ user }) {
           >
           {tab === "pending" ? (
             <>
-              {/* Add input + basics — below tabs, only in pending tab */}
-              <div className="shopping-add-inline">
-                <div className="shopping-add-wrapper" role="region" aria-label="Añadir ingrediente">
-                  <input
-                    ref={quickInputRef}
-                    className="kitchen-input shopping-add-input"
-                    value={quickQuery}
-                    onChange={(event) => {
-                      enterQuery.current = null;
-                      setQuickSearching(Boolean(event.target.value.trim()));
-                      setQuickQuery(event.target.value);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat) return;
-                      event.preventDefault();
-                      if (!quickQuery.trim() || quickBusy) return;
-                      if (quickSearching) enterQuery.current = quickQuery;
-                      else submitQuickQuery(quickSuggestions);
-                    }}
-                    aria-label="Añadir producto a la lista"
-                    placeholder="Añadir producto"
-                  />
-                  {!quickCreateOpen && quickQuery ? (
-                    <div className="shopping-quick-suggestions">
-                      {quickSearching ? <div className="kitchen-muted">Buscando...</div> : null}
-                      {!quickSearching ? quickSuggestions.slice(0, 8).map((item) => (
-                        <button key={item._id} type="button" className="kitchen-suggestion" onClick={() => handleQuickSelect(item)} disabled={quickBusy}>
-                          <span className="kitchen-suggestion-name">{item.name}</span>
-                        </button>
-                      )) : null}
-                      {!quickSearching && !hasExactSuggestion && quickQuery.trim() ? (
-                        <button className="kitchen-button ghost shopping-quick-create" type="button" onClick={openQuickCreateModal} disabled={quickBusy}>
-                          Crear "{quickQuery.trim()}"
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  className="kitchen-button shopping-basics-btn-inline"
-                  onClick={() => setBasicsPopupOpen(true)}
-                  aria-label="Añadir básicos de compra"
-                >
-                  <Plus size={14} />
-                  Básicos
-                </button>
-              </div>
+              {!narrowHeader && addRow}
               <div className="shopping-categories-wrap">
               {!Array.isArray(pendingByCategory) ? (
                 <div className="shopping-empty-state"><EmptyStateIcon /><h4>No se pudo cargar la lista.</h4></div>

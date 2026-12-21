@@ -1,4 +1,31 @@
-import React from "react";
+import React, { useSyncExternalStore } from "react";
+import { MoreHorizontal } from "lucide-react";
+
+const narrow = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)");
+function subscribe(callback) {
+  narrow.addEventListener("change", callback);
+  return () => narrow.removeEventListener("change", callback);
+}
+
+export function useNarrowHeader() {
+  return useSyncExternalStore(subscribe, () => narrow.matches, () => false);
+}
+
+export function HeaderMore({ children }) {
+  const compact = useNarrowHeader();
+  if (!compact) return children;
+  return <details className="header-more" onBlur={event => {
+    const menu = event.currentTarget;
+    if (!menu.contains(event.relatedTarget)) {
+      requestAnimationFrame(() => { if (!menu.contains(document.activeElement)) menu.open = false; });
+    }
+  }}>
+    <summary aria-label="Más opciones"><MoreHorizontal size={20} /></summary>
+    <div className="header-options" onClick={event => {
+      if (event.target.closest("button")) event.currentTarget.parentElement.open = false;
+    }}>{children}</div>
+  </details>;
+}
 
 export default function PageHeader({
   title,

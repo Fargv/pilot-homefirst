@@ -11,7 +11,7 @@ import DishAlternatives from "../components/DishAlternatives.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Sun, Moon, BookOpen, ChevronRight, Shuffle, User as UserLucide, Check, MoreHorizontal, RotateCw, Utensils } from "lucide-react";
+import { Sparkles, Trash2, Sun, Moon, BookOpen, ChevronRight, Shuffle, User as UserLucide, Check, MoreHorizontal, RotateCw, Utensils } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
 import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery, userQuery } from "../queryClient.js";
@@ -2526,6 +2526,10 @@ export default function WeekPage() {
                       </button>
                     )}
                   </div> : null}
+                  <details className="week-more" hidden>
+                    <summary aria-label="Más opciones de la semana"><MoreHorizontal size={20} /></summary>
+                  </details>
+                  <div className="week-tools" style={{ display: "contents" }}>
                     <ShareWhatsAppButton
                       iconOnly
                       size={20}
@@ -2542,10 +2546,23 @@ export default function WeekPage() {
                         }
                       ]}
                     />
+                    {isOwnerAdmin && plan && !isNavLoading && !loadError && (
+                      <button type="button" className="week-clear" hidden
+                        disabled={weekDeleteBusy || weekendBusy || weekRandomizing}
+                        onClick={() => { setWeekDeleteStatus(null); setWeekDeleteConfirmOpen(true); }}>
+                        <Trash2 size={16} /> Borrar semana
+                      </button>
+                    )}
+                  </div>
                 </div>
               }
               secondaryLeft={
                 <div className="kitchen-week-header-actions-row">
+                  {!canShowWeekRandomize && (
+                    <button className="week-suggest-idle" type="button" hidden disabled>
+                      <Sparkles size={16} /> Sugerir
+                    </button>
+                  )}
                   {canShowWeekRandomize ? (
                     canUseFullWeekRandomization ? (
                       <div className="kitchen-week-randomize-wrap" ref={weekRandomizeRef}>
@@ -2560,7 +2577,7 @@ export default function WeekPage() {
                           aria-expanded={randomizeMenuOpen && !randomizeDayContext}
                           aria-controls="week-randomize-accordion"
                         >
-                          <DiceIcon /> {weekRandomizing ? <>Preparando…<Delayed ms={400}><progress aria-label="Generando menú"/></Delayed></> : "Sugerir"}
+                          <Sparkles className="week-spark" style={{display:"none"}} size={16} /><DiceIcon /> {weekRandomizing ? <>Preparando…<Delayed ms={400}><progress aria-label="Generando menú"/></Delayed></> : "Sugerir"}
                           <ChevronDownIcon className={`kitchen-week-randomize-chevron ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`} width="14" height="14" />
                         </button>
                         <div className={`kitchen-randomize-accordion-shell ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`}>
@@ -2574,7 +2591,7 @@ export default function WeekPage() {
                         className="kitchen-week-randomize-btn"
                         onClick={subscriptionsEnabled === true ? undefined : () => openRandomizeMenu(null)}
                       >
-                        <DiceIcon /> Sugerir
+                        <Sparkles className="week-spark" style={{display:"none"}} size={16} /><DiceIcon /> Sugerir
                       </ProGateButton>
                     )
                   ) : null}
@@ -2588,6 +2605,7 @@ export default function WeekPage() {
               }
               secondaryRight={
                 <WeekDatePicker
+                  weekCaption={isCurrentWeek ? "Semana actual" : weekStart > getMondayISO() ? "Semana siguiente" : "Semana anterior"}
                   selectedWeek={weekStart}
                   onWeekChange={selectWeek}
                   className="kitchen-week-header-navigator"
@@ -2595,6 +2613,8 @@ export default function WeekPage() {
               }
               footer={<div className="lf-week-mobile-tabs">
               <WeekDayTabs
+                weekStart={weekStart}
+                today={todayDateKey}
                 days={visibleDays}
                 selectedDay={selectedDay}
                 onSelectDay={handleSelectDay}
