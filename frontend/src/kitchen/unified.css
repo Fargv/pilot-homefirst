@@ -7,11 +7,10 @@
   --fs-screen: clamp(1.35rem, 3vw, 1.65rem); --fs-section: 1.05rem;
   --fs-body: .9375rem; --fs-secondary: .8125rem; --fs-caption: .75rem;
   --content-max: 1190px; --page-gutter: 24px;
-  --kitchen-topbar-height: 64px; --dev-offset: 0px;
+  --kitchen-topbar-height: 64px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
-body:has(.dev-environment-banner) { --dev-offset: 38px; }
-.kitchen-ui-header { top: var(--dev-offset); background: var(--surface) !important; box-shadow: none !important; backdrop-filter: none !important; }
+.kitchen-ui-header { background: var(--surface) !important; box-shadow: none !important; backdrop-filter: none !important; }
 
 html, body, #root { background: var(--app-bg); color: var(--text-primary); }
 body, button, input, select, textarea { font-family: inherit; }
@@ -44,7 +43,7 @@ body { background-image: none !important; }
 
 /* Compact fixed header shared by all primary views. */
 .page-header, .kitchen-week-header {
-  position: sticky !important; top: calc(var(--kitchen-topbar-height) + var(--dev-offset)) !important; z-index: 19;
+  position: sticky !important; top: var(--kitchen-topbar-height) !important; z-index: 19;
   width: 100% !important;
   margin: 0 0 var(--space-4) !important;
   padding: 8px 0 !important;
@@ -70,6 +69,7 @@ body { background-image: none !important; }
 .phdr-search-row { gap: 8px !important; min-width: 0; }
 .phdr-icon-btn, .phdr-cta-btn, .phdr-search-row .lf-favorite { width: 44px !important; height: 44px !important; min-width: 44px; flex: 0 0 44px; box-shadow: none !important; }
 .kitchen-ui-header-inner { width: min(var(--content-max), calc(100% - 2 * var(--page-gutter))) !important; max-width: var(--content-max) !important; min-height: var(--kitchen-topbar-height) !important; padding: 4px 0 !important; box-sizing: border-box; }
+.kitchen-ui-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
 /* Planning puts the days first. */
 .kitchen-week-controls, .kitchen-week-mobile-frame { width: 100% !important; }
@@ -297,7 +297,6 @@ body { background-image: none !important; }
   .pk2-more { min-width: 44px; min-height: 44px; }
   .kitchen-day-card { scroll-margin-top: 118px; }
 }
-@media (max-width: 640px) { body:has(.dev-environment-banner) { --dev-offset: 42px; } }
 @media (max-width: 359px) {
   .kitchen-week-page-header .page-header-title { font-size: 18px !important; }
   .planning-title-actions .phdr-seg { font-size: 12px !important; padding-inline: 5px !important; }

@@ -33,7 +33,6 @@ const AdminResetPasswordPage = React.lazy(() => import("./kitchen/pages/AdminRes
 const TermsPage = React.lazy(() => import("./kitchen/pages/LegalPage.jsx").then((m) => ({ default: m.TermsPage })));
 const PrivacyPage = React.lazy(() => import("./kitchen/pages/LegalPage.jsx").then((m) => ({ default: m.PrivacyPage })));
 const LandingPage = React.lazy(() => import("./kitchen/pages/LandingPage.jsx"));
-import DevEnvironmentBanner from "./components/DevEnvironmentBanner.jsx";
 import AppErrorBoundary from "./components/AppErrorBoundary.jsx";
 import PwaInstallPrompt from "./kitchen/components/PwaInstallPrompt.jsx";
 import { AppLoadingScreen } from "./kitchen/components/WeekPageSkeleton.jsx";
@@ -135,7 +134,6 @@ function AppRoutes() {
       <WeeklyChallengeProvider>
       <GuidedTourProvider>
       <ConsentGate>
-      <DevEnvironmentBanner />
       <PwaInstallPrompt />
       <BootstrapRedirect />
       <React.Suspense fallback={<PageSkeleton />}>
