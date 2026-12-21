@@ -3403,7 +3403,7 @@ export default function WeekPage() {
                     <div className="dc2-flip-inner">
                     <div className="dc2-flip-face dc2-flip-front" inert={previewDate === dayKey ? "" : undefined}>
                     {cardHeader}
-                    <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={() => setPreviewDate(current => current === dayKey ? null : dayKey)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
+                    <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={() => setPreviewDate(current => current === dayKey ? null : dayKey)} onKeyDown={event => { if (narrowHeader && event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
                       <div className="dc2-dish-hero">
                         {!narrowHeader && dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
                         <span className="dc2-dish-fallback" aria-hidden={dishPhoto ? "true" : undefined}>{narrowHeader ? <CategoryThumbnail category={dishCategory || mainDish?.dishCategoryId} item={mainDish} /> : dishEmoji || (displayDishName || "?").slice(0, 1).toLocaleUpperCase("es-ES")}</span>
@@ -3444,7 +3444,7 @@ export default function WeekPage() {
                           Plato asignado
                         </span>
                       ) : null}
-                      {dishCategory?.name || recipeMinutes > 0 || hasDishStats || showOriginTag ? (
+                      {narrowHeader || dishCategory?.name || recipeMinutes > 0 || hasDishStats || showOriginTag ? (
                         <div className="dc2-dish-tags">
                           {dishCategory?.name ? (
                             <span className="dc2-tag">{dishCategory.name}</span>
@@ -3453,6 +3453,7 @@ export default function WeekPage() {
                             <span className="dc2-tag">{recipeMinutes} min</span>
                           ) : null}
                           {hasDishStats ? <span className="dc2-tag">{recipeServings} {recipeServings === 1 ? "ración" : "raciones"}</span> : null}
+                          {narrowHeader && <span className="dc2-tag">{recipeIngredients.length} {recipeIngredients.length === 1 ? "ingrediente" : "ingredientes"}</span>}
                           {showOriginTag ? (
                             <span className={`dc2-tag ${dishOrigin.type === "master" || dishOrigin.type === "catalog" ? "is-brand" : ""}`}>
                               {dishOrigin.type === "catalog" ? "Catálogo" : dishOrigin.label}
@@ -3461,8 +3462,10 @@ export default function WeekPage() {
                         </div>
                       ) : null}
                       <button className="dc2-ingredients-toggle" type="button" aria-expanded={previewDate === dayKey}
-                        onClick={() => setPreviewDate(prev => prev === dayKey ? null : dayKey)}>
-                        <span>Ingredientes ({recipeIngredients.length})</span><span className="dc2-turn-label">Girar <RotateCw size={14} aria-hidden="true" /></span>
+                        onClick={event => { if (narrowHeader) event.stopPropagation(); setPreviewDate(prev => prev === dayKey ? null : dayKey); }}>
+                        {narrowHeader ? <><RotateCw size={15} aria-hidden="true" /><span>Ingredientes</span></> : <>
+                          <span>Ingredientes ({recipeIngredients.length})</span><span className="dc2-turn-label">Girar <RotateCw size={14} aria-hidden="true" /></span>
+                        </>}
                       </button>
                     </div>
                     <div className="dc2-actions">
@@ -3833,10 +3836,14 @@ export default function WeekPage() {
           ) : null}
           {isOwnerAdmin && plan && !isNavLoading && !loadError ? (
             <div className="kitchen-week-delete-row">
-              <HoldToConfirm key={weekScope}
+              {narrowHeader ? <button type="button" className="week-delete-quiet"
+                disabled={weekDeleteBusy || weekendBusy || weekRandomizing}
+                onClick={() => { setWeekDeleteStatus(null); setWeekDeleteConfirmOpen(true); }}>
+                <Trash2 size={16} aria-hidden="true" /> Borrar semana
+              </button> : <HoldToConfirm key={weekScope}
                 label={`Borrar semana de ${selectedMealType === "dinner" ? "cenas" : "comidas"}`}
                 busy={weekDeleteBusy} disabled={weekendBusy || weekRandomizing}
-                onConfirm={handleConfirmWeekDelete} onAccessibleConfirm={() => { setWeekDeleteStatus(null); setWeekDeleteConfirmOpen(true); }}/>
+                onConfirm={handleConfirmWeekDelete} onAccessibleConfirm={() => { setWeekDeleteStatus(null); setWeekDeleteConfirmOpen(true); }}/>}
               {weekDeleteStatus && !weekDeleteConfirmOpen && <div className={`lf-week-delete-status ${weekDeleteStatus.type}`} role={weekDeleteStatus.type === "error" ? "alert" : "status"}>
                 <span>{weekDeleteStatus.message}</span>
                 {weekDeleteStatus.undoSnapshot && <button type="button" className="lf-week-delete-undo" onClick={handleUndoWeekDelete} disabled={weekDeleteBusy}>Deshacer</button>}

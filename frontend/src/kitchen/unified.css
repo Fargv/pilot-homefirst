@@ -1389,6 +1389,72 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 }
 @media (max-width: 767px) {
   .kitchen-week-carousel { position: relative; }
+  .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2:not(.is-editing),
+  .kitchen-week-days > .kitchen-card.kitchen-day-card.dc2.is-planned:not(.is-editing) {
+    min-height: 310px !important;
+  }
+  .kitchen-week-days .dc2:not(.is-editing) .dc2-flip-front .dc2-dish {
+    margin-top: 10px;
+    row-gap: 6px;
+    grid-template-rows: auto auto minmax(28px, 1fr);
+    align-content: stretch;
+  }
+  .kitchen-week-days .dc2:not(.is-editing) .dc2-header { padding-block: 10px 8px !important; }
+  .kitchen-week-days .dc2.lf-past:not(.is-editing) .dc2-header:has(.lf-history) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 8px !important;
+    align-items: center !important;
+  }
+  .kitchen-week-days .dc2.lf-past:not(.is-editing) .dc2-header:has(.lf-history) .dc2-header-main { display: contents; }
+  .kitchen-week-days .dc2.lf-past:not(.is-editing) .dc2-header:has(.lf-history) .dc2-day-name { grid-area: 1 / 1; }
+  .kitchen-week-days .dc2.lf-past:not(.is-editing) .dc2-header:has(.lf-history) .dc2-header-actions { grid-area: 1 / 2; }
+  .kitchen-week-days .dc2.lf-past:not(.is-editing) .dc2-header:has(.lf-history) .dc2-attendees { grid-area: 2 / 1; }
+  .kitchen-week-days .dc2.lf-past:not(.is-editing) .dc2-header:has(.lf-history) .lf-history { grid-area: 2 / 2; justify-self: end; }
+  .kitchen-week-days .dc2-dish-title-row,
+  .kitchen-week-days .dc2-dish-tags { margin-bottom: 0; }
+  .kitchen-week-days .dc2:not(.is-editing) .dc2-ingredients-toggle {
+    justify-self: end;
+    align-self: end;
+    width: auto;
+    min-height: 28px;
+    margin: 0;
+    padding: 5px 10px;
+    gap: 6px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface-muted) !important;
+    color: var(--text-secondary) !important;
+    font: 500 13px system-ui, sans-serif;
+  }
+  .kitchen-week-days .dc2:not(.is-editing) .dc2-flip-front .dc2-actions {
+    padding: 6px 18px 10px !important;
+  }
+  .kitchen-week-days .dc2.is-empty:not(.is-editing) .dc2-empty { padding-block: 8px !important; }
+  .kitchen-week-days .dc2.is-empty:not(.is-editing) .dc2-empty-illustration {
+    width: 48px; height: 48px; flex-basis: 48px; margin-bottom: 6px;
+  }
+  .kitchen-week-days .dc2.is-empty:not(.is-editing) .dc2-empty-copy { margin-bottom: 8px; }
+  .kitchen-week-days .dc2.is-empty:not(.is-editing) .dc2-empty-actions { gap: 6px; }
+  .kitchen-week-delete-row { margin-block: -16px 4px; }
+  .kitchen-week-days .dc2.is-planned .lf-flip-stage .dc2-flip-inner {
+    display: grid; min-height: 0;
+  }
+  .kitchen-week-days .dc2.is-planned .lf-flip-stage .dc2-flip-front {
+    position: relative; height: auto;
+  }
+  .week-delete-quiet {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 44px; padding: 0 12px;
+    border: 0; background: transparent; color: var(--text-secondary);
+    font: 500 13px system-ui, sans-serif; cursor: pointer;
+  }
+  .week-delete-quiet:disabled { opacity: .5; }
+  .kitchen-week-delete-modal .kitchen-modal-header {
+    display: flex !important; flex-direction: column; align-items: flex-start; gap: 8px;
+  }
+  .kitchen-week-delete-modal .kitchen-modal-header h3 { margin: 0; }
+  .kitchen-week-delete-modal .kitchen-modal-header .kitchen-muted { margin: 0; }
   .week-crossing-pill {
     position: absolute;
     top: -27px;
