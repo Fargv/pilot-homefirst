@@ -41,6 +41,7 @@ import { ProGateButton } from "../components/ui/ProBadge.jsx";
 import { useSubscriptionsEnabled } from "../monetization.jsx";
 import DinnerUpgradeBanner from "../components/ui/DinnerUpgradeBanner.jsx";
 import PageHeader, { FixedMobileHeader, useNarrowHeader } from "../components/PageHeader.jsx";
+import ModalSheet from "../components/ui/ModalSheet.jsx";
 import CategoryThumbnail from "../components/CategoryThumbnail.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
 import { emitOnboardingEvent, onTourPrepare, ONBOARDING_EVENTS, TOUR_PREPARE } from "../components/tour/guidedOnboardingEvents.js";
@@ -2279,7 +2280,8 @@ export default function WeekPage() {
         method: "POST",
         body: JSON.stringify({
           mealType: selectedMealType,
-          days: normalizedDays
+          days: normalizedDays,
+          ...(narrowHeader ? { scope: "week" } : {})
         })
       });
       const nextPlan = data?.plan || null;
@@ -2300,7 +2302,29 @@ export default function WeekPage() {
       weekMutationLock.current = false;
       setWeekendBusy(false);
     }
-  }, [focusWeekendDay, selectedMealType, weekStart, weekendBusy, weekDeleteBusy, weekRandomizing, weekScope]);
+  }, [focusWeekendDay, selectedMealType, weekStart, weekendBusy, weekDeleteBusy, weekRandomizing, weekScope, narrowHeader]);
+
+  const handleRemoveWeekend = async () => {
+    if (!isOwnerAdmin || weekendBusy || weekMutationLock.current) return;
+    weekMutationLock.current = true;
+    setWeekendBusy(true);
+    try {
+      const data = await apiSync(`/api/kitchen/weeks/${weekStart}/weekend`, { method: "DELETE" });
+      if (weekScopeRef.current !== weekScope) return;
+      setPlan(data.plan);
+      setWeekendPanelOpen(false);
+      const remaining = (data.plan?.days || []).filter(day => dayMealType(day) === selectedMealType);
+      if (!remaining.some(day => day.date.slice(0, 10) === selectedDayRef.current)) {
+        focusWeekendDay(remaining.at(-1)?.date?.slice(0, 10), remaining);
+      }
+    } catch (error) {
+      setWeekNotice({ type: "error", message: error.message || "No se pudo quitar el fin de semana." });
+      setWeekendPanelOpen(false);
+    } finally {
+      weekMutationLock.current = false;
+      setWeekendBusy(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -2346,21 +2370,7 @@ export default function WeekPage() {
   const handleEdgeStart = event => {
     if (!window.matchMedia("(max-width: 767px)").matches || event.touches.length !== 1) return;
     const touch = event.touches[0];
-    edgeGesture.current = { x: touch.clientX, y: touch.clientY, index: activeIndex, revealed: false };
-  };
-  const handleEdgeMove = event => {
-    const start = edgeGesture.current;
-    if (!start || isNavLoading || start.index !== dayKeys.length - 1 ||
-        weekendOptionState.hasSaturday || weekendOptionState.hasSunday) return;
-    const touch = event.touches[0];
-    if (!touch) return;
-    const dx = start.x - touch.clientX;
-    const reveal = dx >= 70 && dx > Math.abs(touch.clientY - start.y) * 1.5;
-    if (reveal !== start.revealed) {
-      start.revealed = reveal;
-      setWeekendPanelOpen(reveal);
-      if (reveal) navigator.vibrate?.(9);
-    }
+    edgeGesture.current = { x: touch.clientX, y: touch.clientY, index: activeIndex };
   };
   const handleEdgeEnd = event => {
     const start = edgeGesture.current;
@@ -2369,17 +2379,12 @@ export default function WeekPage() {
     const touch = event.changedTouches[0];
     const dx = touch.clientX - start.x;
     if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(touch.clientY - start.y) * 1.5) {
-      if (start.revealed) setWeekendPanelOpen(false);
       return;
     }
     if (dx > 0 && start.index === 0) {
       selectWeek(addDaysToISO(weekStart, -7), true);
     } else if (dx < 0 && start.index === dayKeys.length - 1) {
-      if (!weekendOptionState.hasSaturday && !weekendOptionState.hasSunday) {
-        if (!start.revealed) navigator.vibrate?.(9);
-        setWeekendPanelOpen(true);
-      }
-      else selectWeek(addDaysToISO(weekStart, 7));
+      selectWeek(addDaysToISO(weekStart, 7));
     }
   };
 
@@ -2607,11 +2612,17 @@ export default function WeekPage() {
                     <summary aria-label="Más opciones de la semana"><MoreHorizontal size={20} /></summary>
                   </details>
                   <div className="week-tools" style={{ display: "contents" }}>
-                    {plan && !weekendOptionState.hasSaturday && !weekendOptionState.hasSunday && (
+                    {plan && weekendOptionState.availableDays.length > 0 && (
                       <button type="button" hidden className="weekend-options-menu" onClick={event => {
                         event.currentTarget.parentElement.previousElementSibling?.removeAttribute("open");
-                        setWeekendPanelOpen(true);
-                      }}>Opciones del fin de semana</button>
+                        setWeekendPanelOpen("add");
+                      }}>Añadir fin de semana</button>
+                    )}
+                    {plan && isOwnerAdmin && safeDays.some(day => [5, 6].some(offset => day.date?.slice(0, 10) === addDaysToISO(weekStart, offset))) && (
+                      <button type="button" hidden onClick={event => {
+                        event.currentTarget.parentElement.previousElementSibling?.removeAttribute("open");
+                        setWeekendPanelOpen("remove");
+                      }}>Quitar fin de semana</button>
                     )}
                     <ShareWhatsAppButton
                       iconOnly
@@ -2706,7 +2717,7 @@ export default function WeekPage() {
                   hasSunday: weekendOptionState.hasSunday,
                   onAddSat: () => handleAddWeekendDays(["saturday"]),
                   onAddSun: () => handleAddWeekendDays(["sunday"]),
-                  onAddWeekend: (days) => handleAddWeekendDays(days),
+                  onAddWeekend: () => setWeekendPanelOpen("add"),
                   busy: weekendBusy || weekDeleteBusy || weekRandomizing,
                 } : null}
               />
@@ -2733,15 +2744,22 @@ export default function WeekPage() {
               {loadError ? <div role="alert" className="kitchen-inline-error">{loadError} <button type="button" className="kitchen-button secondary" onClick={() => loadData()}>Reintentar</button></div> : null}
           </div>
 
-          <div className="kitchen-week-carousel" data-swipe-zone="carousel">
-            {weekendPanelOpen && (
-              <div className="weekend-edge-panel" role="dialog" aria-label="Fin de semana">
-                <button type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday"]); }}>Crear sábado</button>
-                <button type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["sunday"]); }}>Crear domingo</button>
-                <button type="button" onClick={() => { setWeekendPanelOpen(false); selectWeek(addDaysToISO(weekStart, 7)); }}>Semana siguiente</button>
-                <button type="button" onClick={() => setWeekendPanelOpen(false)}>Cancelar</button>
+            {narrowHeader && <ModalSheet open={Boolean(weekendPanelOpen)}
+              title={weekendPanelOpen === "remove" ? "Quitar fin de semana" : "Añadir fin de semana"}
+              onClose={() => setWeekendPanelOpen(false)}>
+              <div className="weekend-sheet-options">
+                {weekendPanelOpen === "remove" ? <>
+                  <p>Se quitarán sábado y domingo de esta semana, incluidos los platos que hayas planificado.</p>
+                  <button type="button" className="kitchen-button" disabled={weekendBusy} onClick={handleRemoveWeekend}>Quitar fin de semana</button>
+                </> : <>
+                  {!weekendOptionState.hasSaturday && <button className="kitchen-button secondary" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday"]); }}>Crear sábado</button>}
+                  {!weekendOptionState.hasSunday && <button className="kitchen-button secondary" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["sunday"]); }}>Crear domingo</button>}
+                  {!weekendOptionState.hasSaturday && !weekendOptionState.hasSunday && <button className="kitchen-button" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday", "sunday"]); }}>Ambos</button>}
+                </>}
+                <button type="button" className="kitchen-button secondary" onClick={() => setWeekendPanelOpen(false)}>Cancelar</button>
               </div>
-            )}
+            </ModalSheet>}
+          <div className="kitchen-week-carousel" data-swipe-zone="carousel">
             {showCarouselControls ? (
               <button
                 className="kitchen-week-carousel-arrow is-left"
@@ -2759,9 +2777,8 @@ export default function WeekPage() {
               id="week-grid"
               ref={carouselRef}
               onTouchStart={handleEdgeStart}
-              onTouchMove={handleEdgeMove}
               onTouchEnd={handleEdgeEnd}
-              onTouchCancel={() => { edgeGesture.current = null; setWeekendPanelOpen(false); }}
+              onTouchCancel={() => { edgeGesture.current = null; }}
               onAnimationEnd={() => setContentSlideClass("")}
               data-swipe-zone="carousel"
               data-horizontal-scroll="true"

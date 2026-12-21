@@ -6,7 +6,7 @@ import { KitchenDish } from "./models/KitchenDish.js";
 import { HiddenMaster } from "./models/HiddenMaster.js";
 import { KitchenIngredient } from "./models/KitchenIngredient.js";
 import { KitchenWeekPlan } from "./models/KitchenWeekPlan.js";
-import { addPendingDinnerSlotsToUpcomingPlans, createOrGetWeekPlan, resetScheduledMealSlots } from "./weekPlanService.js";
+import { addPendingDinnerSlotsToUpcomingPlans, createOrGetWeekPlan, findWeekPlan, resetScheduledMealSlots } from "./weekPlanService.js";
 import { buildAggregatedFromWeek } from "./shoppingService.js";
 import { getWeekStart } from "./utils/dates.js";
 import { getScheduledWeekDates } from "./weeklySchedule.js";
@@ -15,6 +15,41 @@ const monday = getWeekStart(new Date("2026-10-26T12:00:00.000Z"));
 const isoDays = (plan, mealType) => plan.days
   .filter((day) => day.mealType === mealType)
   .map((day) => day.date.toISOString().slice(0, 10));
+
+test("default weekends respect removals, avoid duplicate slots and keep assigned dishes on disable", async (t) => {
+  const household = { weekendsEnabledByDefault: true, dinnersEnabled: false };
+  const plan = {
+    _id: "plan-weekend", weekStart: monday,
+    days: [{ date: monday, mealType: "lunch" }], removedSlots: []
+  };
+  mockFindQuery(t, [{ _id: "member-a", active: true }], household);
+  t.mock.method(KitchenWeekPlan, "findOne", async () => ({ ...plan, days: [...plan.days] }));
+  t.mock.method(KitchenWeekPlan, "updateOne", async (filter, update) => {
+    assert.equal(filter.householdId, "house-weekend");
+    if (update.$push) {
+      const [slot] = update.$push.days.$each;
+      if (plan.days.some(day => +day.date === +slot.date && day.mealType === slot.mealType)) return { modifiedCount: 0 };
+      plan.days.push(slot);
+    } else {
+      const slot = update.$pull.days;
+      assert.equal(slot.mainDishId, null);
+      plan.days = plan.days.filter(day => +day.date !== +slot.date || day.mealType !== slot.mealType || day.mainDishId);
+    }
+    return { modifiedCount: 1 };
+  });
+  await Promise.all([findWeekPlan(monday, "house-weekend"), findWeekPlan(monday, "house-weekend")]);
+  assert.deepEqual(isoDays(plan, "lunch"), ["2026-10-26", "2026-10-31", "2026-11-01"]);
+  const saturday = plan.days[1];
+  saturday.mainDishId = "dish-saturday";
+  household.weekendsEnabledByDefault = false;
+  await findWeekPlan(monday, "house-weekend");
+  assert.deepEqual(isoDays(plan, "lunch"), ["2026-10-26", "2026-10-31"]);
+  assert.equal(plan.days[1].mainDishId, "dish-saturday");
+  household.weekendsEnabledByDefault = true;
+  plan.removedSlots.push({ date: new Date("2026-11-01T00:00:00.000Z"), mealType: "lunch" });
+  await findWeekPlan(monday, "house-weekend");
+  assert.deepEqual(isoDays(plan, "lunch"), ["2026-10-26", "2026-10-31"]);
+});
 
 function mockFindQuery(t, members, household) {
   t.mock.method(KitchenUser, "find", () => ({
@@ -86,6 +121,17 @@ test("new week preserves legacy weekdays when a meal schedule is unconfigured", 
   const { plan } = await createOrGetWeekPlan(monday, "house-legacy");
   assert.deepEqual(isoDays(plan, "lunch"), ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30"]);
   assert.deepEqual(isoDays(plan, "dinner"), ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30"]);
+});
+
+test("new week starts with seven days when the weekend preference is enabled", async (t) => {
+  mockFindQuery(t, [{ _id: "member-a", active: true }], {
+    weekendsEnabledByDefault: true, dinnersEnabled: true
+  });
+  t.mock.method(KitchenWeekPlan, "findOne", async () => null);
+  const { plan } = await createOrGetWeekPlan(monday, "house-default");
+  assert.equal(isoDays(plan, "lunch").length, 7);
+  assert.equal(isoDays(plan, "dinner").length, 7);
+  assert.equal(plan.days.filter(day => day.defaultWeekend).length, 4);
 });
 
 test("an explicit empty list creates no slots, and disabled dinners remain disabled", async (t) => {

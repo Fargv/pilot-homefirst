@@ -121,6 +121,7 @@ async function buildHouseholdResponse(household, { license = null, usage = null 
     inviteCode: household.inviteCode || null,
     ownerUserId: household.ownerUserId || null,
     dinnersEnabled: Boolean(household.dinnersEnabled),
+    weekendsEnabledByDefault: Boolean(household.weekendsEnabledByDefault),
     ingredientPolicy: household.dinnersIncludeInShopping ? "always" : household.ingredientPolicy === "never" ? "never" : "ask",
     dinnersIncludeInShopping: Boolean(household.dinnersIncludeInShopping),
     avoidRepeatsEnabled: Boolean(household.avoidRepeatsEnabled),
@@ -417,7 +418,7 @@ router.get("/summary", requireAuth, async (req, res) => {
   try {
     const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
     const household = await Household.findById(effectiveHouseholdId)
-      .select("_id name inviteCode ownerUserId dinnersEnabled ingredientPolicy dinnersIncludeInShopping avoidRepeatsEnabled avoidRepeatsWeeks monthlyBudget cycleStartDay subscriptionPlan subscriptionStatus subscriptionRequestedPlan trialEndsAt subscriptionEndsAt isPro assignedByAdmin planSource betaPro randomizationUseDietFilter randomizationDefaultDietPackIds stripeSubscriptionId stripeCustomerId paymentProvider paymentMode planUpdatedAt")
+      .select("_id name inviteCode ownerUserId dinnersEnabled weekendsEnabledByDefault ingredientPolicy dinnersIncludeInShopping avoidRepeatsEnabled avoidRepeatsWeeks monthlyBudget cycleStartDay subscriptionPlan subscriptionStatus subscriptionRequestedPlan trialEndsAt subscriptionEndsAt isPro assignedByAdmin planSource betaPro randomizationUseDietFilter randomizationDefaultDietPackIds stripeSubscriptionId stripeCustomerId paymentProvider paymentMode planUpdatedAt")
       .lean();
     if (!household) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
@@ -484,6 +485,15 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
     if (!household) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
     }
+    if (Object.keys(req.body || {}).length === 1 && req.body.weekendsEnabledByDefault !== undefined) {
+      const parsed = parseBooleanInput(req.body.weekendsEnabledByDefault);
+      if (!parsed.ok) return res.status(400).json({ ok: false, error: "weekendsEnabledByDefault debe ser booleano." });
+      const updated = await Household.findByIdAndUpdate(effectiveHouseholdId,
+        { $set: { weekendsEnabledByDefault: parsed.value } },
+        { returnDocument: "after", runValidators: true }).lean();
+      if (!updated) return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
+      return res.json({ ok: true, household: await buildHouseholdResponse(updated) });
+    }
     const access = await resolveHouseholdCapabilities(household);
     const { budget: budgetFeatureEnabled, dietRandomization: dietFeatureEnabled, dinners: dinnersFeatureEnabled } = access.functional;
     const isBudgetMutation = req.body?.monthlyBudget !== undefined || req.body?.cycleStartDay !== undefined;
@@ -510,6 +520,13 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
     }
     const incomingEnabled = req.body?.avoidRepeatsEnabled;
     const incomingDinnersEnabled = req.body?.dinnersEnabled;
+    const incomingWeekendsEnabled = req.body?.weekendsEnabledByDefault;
+    const parsedWeekendsEnabled = incomingWeekendsEnabled === undefined
+      ? { ok: true, value: Boolean(household.weekendsEnabledByDefault) }
+      : parseBooleanInput(incomingWeekendsEnabled);
+    if (!parsedWeekendsEnabled.ok) {
+      return res.status(400).json({ ok: false, error: "weekendsEnabledByDefault debe ser booleano." });
+    }
     const incomingDinnersIncludeInShopping = req.body?.dinnersIncludeInShopping;
     const parsedEnabled = incomingEnabled === undefined
       ? { ok: true, value: Boolean(household.avoidRepeatsEnabled) }
@@ -607,6 +624,7 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
         $set: {
           avoidRepeatsEnabled: parsedEnabled.value,
           dinnersEnabled: parsedDinnersEnabled.value,
+          ...(incomingWeekendsEnabled !== undefined ? { weekendsEnabledByDefault: parsedWeekendsEnabled.value } : {}),
           ...(policy !== undefined ? { ingredientPolicy: policy, dinnersIncludeInShopping: policy === "always" }
             : incomingDinnersIncludeInShopping !== undefined ? { dinnersIncludeInShopping: parsedDinnersIncludeInShopping.value, ingredientPolicy: parsedDinnersIncludeInShopping.value ? "always" : "ask" } : {}),
           avoidRepeatsWeeks: normalizeAvoidRepeatsWeeks(nextWeeks),

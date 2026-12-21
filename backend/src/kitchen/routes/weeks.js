@@ -395,32 +395,36 @@ router.post("/:weekStart/weekend", requireAuth, async (req, res) => {
     const monday = getWeekStart(weekStart);
     const plan = await ensureWeekPlan(monday, effectiveHouseholdId);
     const members = await loadHouseholdMembers(effectiveHouseholdId);
-    const defaultAttendeeIds = buildDefaultAttendeeIds(members, mealType);
-    const isDinner = isDinnerMeal(mealType);
+    const household = req.body?.scope === "week"
+      ? await Household.findById(effectiveHouseholdId).select("dinnersEnabled dinnersIncludeInShopping").lean()
+      : null;
+    const mealTypes = household ? (household.dinnersEnabled ? ["lunch", "dinner"] : ["lunch"]) : [mealType];
     const createdDates = [];
 
-    for (const dayName of normalizedDays) {
-      const offset = dayName === "sunday" ? 6 : 5;
-      const targetDate = getWeekDate(monday, offset);
-      if (findDayByDateAndMeal(plan, targetDate, mealType)) {
-        continue;
+    for (const targetMealType of mealTypes) {
+      const defaultAttendeeIds = buildDefaultAttendeeIds(members, targetMealType);
+      const isDinner = isDinnerMeal(targetMealType);
+      for (const dayName of normalizedDays) {
+        const offset = dayName === "sunday" ? 6 : 5;
+        const targetDate = getWeekDate(monday, offset);
+        if (findDayByDateAndMeal(plan, targetDate, targetMealType)) continue;
+
+        clearRemovedPlanSlot(plan, targetDate, targetMealType);
+
+        plan.days.push({
+          date: targetDate,
+          mealType: targetMealType,
+          attendeeIds: [...defaultAttendeeIds],
+          extraGuests: 0,
+          attendeeCount: defaultAttendeeIds.length,
+          cookTiming: isDinner ? "same_day" : "previous_day",
+          servings: defaultAttendeeIds.length,
+          includeMainIngredients: !isDinner || Boolean(household?.dinnersIncludeInShopping),
+          includeSideIngredients: !isDinner || Boolean(household?.dinnersIncludeInShopping),
+          ingredientOverrides: []
+        });
+        if (!createdDates.includes(formatDateISO(targetDate))) createdDates.push(formatDateISO(targetDate));
       }
-
-      clearRemovedPlanSlot(plan, targetDate, mealType);
-
-      plan.days.push({
-        date: targetDate,
-        mealType,
-        attendeeIds: [...defaultAttendeeIds],
-        extraGuests: 0,
-        attendeeCount: defaultAttendeeIds.length,
-        cookTiming: isDinner ? "same_day" : "previous_day",
-        servings: defaultAttendeeIds.length,
-        includeMainIngredients: !isDinner,
-        includeSideIngredients: !isDinner,
-        ingredientOverrides: []
-      });
-      createdDates.push(formatDateISO(targetDate));
     }
 
     if (createdDates.length) {
@@ -442,6 +446,30 @@ router.post("/:weekStart/weekend", requireAuth, async (req, res) => {
       userId: String(req.kitchenUser?._id || "")
     });
     return res.status(500).json({ ok: false, error: "No se pudo anadir el fin de semana." });
+  }
+});
+
+router.delete("/:weekStart/weekend", requireAuth, async (req, res) => {
+  try {
+    if (!isHouseholdAdmin(req.kitchenUser)) {
+      return res.status(403).json({ ok: false, error: "Solo owner/admin puede quitar el fin de semana." });
+    }
+    const weekStart = parseISODate(req.params.weekStart);
+    if (!weekStart) return res.status(400).json({ ok: false, error: "Fecha inválida." });
+    const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
+    const monday = getWeekStart(weekStart);
+    const plan = await ensureWeekPlan(monday, effectiveHouseholdId);
+    for (const offset of [5, 6]) {
+      for (const mealType of ["lunch", "dinner"]) recordRemovedPlanSlot(plan, getWeekDate(monday, offset), mealType);
+    }
+    plan.days = plan.days.filter(day => !isOptionalWeekendDate(monday, day.date));
+    await plan.save();
+    const warning = await rebuildShoppingListBestEffort({ monday, effectiveHouseholdId, context: "remove-weekend" });
+    return res.json({ ok: true, plan, ...(warning ? { warning } : {}) });
+  } catch (error) {
+    const handled = handleHouseholdError(res, error);
+    if (handled) return handled;
+    return res.status(500).json({ ok: false, error: "No se pudo quitar el fin de semana." });
   }
 });
 

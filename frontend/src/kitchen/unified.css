@@ -1387,7 +1387,6 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
     .fixed-mobile-header-space > .shopping-header-card .header-more summary { width: 32px; }
   }
 }
-.weekend-edge-panel { display: none; }
 @media (max-width: 767px) {
   .kitchen-week-carousel { position: relative; }
   .category-thumbnail {
@@ -1418,23 +1417,19 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
     background: var(--head-blue); color: white;
   }
   .page-header.catalog-header > .catalog-filter-panel { grid-row: 4; }
-  .weekend-edge-panel {
-    position: absolute; inset: 4px 0 16px; z-index: 4;
-    display: flex; flex-direction: column; justify-content: center; gap: 10px;
-    padding: 24px; background: var(--surface); border: 1px solid var(--border-soft);
-    border-radius: 16px;
-    animation: weekend-panel-reveal 260ms cubic-bezier(.2,.8,.25,1.08) both;
+  .kitchen-week-page-header .lf-week-mobile-tabs .kitchen-weekday-tabs > .kitchen-weekend-chip-add {
+    position: relative;
+    background: transparent !important;
+    border: 1px dashed var(--head-muted) !important;
+    color: var(--head-muted) !important;
   }
-  @keyframes weekend-panel-reveal {
-    from { transform: translateX(30px); opacity: 0; }
-    to { transform: translateX(0); opacity: 1; }
+  .kitchen-week-page-header .lf-week-mobile-tabs .kitchen-weekend-chip-add .week-plus {
+    display: block !important;
+    position: absolute; right: 4px; top: 3px;
+    font: 500 12px system-ui;
   }
-  @media (prefers-reduced-motion: reduce) { .weekend-edge-panel { animation: none; } }
-  .weekend-edge-panel button {
-    min-height: 48px; border: 0; border-radius: 12px;
-    background: var(--surface-muted); color: var(--text-primary);
-    font: 500 15px system-ui;
-  }
+  .weekend-sheet-options { display: grid; gap: 10px; }
+  .weekend-sheet-options button { min-height: 46px; }
   .kitchen-week-controls:is(.slide-from-left,.slide-from-right),
   .kitchen-week-days:is(.slide-from-left,.slide-from-right) {
     animation: none !important;

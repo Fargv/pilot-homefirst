@@ -27,6 +27,7 @@ const WeekDaySchema = new mongoose.Schema(
     extraGuests: { type: Number, default: 0 },
     attendeeCount: { type: Number },
     attendanceEdited: Boolean,
+    defaultWeekend: { type: Boolean, default: false },
     cookTiming: { type: String, enum: ["previous_day", "same_day"], default: "previous_day" },
     servings: { type: Number, default: 0 },
     mainDishId: { type: mongoose.Schema.Types.ObjectId, ref: "KitchenDish" },

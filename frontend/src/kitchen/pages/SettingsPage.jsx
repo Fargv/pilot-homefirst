@@ -10,6 +10,7 @@ import { createSyncedApi, fetchCached, membersQuery, userQuery } from "../queryC
 // Settings mutations touch household/user data consumed across the app
 const apiSync = createSyncedApi([["user"], ["planning"], ["shopping"], ["kitchen", "dishes"]]);
 import ModalSheet from "../components/ui/ModalSheet.jsx";
+import { useNarrowHeader } from "../components/PageHeader.jsx";
 import SettingsSharePanel from "../components/SettingsSharePanel.jsx";
 import PushNotificationsPanel from "../components/PushNotificationsPanel.jsx";
 import { PwaInstallSettingsBlock } from "../components/PwaInstallPrompt.jsx";
@@ -200,6 +201,7 @@ function formatLicenseLimit(limit, singularLabel, pluralLabel) {
 }
 
 export default function SettingsPage() {
+  const narrowHeader = useNarrowHeader();
   const navigate = useNavigate();
   const { activeWeek } = useActiveWeek();
   const { user, setUser, refreshUser, logout } = useAuth();
@@ -236,6 +238,7 @@ export default function SettingsPage() {
   const [householdNameDraft, setHouseholdNameDraft] = useState("");
   const [householdNameEditing, setHouseholdNameEditing] = useState(false);
   const [dinnersEnabled, setDinnersEnabled] = useState(false);
+  const [weekendsEnabledByDefault, setWeekendsEnabledByDefault] = useState(false);
   const [ingredientPolicy, setIngredientPolicy] = useState("ask");
   const [avoidRepeatsEnabled, setAvoidRepeatsEnabled] = useState(false);
   const [avoidRepeatsWeeks, setAvoidRepeatsWeeks] = useState(1);
@@ -638,6 +641,7 @@ export default function SettingsPage() {
       setHouseholdName(householdData?.household?.name || "");
       setHouseholdNameDraft(householdData?.household?.name || "");
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
+      setWeekendsEnabledByDefault(Boolean(householdData?.household?.weekendsEnabledByDefault));
       setIngredientPolicy(householdData?.household?.dinnersIncludeInShopping ? "always" : householdData?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setAvoidRepeatsEnabled(Boolean(householdData?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(householdData?.household?.avoidRepeatsWeeks));
@@ -965,6 +969,7 @@ export default function SettingsPage() {
         body: payloadString
       });
       setDinnersEnabled(Boolean(data?.household?.dinnersEnabled));
+      setWeekendsEnabledByDefault(Boolean(data?.household?.weekendsEnabledByDefault));
       setIngredientPolicy(data?.household?.dinnersIncludeInShopping ? "always" : data?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setAvoidRepeatsEnabled(Boolean(data?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(data?.household?.avoidRepeatsWeeks));
@@ -994,6 +999,25 @@ export default function SettingsPage() {
       setDietDefaultPackIds(revertSnapshot.dietDefaultPackIds);
       setSaveStatus(statusKey, "error");
       setError(err.message || "No se pudieron guardar las preferencias del hogar.");
+    } finally {
+      setHouseholdPrefsSaving(false);
+    }
+  };
+
+  const saveWeekendPreference = async enabled => {
+    if (!canManageHousehold || householdPrefsSaving) return;
+    setHouseholdPrefsSaving(true);
+    setSaveStatus("weekends", "saving");
+    try {
+      const data = await apiSync("/api/kitchen/household/preferences", {
+        method: "PATCH",
+        body: JSON.stringify({ weekendsEnabledByDefault: enabled })
+      });
+      setWeekendsEnabledByDefault(Boolean(data?.household?.weekendsEnabledByDefault));
+      setSaveStatus("weekends", "saved");
+    } catch (error) {
+      setSaveStatus("weekends", "error");
+      setError(error.message || "No se pudo guardar la preferencia del fin de semana.");
     } finally {
       setHouseholdPrefsSaving(false);
     }
@@ -1755,6 +1779,22 @@ export default function SettingsPage() {
           )}
         </div>
 
+        {narrowHeader && <div className="settings-household-pref-row">
+          <div className="settings-household-pref-main">
+            <div className="settings-household-pref-title">
+              <span>Planificar fines de semana por defecto</span>
+              <SaveStatusChip status={saveStatuses.weekends} />
+            </div>
+            <p className="kitchen-muted">Sábado y domingo aparecen siempre en tu semana.</p>
+          </div>
+          <label className="kitchen-toggle" aria-label="Planificar fines de semana por defecto">
+            <input type="checkbox" className="kitchen-toggle-input" checked={weekendsEnabledByDefault}
+              disabled={householdPrefsSaving} onChange={event => {
+                void saveWeekendPreference(event.target.checked);
+              }} />
+            <span className="kitchen-toggle-track" />
+          </label>
+        </div>}
         {canUseDinners && dinnersEnabled && (
           <div className="settings-household-pref-row">
             <div className="settings-household-pref-main">

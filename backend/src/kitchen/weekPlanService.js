@@ -3,7 +3,7 @@ import { KitchenWeekPlan } from "./models/KitchenWeekPlan.js";
 import { KitchenUser } from "./models/KitchenUser.js";
 import { Household } from "./models/Household.js";
 import { buildScopedFilter } from "./householdScope.js";
-import { formatDateISO, getWeekStart } from "./utils/dates.js";
+import { formatDateISO, getWeekStart, getWeekDate } from "./utils/dates.js";
 import { getScheduledWeekDates, isRemovedPlanSlot } from "./weeklySchedule.js";
 
 function isActiveMember(member) {
@@ -100,6 +100,64 @@ function isDuplicateKeyError(error) {
   return error?.code === 11000;
 }
 
+function hasWeekendContent(day) {
+  return Boolean(day.mainDishId || day.sideDishId || day.isLeftovers || day.cookUserId ||
+    day.attendanceEdited || day.extraGuests || day.ingredientOverrides?.length ||
+    day.baseIngredientExclusions?.length || day.leftoverSources?.length || day.leftoverText);
+}
+
+async function reconcileDefaultWeekends(plan, householdId, household = null) {
+  household ??= await Household.findById(householdId)
+    .select("weekendsEnabledByDefault dinnersEnabled dinnersIncludeInShopping").lean();
+  if (!household?.weekendsEnabledByDefault) {
+    const emptyDays = plan.days.filter(day => day.defaultWeekend && !hasWeekendContent(day));
+    if (emptyDays.length) {
+      for (const day of emptyDays) {
+        await KitchenWeekPlan.updateOne(buildScopedFilter(householdId, { _id: plan._id }), {
+          $pull: { days: {
+            date: day.date, mealType: day.mealType, defaultWeekend: true,
+            mainDishId: null, sideDishId: null, cookUserId: null,
+            isLeftovers: { $ne: true }, attendanceEdited: { $ne: true },
+            extraGuests: { $in: [0, null] },
+            ingredientOverrides: { $in: [[], null] },
+            baseIngredientExclusions: { $in: [[], null] },
+            leftoverSources: { $in: [[], null] }, leftoverText: { $in: ["", null] }
+          } }
+        });
+      }
+      return KitchenWeekPlan.findOne(buildScopedFilter(householdId, { _id: plan._id }));
+    }
+    return plan;
+  }
+  const members = await KitchenUser.find(buildScopedFilter(householdId, {}))
+    .select("_id active dinnerActive").lean();
+  let changed = false;
+  for (const mealType of household.dinnersEnabled ? ["lunch", "dinner"] : ["lunch"]) {
+    const attendeeIds = buildDefaultAttendeeIds(members.filter(member => mealType !== "dinner" || getMemberDinnerActive(member)));
+    for (const offset of [5, 6]) {
+      const date = getWeekDate(plan.weekStart, offset);
+      if (isRemovedPlanSlot(plan, date, mealType) || plan.days.some(day =>
+        day.mealType === mealType && formatDateISO(day.date) === formatDateISO(date))) continue;
+      const [day] = buildDefaultDays(plan.weekStart, attendeeIds, mealType, [offset === 5 ? "sat" : "sun"]);
+      day.defaultWeekend = true;
+      if (mealType === "dinner") {
+        day.cookTiming = "same_day";
+        day.includeMainIngredients = day.includeSideIngredients = Boolean(household.dinnersIncludeInShopping);
+      }
+      await KitchenWeekPlan.updateOne(buildScopedFilter(householdId, {
+        _id: plan._id,
+        days: { $not: { $elemMatch: { date, mealType } } },
+        removedSlots: { $not: { $elemMatch: { date, mealType } } }
+      }), { $push: { days: { $each: [day], $sort: { date: 1, mealType: -1 } } } });
+      changed = true;
+    }
+  }
+  if (changed) {
+    return KitchenWeekPlan.findOne(buildScopedFilter(householdId, { _id: plan._id }));
+  }
+  return plan;
+}
+
 export async function createOrGetWeekPlan(weekStartDate, effectiveHouseholdId, guests = 0) {
   const filter = buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate });
   const existingPlan = await KitchenWeekPlan.findOne(filter);
@@ -117,7 +175,7 @@ export async function createOrGetWeekPlan(weekStartDate, effectiveHouseholdId, g
       .map((member) => String(member._id))
       .filter(Boolean);
     const household = await Household.findById(effectiveHouseholdId)
-      .select("dinnersEnabled dinnersIncludeInShopping weeklySchedule")
+      .select("dinnersEnabled dinnersIncludeInShopping weeklySchedule weekendsEnabledByDefault")
       .lean();
     const dinnersEnabled = Boolean(household?.dinnersEnabled);
     const dinnerIncludeInShopping = Boolean(household?.dinnersIncludeInShopping);
@@ -131,6 +189,21 @@ export async function createOrGetWeekPlan(weekStartDate, effectiveHouseholdId, g
         includeSideIngredients: dinnerIncludeInShopping
       })) : [])
     ];
+    if (household?.weekendsEnabledByDefault) {
+      for (const mealType of dinnersEnabled ? ["lunch", "dinner"] : ["lunch"]) {
+        const attendeeIds = mealType === "dinner" ? dinnerAttendeeIds : lunchAttendeeIds;
+        for (const slot of buildDefaultDays(weekStartDate, attendeeIds, mealType, ["sat", "sun"])) {
+          if (days.some(day => day.mealType === mealType && +day.date === +slot.date)) continue;
+          slot.defaultWeekend = true;
+          if (mealType === "dinner") {
+            slot.cookTiming = "same_day";
+            slot.includeMainIngredients = slot.includeSideIngredients = dinnerIncludeInShopping;
+          }
+          days.push(slot);
+        }
+      }
+      days.sort((a, b) => a.date - b.date || b.mealType.localeCompare(a.mealType));
+    }
     if (guests) for (const day of days) {
       if (day.mealType === "lunch") {
         day.extraGuests = guests;
@@ -170,8 +243,13 @@ export async function ensureWeekPlan(weekStartDate, effectiveHouseholdId, guests
 export async function findWeekPlan(weekStartDate, effectiveHouseholdId) {
   const filter = buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate });
   const plan = await KitchenWeekPlan.findOne(filter);
-  if (!plan) return null;
-  return plan;
+  const household = await Household.findById(effectiveHouseholdId)
+    .select("weekendsEnabledByDefault dinnersEnabled dinnersIncludeInShopping").lean();
+  if (!plan) {
+    if (!household?.weekendsEnabledByDefault) return null;
+    return ensureWeekPlan(weekStartDate, effectiveHouseholdId);
+  }
+  return reconcileDefaultWeekends(plan, effectiveHouseholdId, household);
 }
 
 export async function addPendingDinnerSlotsToUpcomingPlans(
