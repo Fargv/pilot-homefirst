@@ -1165,9 +1165,17 @@ export default function CatalogPage() {
             </div>
           }
         >
+          {narrowHeader && (
+            <div className="catalog-category-strip" role="group" aria-label="Categoría">
+              {TABS.map(tab => (
+                <button key={tab.id} type="button" className={`kitchen-filter-chip${activeTab === tab.id ? " is-active" : ""}`}
+                  aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>
+              ))}
+            </div>
+          )}
           {filterOpen && (
             <div className="catalog-filter-panel">
-              <div className="catalog-filter-section">
+              {!narrowHeader && <div className="catalog-filter-section">
                 <span className="catalog-filter-label">Categoría</span>
                 <div className="catalog-filter-chips">
                   {TABS.map((tab) => (
@@ -1181,7 +1189,7 @@ export default function CatalogPage() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
               <div className="catalog-filter-section">
                 <span className="catalog-filter-label">Precio</span>
                 <div className="catalog-filter-chips">

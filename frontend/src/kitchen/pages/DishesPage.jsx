@@ -31,6 +31,7 @@ import { canUseDinnersFeature } from "../subscription.js";
 import { useSubscriptionsEnabled } from "../monetization.jsx";
 import DinnerUpgradeBanner from "../components/ui/DinnerUpgradeBanner.jsx";
 import PageHeader, { useNarrowHeader, HeaderMore } from "../components/PageHeader.jsx";
+import CategoryThumbnail from "../components/CategoryThumbnail.jsx";
 import { DishGridSkeleton, DishesPageSkeleton } from "../components/ScreenSkeletons.jsx";
 
 const ASSIGN_DAY_LABELS = ["D", "L", "M", "X", "J", "V", "S"];
@@ -1283,9 +1284,9 @@ export default function DishesPage() {
                         color: ingredient.categoryId?.colorText || "var(--text-muted)"
                       }}
                     >
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      {narrowHeader ? <CategoryThumbnail category={ingredient.categoryId} item={ingredient} /> : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="m5 11 4-7"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6L20.5 11"/>
-                      </svg>
+                      </svg>}
                     </div>
                     {/* info */}
                     <div className="prd-info">
@@ -1387,7 +1388,7 @@ export default function DishesPage() {
                   <div className="lf-flip-front" inert={flippedDishId === dish._id ? "" : undefined} aria-hidden={flippedDishId === dish._id}>
                   {/* header: name + badges */}
                   <div className="dfc-hd">
-                    <span className="dfc-initial" aria-hidden="true">{dish.name?.trim().charAt(0).toUpperCase()}</span>
+                    <span className="dfc-initial" aria-hidden="true">{narrowHeader ? <CategoryThumbnail category={dishCategory || dish.dishCategoryId} item={dish} /> : dish.name?.trim().charAt(0).toUpperCase()}</span>
                     <h3 className="dfc-name">{dish.name}</h3>
                     <button type="button" className="lf-favorite" aria-label={`Favorito del hogar: ${dish.name}`}
                       disabled={savingFavorite} aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>

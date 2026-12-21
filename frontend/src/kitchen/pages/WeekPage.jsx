@@ -40,7 +40,8 @@ import { canRandomizeFullWeek, canUseDinnersFeature, isWeekRandomizationUnavaila
 import { ProGateButton } from "../components/ui/ProBadge.jsx";
 import { useSubscriptionsEnabled } from "../monetization.jsx";
 import DinnerUpgradeBanner from "../components/ui/DinnerUpgradeBanner.jsx";
-import PageHeader from "../components/PageHeader.jsx";
+import PageHeader, { useNarrowHeader } from "../components/PageHeader.jsx";
+import CategoryThumbnail from "../components/CategoryThumbnail.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
 import { emitOnboardingEvent, onTourPrepare, ONBOARDING_EVENTS, TOUR_PREPARE } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
@@ -285,6 +286,7 @@ function isOptionalWeekendDayKey(dayKey, weekStart) {
 }
 
 export default function WeekPage() {
+  const narrowHeader = useNarrowHeader();
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -341,6 +343,8 @@ export default function WeekPage() {
   const [persistedCookUserByDay, setPersistedCookUserByDay] = useState({});
   const [showCarouselControls, setShowCarouselControls] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [weekendPanelOpen, setWeekendPanelOpen] = useState(false);
+  const edgeGesture = useRef(null);
   const [mainDishQueries, setMainDishQueries] = useState({});
   const [mainDishOpen, setMainDishOpen] = useState({});
   const [leftoverDay, setLeftoverDay] = useState(null);
@@ -425,10 +429,17 @@ export default function WeekPage() {
   const editingDayKeyRef = useRef("");
   const weekDirRef = useRef(null);
   const [contentSlideClass, setContentSlideClass] = useState("");
+  useEffect(() => {
+    if (!contentSlideClass || !window.matchMedia("(max-width: 767px)").matches) return;
+    const timer = setTimeout(() => setContentSlideClass(""), 300);
+    return () => clearTimeout(timer);
+  }, [contentSlideClass]);
   const [isNavLoading, setIsNavLoading] = useState(false);
   const hasEverLoadedRef = useRef(false);
   const hasInitializedRef = useRef(false);
   const pendingJumpToCurrentRef = useRef(false);
+  const pendingMobileWeekDay = useRef(null);
+  const lastHapticDay = useRef("");
   const assignIntentRef = useRef(null);
   const loadRequestSeqRef = useRef(0);
   const userRef = useRef(user);
@@ -466,6 +477,7 @@ export default function WeekPage() {
   useEffect(() => {
     setAlternativeDate(null);
     setPreviewDate(null);
+    setWeekendPanelOpen(false);
   }, [weekStart, selectedMealType, user?.activeHouseholdId]);
   const [explainDinner, setExplainDinner] = useState(false);
   const [pastEdits, setPastEdits] = useState([]);
@@ -1030,6 +1042,18 @@ export default function WeekPage() {
     if (!visibleDays.length) {
       return;
     }
+    const pending = pendingMobileWeekDay.current;
+    if (pending) {
+      if (mondayOf(visibleDays[0]?.date?.slice(0, 10)) !== pending.week) return;
+      const target = pending.last ? visibleDays.at(-1) : visibleDays[0];
+      const key = target.date.slice(0, 10);
+      pendingMobileWeekDay.current = null;
+      selectedDayRef.current = key;
+      setSelectedDay(key);
+      setActiveIndex(pending.last ? visibleDays.length - 1 : 0);
+      scrollCarouselToDay(key, "instant");
+      return;
+    }
     const todayKey = localDay();
     const fallbackDay = visibleDays[0]?.date?.slice(0, 10) || "";
     const todayIndex = visibleDays.findIndex((day) => day.date?.slice(0, 10) === todayKey);
@@ -1125,6 +1149,7 @@ export default function WeekPage() {
         cancelAnimationFrame(frame);
       }
       frame = requestAnimationFrame(() => {
+        if (pendingMobileWeekDay.current) return;
         const elementRect = element.getBoundingClientRect();
         const center = elementRect.left + elementRect.width / 2;
         let closestIndex = 0;
@@ -1149,9 +1174,17 @@ export default function WeekPage() {
     };
 
     element.addEventListener("scroll", handleScroll, { passive: true });
+    const handleScrollEnd = () => {
+      if (!window.matchMedia("(max-width: 767px)").matches || pendingMobileWeekDay.current) return;
+      const key = selectedDayRef.current;
+      if (key && key !== lastHapticDay.current) navigator.vibrate?.(7);
+      lastHapticDay.current = key;
+    };
+    element.addEventListener("scrollend", handleScrollEnd);
     handleScroll();
     return () => {
       element.removeEventListener("scroll", handleScroll);
+      element.removeEventListener("scrollend", handleScrollEnd);
       if (frame) {
         cancelAnimationFrame(frame);
       }
@@ -2197,10 +2230,13 @@ export default function WeekPage() {
     return category;
   }, []);
 
-  const selectWeek = value => {
+  const selectWeek = (value, last = false) => {
     const next = normalizeWeekStart(value);
     if (weekStart === next) return;
-    pendingJumpToCurrentRef.current = next === getMondayISO();
+    const narrow = window.matchMedia("(max-width: 767px)").matches;
+    pendingJumpToCurrentRef.current = !narrow && next === getMondayISO();
+    if (narrow) pendingMobileWeekDay.current = { week: next, last: last === true };
+    if (narrow) navigator.vibrate?.(9);
     weekDirRef.current = next > weekStart ? "next" : "prev";
     const params = new URLSearchParams(searchParams);
     params.set("week", next);
@@ -2305,6 +2341,46 @@ export default function WeekPage() {
     setSelectedDay(nextDay);
     setActiveIndex(nextIndex);
     scrollCarouselToDay(nextDay, "smooth");
+  };
+
+  const handleEdgeStart = event => {
+    if (!window.matchMedia("(max-width: 767px)").matches || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    edgeGesture.current = { x: touch.clientX, y: touch.clientY, index: activeIndex, revealed: false };
+  };
+  const handleEdgeMove = event => {
+    const start = edgeGesture.current;
+    if (!start || isNavLoading || start.index !== dayKeys.length - 1 ||
+        weekendOptionState.hasSaturday || weekendOptionState.hasSunday) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    const dx = start.x - touch.clientX;
+    const reveal = dx >= 70 && dx > Math.abs(touch.clientY - start.y) * 1.5;
+    if (reveal !== start.revealed) {
+      start.revealed = reveal;
+      setWeekendPanelOpen(reveal);
+      if (reveal) navigator.vibrate?.(9);
+    }
+  };
+  const handleEdgeEnd = event => {
+    const start = edgeGesture.current;
+    edgeGesture.current = null;
+    if (!start || isNavLoading || !dayKeys.length) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(touch.clientY - start.y) * 1.5) {
+      if (start.revealed) setWeekendPanelOpen(false);
+      return;
+    }
+    if (dx > 0 && start.index === 0) {
+      selectWeek(addDaysToISO(weekStart, -7), true);
+    } else if (dx < 0 && start.index === dayKeys.length - 1) {
+      if (!weekendOptionState.hasSaturday && !weekendOptionState.hasSunday) {
+        if (!start.revealed) navigator.vibrate?.(9);
+        setWeekendPanelOpen(true);
+      }
+      else selectWeek(addDaysToISO(weekStart, 7));
+    }
   };
 
   const runRandomizeOption = (mode, packId = null) => {
@@ -2530,6 +2606,12 @@ export default function WeekPage() {
                     <summary aria-label="Más opciones de la semana"><MoreHorizontal size={20} /></summary>
                   </details>
                   <div className="week-tools" style={{ display: "contents" }}>
+                    {plan && !weekendOptionState.hasSaturday && !weekendOptionState.hasSunday && (
+                      <button type="button" hidden className="weekend-options-menu" onClick={event => {
+                        event.currentTarget.parentElement.previousElementSibling?.removeAttribute("open");
+                        setWeekendPanelOpen(true);
+                      }}>Opciones del fin de semana</button>
+                    )}
                     <ShareWhatsAppButton
                       iconOnly
                       size={20}
@@ -2650,6 +2732,14 @@ export default function WeekPage() {
           </div>
 
           <div className="kitchen-week-carousel" data-swipe-zone="carousel">
+            {weekendPanelOpen && (
+              <div className="weekend-edge-panel" role="dialog" aria-label="Fin de semana">
+                <button type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday"]); }}>Crear sábado</button>
+                <button type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["sunday"]); }}>Crear domingo</button>
+                <button type="button" onClick={() => { setWeekendPanelOpen(false); selectWeek(addDaysToISO(weekStart, 7)); }}>Semana siguiente</button>
+                <button type="button" onClick={() => setWeekendPanelOpen(false)}>Cancelar</button>
+              </div>
+            )}
             {showCarouselControls ? (
               <button
                 className="kitchen-week-carousel-arrow is-left"
@@ -2666,6 +2756,10 @@ export default function WeekPage() {
               className={["kitchen-grid kitchen-week-days", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}
               id="week-grid"
               ref={carouselRef}
+              onTouchStart={handleEdgeStart}
+              onTouchMove={handleEdgeMove}
+              onTouchEnd={handleEdgeEnd}
+              onTouchCancel={() => { edgeGesture.current = null; setWeekendPanelOpen(false); }}
               onAnimationEnd={() => setContentSlideClass("")}
               data-swipe-zone="carousel"
               data-horizontal-scroll="true"
@@ -3050,8 +3144,8 @@ export default function WeekPage() {
                     {cardHeader}
                     <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={() => setPreviewDate(current => current === dayKey ? null : dayKey)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
                       <div className="dc2-dish-hero">
-                        {dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
-                        <span className="dc2-dish-fallback" aria-hidden={dishPhoto ? "true" : undefined}>{dishEmoji || (displayDishName || "?").slice(0, 1).toLocaleUpperCase("es-ES")}</span>
+                        {!narrowHeader && dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+                        <span className="dc2-dish-fallback" aria-hidden={dishPhoto ? "true" : undefined}>{narrowHeader ? <CategoryThumbnail category={dishCategory || mainDish?.dishCategoryId} item={mainDish} /> : dishEmoji || (displayDishName || "?").slice(0, 1).toLocaleUpperCase("es-ES")}</span>
                       </div>
                       <div className="dc2-dish-title-row">
                         <h4 className="dc2-dish-name">
