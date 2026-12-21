@@ -1,3 +1,4 @@
+import MobileHeader, { useMobileScreen } from "../components/MobileHeader.jsx";
 import { useRememberedView } from "../weekContext.jsx";
 import { learnReceipt } from "../receiptLearning.js";
 import ReceiptReader from "../components/ReceiptReader.jsx";
@@ -236,6 +237,7 @@ export default function ShoppingPage() {
 }
 
 function HouseholdShopping({ user }) {
+  const mobile = useMobileScreen();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1204,7 +1206,10 @@ function HouseholdShopping({ user }) {
 
   return (
     <KitchenLayout>
-      <PageHeader
+      {mobile ? <MobileHeader title="Lista" action={<button onClick={()=>setBasicsPopupOpen(true)}>Básicos</button>}>
+        <button onClick={()=>{setTab("pending");requestAnimationFrame(()=>quickInputRef.current?.focus());}}>Añadir un producto</button>
+        <div className="mh-segment">{[["pending","Por comprar",pendingCount],["purchased","Comprado",purchasedCount]].map(([key,text,count])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{text} <small>{count ?? 0}</small></button>)}</div>
+      </MobileHeader> : <PageHeader
         title="Lista"
         primaryAction={
           <WeekDatePicker
@@ -1257,7 +1262,7 @@ function HouseholdShopping({ user }) {
           </div>
         }
         className="shopping-header-card"
-      />
+      />}
       <div className="shopping-context">
         {offline && <p role="status">Sin conexión. {deviceEnabled
           ? <a href={"/compra-offline.html?week=" + weekStart}>Seguir comprando en la copia local</a>

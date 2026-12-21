@@ -1,3 +1,5 @@
+import { ShoppingBasket } from "lucide-react";
+import MobileHeader, { MobileSearch, useMobileScreen } from "../components/MobileHeader.jsx";
 import { useRememberedView } from "../weekContext.jsx";
 import Delayed from "../components/Delayed.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
@@ -112,6 +114,8 @@ function ChevronIcon(props) {
 //   scope:"household" + sourcePackId set  → legacy pack-installed (missing source field)
 //   everything else                       → household-created ("Mis platos")
 export default function DishesPage() {
+  const mobile = useMobileScreen();
+  const [firstStorageZone, setFirstStorageZone] = useState("");
   const { user } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
   const navigate = useNavigate();
@@ -1125,7 +1129,10 @@ export default function DishesPage() {
           </div>
         )}
         {/* ── Unified Explorer Panel ──────────────────────────────────── */}
-        <PageHeader
+        {mobile ? <MobileHeader title="Mi Cocina" action={<button onClick={headerActionHandler}>+ {isIngredientsTab ? "Nuevo producto" : "Nuevo plato"}</button>}>
+          <div className="mh-segment"><button aria-pressed={!isIngredientsTab} onClick={()=>setActiveTab("main")}><BookOpen size={16}/>Recetario</button><button aria-pressed={isIngredientsTab} onClick={()=>setActiveTab("ingredients")}><ShoppingBasket size={16}/>Productos</button></div>
+          <MobileSearch label={isIngredientsTab?"Buscar un producto":"Buscar un plato"} value={isIngredientsTab?ingredientSearchTerm:dishSearchTerm} onChange={isIngredientsTab?setIngredientSearchTerm:setDishSearchTerm}/>
+        </MobileHeader> : <PageHeader
           title={headerTitle}
           subtitle={
             !loading && !ingredientsLoading
@@ -1230,7 +1237,8 @@ export default function DishesPage() {
             );
           })()}
 
-        </PageHeader>
+        </PageHeader>}
+        {mobile && <p className="mh-sub">{isIngredientsTab?"Lo que tienes en casa":"Tus platos y recetas"}</p>}
         {/* Onboarding suggestions (outside panel, above grid) */}
         {(isIngredientsTab ? filteredIngredientSuggestions : (activeTab === "main" ? filteredDishSuggestions : [])).length > 0 && (
           <div style={{ padding: "4px 4px 0" }}>
@@ -1265,7 +1273,14 @@ export default function DishesPage() {
                 <p>{ingredientEmptyMessage}</p>
               </div>
             ) : (
-            <div className="kitchen-dishes-grid">
+            mobile ? <div className="mc-pantry">{[...new Set([firstStorageZone,"Nevera","Despensa","Congelador"].filter(Boolean))].map(zone=>{
+              const items=visibleIngredients.filter(item=>(item.storageLocation || "Despensa")===zone);
+              if(!items.length)return null;
+              const tomorrow=new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+              return <section key={zone}><h3>{zone}</h3>{items.map(item=><button key={item._id} onClick={()=>startIngredientEdit(item)}>
+                <span>{item.name}</span><small>{item.quantityLabel || "Sin cantidad"}{item.expiryDate && <time data-soon={item.expiryDate===localDay(tomorrow)}> · {item.expiryDate===localDay(tomorrow)?"Caduca mañana":new Date(item.expiryDate+"T12:00").toLocaleDateString("es")}</time>}</small>
+              </button>)}</section>;
+            })}</div> : <div className="kitchen-dishes-grid">
               {visibleIngredients.map((ingredient) => {
                 const categoryName = ingredient.categoryId?.name || "Sin categoría";
                 const isInfoOpen = ingredientInfoOpenId === ingredient._id && !isInfoMobile;
@@ -1531,10 +1546,21 @@ export default function DishesPage() {
         <RecipeModal dish={recipeModalDish} onClose={() => setRecipeModalDish(null)} />
       ) : null}
       <DishModal
+        simpleCreate={mobile && !isDiodGlobalMode}
         isOpen={isModalOpen}
         onClose={closeModal}
         onSaved={(savedDish) => {
           rememberSavedDish(savedDish);
+          if (!activeDish && mobile) {
+            setDishSearchTerm("");
+            setSelectedDishCategoryId("");
+            setSelectedCatalogPackId("");
+            setCatalogOnly(false);
+            setMineOnly(false);
+            setDinnerOnly(false);
+            setRandomIncludedOnly(false);
+            setFavoritesOnly(false);
+          }
           if (!activeDish) {
             notifyOnboarding("create_dish");
             notifyWeekly("dish_created");
@@ -1557,10 +1583,16 @@ export default function DishesPage() {
         onRevertOriginal={() => askRevertDish(activeDish)}
       />
       <IngredientModal
+        inventory={mobile && !isDiodGlobalMode}
         isOpen={isIngredientModalOpen}
         onClose={closeIngredientModal}
         onSaved={(savedIngredient) => {
           rememberSavedIngredient(savedIngredient);
+          if (!activeIngredient && mobile) {
+            setIngredientSearchTerm("");
+            setSelectedIngredientCategoryId("");
+            setFirstStorageZone(savedIngredient.storageLocation || "Despensa");
+          }
           if (!activeIngredient) {
             notifyOnboarding("create_ingredient");
             notifyWeekly("ingredient_created");
