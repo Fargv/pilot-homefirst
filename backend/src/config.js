@@ -86,6 +86,11 @@ config.corsOrigins = parseOriginList(
   process.env.FRONTEND_URL,
   _isProduction ? null : "http://localhost:5173"
 );
+// Mobile acceptance preview of the development frontend (PR 57).
+if (process.env.RENDER_SERVICE_ID === "srv-d5n6esn5r7bs73din45g" &&
+    config.corsOrigins.includes("https://homefirst-dev.netlify.app")) {
+  config.corsOrigins.push("https://deploy-preview-57--homefirst-dev.netlify.app");
+}
 config.corsOrigin = config.corsOrigins[0] || (_isProduction ? "" : "http://localhost:5173");
 
 // ── DB name (for assertions and startup log) ──────────────────────────────────
