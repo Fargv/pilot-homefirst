@@ -14,7 +14,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Sparkles, Trash2, Sun, Moon, BookOpen, ChevronRight, Shuffle, User as UserLucide, Check, MoreHorizontal, RotateCw, Utensils } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
-import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery, userQuery } from "../queryClient.js";
+import { createSyncedApi, dishesQuery, fetchCached, membersQuery, planningQuery, queryClient, userQuery } from "../queryClient.js";
 
 // Planning edits affect the week plan and the shopping list
 const savePreference = createSyncedApi([["user"]]);
@@ -302,6 +302,7 @@ export default function WeekPage() {
   const [categories, setCategories] = useState([]);
   const [dishCategories, setDishCategories] = useState([]);
   const [dinnersEnabled, setDinnersEnabled] = useState(false);
+  const [weekendsEnabledByDefault, setWeekendsEnabledByDefault] = useState(false);
   const [ingredientPolicy, setIngredientPolicy] = useState("ask");
   const [subscriptionPlan, setSubscriptionPlan] = useState("basic");
   const [householdPlanSource, setHouseholdPlanSource] = useState("");
@@ -337,7 +338,7 @@ export default function WeekPage() {
   const [assignmentFeedbackByDay, setAssignmentFeedbackByDay] = useState({});
   const [extraIngredientsByDay, setExtraIngredientsByDay] = useState({});
   const [addIngredientsOpen, setAddIngredientsOpen] = useState({});
-  const [selectedDay, setSelectedDay] = useState("");
+  const [selectedDayState, setSelectedDay] = useState("");
   const [editingDays, setEditingDays] = useState({});
   const [assigningDayKey, setAssigningDayKey] = useState("");
   const [draftCookUserByDay, setDraftCookUserByDay] = useState({});
@@ -426,7 +427,7 @@ export default function WeekPage() {
   const weekRandomizeRef = useRef(null);
   const dayRefs = useRef(new Map());
   const mainDishRefs = useRef(new Map());
-  const selectedDayRef = useRef(selectedDay);
+  const selectedDayRef = useRef(selectedDayState);
   const editingDayKeyRef = useRef("");
   const weekDirRef = useRef(null);
   const [contentSlideClass, setContentSlideClass] = useState("");
@@ -440,6 +441,9 @@ export default function WeekPage() {
   const hasInitializedRef = useRef(false);
   const pendingJumpToCurrentRef = useRef(false);
   const pendingMobileWeekDay = useRef(null);
+  const mobileWeekAnchor = useRef(null);
+  const mobileWeekArrival = useRef(null);
+  const mobileUrlWeek = useRef(null);
   const lastHapticDay = useRef("");
   const assignIntentRef = useRef(null);
   const loadRequestSeqRef = useRef(0);
@@ -462,14 +466,36 @@ export default function WeekPage() {
   );
   const canUseDinners = canUseDinnersFeature(subscriptionAccess);
   const selectedMealType = (dinnersEnabled && canUseDinners) ? normalizeMealType(mealTab) : "lunch";
+  const mobilePlaceholderDays = useMemo(() => Array.from(
+    { length: weekendsEnabledByDefault ? 7 : 5 },
+    (_, offset) => ({ date: addDaysToISO(weekStart, offset), mealType: selectedMealType, placeholderWeek: true })
+  ), [weekStart, selectedMealType, weekendsEnabledByDefault]);
   const visibleDays = useMemo(
-    () => safeDays.filter((day) => dayMealType(day) === selectedMealType),
-    [safeDays, selectedMealType]
+    () => {
+      const days = safeDays.filter(day => dayMealType(day) === selectedMealType);
+      if (!narrowHeader) return days;
+      const currentDays = days.filter(day => mondayOf(day.date?.slice(0, 10)) === weekStart);
+      return currentDays.length || loading ? currentDays : mobilePlaceholderDays;
+    },
+    [safeDays, selectedMealType, narrowHeader, weekStart, mobilePlaceholderDays, loading]
   );
   const visibleDayKeySet = useMemo(
     () => new Set(visibleDays.map((day) => day?.date?.slice(0, 10)).filter(Boolean)),
     [visibleDays]
   );
+  // A mobile render always selects a date belonging to its displayed week,
+  // even when a router update and a scroll callback arrive in different batches.
+  const pendingSelection = narrowHeader && pendingMobileWeekDay.current?.week === weekStart
+    ? pendingMobileWeekDay.current
+    : null;
+  const selectedDay = pendingSelection
+    ? (pendingSelection.last ? visibleDays.at(-1) : visibleDays[0])?.date?.slice(0, 10) || ""
+    : narrowHeader && !visibleDayKeySet.has(selectedDayState)
+      ? visibleDays[0]?.date?.slice(0, 10) || ""
+      : selectedDayState;
+  const displayedDayIndex = narrowHeader
+    ? visibleDays.findIndex(day => day.date?.slice(0, 10) === selectedDay)
+    : activeIndex;
   const isCurrentWeek = weekStart === getMondayISO();
   const isOwnerAdmin = user?.role === "owner" || user?.role === "admin";
   const undoDay = undoDish && plan?._id === undoDish.planId && plan.updatedAt === undoDish.updatedAt &&
@@ -786,30 +812,43 @@ export default function WeekPage() {
       setDishesLoadedForHouseholdKey("");
     } else {
       // Week navigation: keep old content visible, show progress bar
-      setIsNavLoading(true);
+      if (!narrowHeader || !queryClient.getQueryData(planningQuery(weekStart, user).queryKey)) setIsNavLoading(true);
     }
 
     try {
       const dinnerQuery = selectedMealType === "dinner" ? "true" : "false";
       const [planData, dishesData, usersData, householdData] = await Promise.all([
-        fetchCached(planningQuery(weekStart, user)),
+        fetchCached({ ...planningQuery(weekStart, user), ...(narrowHeader ? { staleTime: 30_000 } : {}) }),
         fetchCached(dishesQuery(dinnerQuery, user)),
         fetchCached(membersQuery(user)),
         fetchCached({ ...userQuery(user?.id, user), staleTime: 0 })
       ]);
       if (requestSeq !== loadRequestSeqRef.current) return;
       setPlan(planData.plan || null);
+      if (narrowHeader) {
+        const arrival = mobileWeekArrival.current;
+        const actualDays = (planData.plan?.days || []).filter(day => dayMealType(day) === selectedMealType);
+        if (arrival?.week === weekStart && arrival.last && selectedDayRef.current === arrival.initialDay && actualDays.length) {
+          const target = actualDays.at(-1).date.slice(0, 10);
+          pendingMobileWeekDay.current = { week: weekStart, last: true };
+          selectedDayRef.current = target;
+          setSelectedDay(target);
+          setActiveIndex(actualDays.length - 1);
+        }
+        if (arrival?.week === weekStart) mobileWeekArrival.current = null;
+      }
       setDishes(dishesData.dishes || []);
       setDishesLoadedForHouseholdKey(householdKeyAtRequest);
       setUsers(usersData.users || []);
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
+      setWeekendsEnabledByDefault(Boolean(householdData?.household?.weekendsEnabledByDefault));
       setIngredientPolicy(householdData?.household?.dinnersIncludeInShopping ? "always" : householdData?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setSubscriptionPlan(String(householdData?.household?.subscriptionPlan || "basic").toLowerCase());
       setHouseholdPlanSource(String(householdData?.household?.planSource || ""));
       setHouseholdBetaProActive(Boolean(householdData?.household?.betaProActive));
       hasEverLoadedRef.current = true;
       // Trigger slide-in animation for week navigation (not on initial load)
-      if (!isFirstLoad && navDir) {
+      if (!isFirstLoad && navDir && !narrowHeader) {
         setIsNavLoading(false);
         setContentSlideClass(navDir === "next" ? "slide-from-right" : "slide-from-left");
       } else if (!isFirstLoad) {
@@ -835,10 +874,21 @@ export default function WeekPage() {
   }, [user, weekStart, isOwnerAdmin, isDiodGlobalMode, selectedMealType]);
 
   useEffect(() => {
+    if (!narrowHeader || !user || isDiodGlobalMode) return;
+    for (const offset of [-7, 7]) {
+      void queryClient.prefetchQuery({ ...planningQuery(addDaysToISO(weekStart, offset), user), staleTime: 30_000 });
+    }
+  }, [narrowHeader, user, weekStart, isDiodGlobalMode]);
+
+  useEffect(() => {
     const requestedWeek = normalizeWeekParam(searchParams.get("week"), "");
+    if (narrowHeader && mobileUrlWeek.current) {
+      if (requestedWeek !== mobileUrlWeek.current) return;
+      mobileUrlWeek.current = null;
+    }
     if (!requestedWeek || requestedWeek === weekStart || mondayOf(searchParams.get("date"))) return;
     setWeekStart(requestedWeek);
-  }, [searchParams, setWeekStart, weekStart]);
+  }, [searchParams, setWeekStart, weekStart, narrowHeader]);
 
   useEffect(() => {
     userRef.current = user;
@@ -1039,10 +1089,8 @@ export default function WeekPage() {
     };
   }, [visibleDays, resolveIngredients]);
 
-  useEffect(() => {
-    if (!visibleDays.length) {
-      return;
-    }
+  useLayoutEffect(() => {
+    if (!narrowHeader || !visibleDays.length) return;
     const pending = pendingMobileWeekDay.current;
     if (pending) {
       if (mondayOf(visibleDays[0]?.date?.slice(0, 10)) !== pending.week) return;
@@ -1052,9 +1100,36 @@ export default function WeekPage() {
       selectedDayRef.current = key;
       setSelectedDay(key);
       setActiveIndex(pending.last ? visibleDays.length - 1 : 0);
-      scrollCarouselToDay(key, "instant");
-      return;
+      const element = carouselRef.current;
+      const targetNode = dayRefs.current.get(key);
+      const firstNode = dayRefs.current.get(visibleDays[0].date.slice(0, 10));
+      if (element && targetNode && firstNode) {
+        const left = Math.max(0, targetNode.offsetLeft - firstNode.offsetLeft);
+        const anchor = { week: weekStart, key };
+        mobileWeekAnchor.current = anchor;
+        const previousSnap = element.style.scrollSnapType;
+        const previousBehavior = element.style.scrollBehavior;
+        element.style.scrollSnapType = "none";
+        element.style.scrollBehavior = "auto";
+        element.scrollTo({ left, behavior: "instant" });
+        requestAnimationFrame(() => {
+          if (carouselRef.current !== element) {
+            if (mobileWeekAnchor.current === anchor) mobileWeekAnchor.current = null;
+            return;
+          }
+          element.scrollTo({ left, behavior: "instant" });
+          element.style.scrollSnapType = previousSnap;
+          element.style.scrollBehavior = previousBehavior;
+          if (mobileWeekAnchor.current === anchor) mobileWeekAnchor.current = null;
+        });
+      } else {
+        scrollCarouselToDay(key, "instant");
+      }
     }
+  }, [narrowHeader, visibleDays, weekStart, scrollCarouselToDay]);
+
+  useEffect(() => {
+    if (!visibleDays.length) return;
     const todayKey = localDay();
     const fallbackDay = visibleDays[0]?.date?.slice(0, 10) || "";
     const todayIndex = visibleDays.findIndex((day) => day.date?.slice(0, 10) === todayKey);
@@ -1138,7 +1213,7 @@ export default function WeekPage() {
       observer?.disconnect();
       window.removeEventListener("resize", updateControls);
     };
-  }, [dayKeys.length]);
+  }, [dayKeys.length, narrowHeader ? weekStart : null]);
 
   useEffect(() => {
     const element = carouselRef.current;
@@ -1150,7 +1225,7 @@ export default function WeekPage() {
         cancelAnimationFrame(frame);
       }
       frame = requestAnimationFrame(() => {
-        if (pendingMobileWeekDay.current) return;
+        if (pendingMobileWeekDay.current || mobileWeekAnchor.current || (narrowHeader && (weekStartRef.current !== weekStart || element !== carouselRef.current))) return;
         const elementRect = element.getBoundingClientRect();
         const center = elementRect.left + elementRect.width / 2;
         let closestIndex = 0;
@@ -1190,7 +1265,7 @@ export default function WeekPage() {
         cancelAnimationFrame(frame);
       }
     };
-  }, [dayKeys]);
+  }, [dayKeys, narrowHeader, weekStart]);
 
   useEffect(() => {
     if (!dayKeys.length) {
@@ -2236,8 +2311,28 @@ export default function WeekPage() {
     if (weekStart === next) return;
     const narrow = window.matchMedia("(max-width: 767px)").matches;
     pendingJumpToCurrentRef.current = !narrow && next === getMondayISO();
-    if (narrow) pendingMobileWeekDay.current = { week: next, last: last === true };
-    if (narrow) navigator.vibrate?.(9);
+    if (narrow) {
+      const cached = queryClient.getQueryData(planningQuery(next, user).queryKey);
+      const nextPlan = cached?.plan || null;
+      const nextDays = (nextPlan?.days || []).filter(day => dayMealType(day) === selectedMealType);
+      const target = nextDays.length
+        ? (last === true ? nextDays.at(-1) : nextDays[0]).date.slice(0, 10)
+        : addDaysToISO(next, last === true ? (weekendsEnabledByDefault ? 6 : 4) : 0);
+      // Discard the in-flight response from the previous selection immediately.
+      loadRequestSeqRef.current += 1;
+      weekStartRef.current = next;
+      mobileUrlWeek.current = next;
+      pendingMobileWeekDay.current = { week: next, last: last === true };
+      mobileWeekArrival.current = cached === undefined ? { week: next, last: last === true, initialDay: target } : null;
+      selectedDayRef.current = target;
+      setSelectedDay(target);
+      setActiveIndex(last === true ? Math.max(0, nextDays.length ? nextDays.length - 1 : weekendsEnabledByDefault ? 6 : 4) : 0);
+      setPlan(nextPlan);
+      setLoadError("");
+      setIsNavLoading(cached === undefined);
+      setContentSlideClass(next > weekStart ? "slide-from-right" : "slide-from-left");
+      navigator.vibrate?.(9);
+    }
     weekDirRef.current = next > weekStart ? "next" : "prev";
     const params = new URLSearchParams(searchParams);
     params.set("week", next);
@@ -2246,6 +2341,56 @@ export default function WeekPage() {
     setSearchParams(params, { replace: true });
     setWeekStart(next);
   };
+
+  useEffect(() => {
+    const element = carouselRef.current;
+    if (!narrowHeader || loading || !element || !dayKeys.length) return;
+    const startGesture = event => {
+      if (event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const selected = selectedDayRef.current;
+      edgeGesture.current = {
+        x: touch.clientX, y: touch.clientY,
+        first: selected === dayKeys[0] || element.scrollLeft <= 2,
+        last: selected === dayKeys.at(-1) || element.scrollLeft >= element.scrollWidth - element.clientWidth - 2
+      };
+    };
+    const direction = (start, touch) => {
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dx) < Math.abs(dy) * 1.25) return 0;
+      if (dx > 0 && start.first) return -1;
+      if (dx < 0 && start.last) return 1;
+      return 0;
+    };
+    const moveGesture = event => {
+      const start = edgeGesture.current;
+      const touch = event.touches[0];
+      if (!start || !touch || Math.abs(touch.clientX - start.x) < 4) return;
+      // Only capture outward horizontal gestures at the actual week edges.
+      // Safari otherwise takes ownership of native scrolling and cancels touchend.
+      if (direction(start, touch) && event.cancelable) event.preventDefault();
+    };
+    const finishGesture = event => {
+      const start = edgeGesture.current;
+      edgeGesture.current = null;
+      const touch = event.changedTouches[0];
+      if (!start || !touch || Math.abs(touch.clientX - start.x) < 35) return;
+      const step = direction(start, touch);
+      if (step) selectWeek(addDaysToISO(weekStart, step * 7), step < 0);
+    };
+    const cancelGesture = () => { edgeGesture.current = null; };
+    element.addEventListener("touchstart", startGesture, { passive: true });
+    element.addEventListener("touchmove", moveGesture, { passive: false });
+    element.addEventListener("touchend", finishGesture, { passive: true });
+    element.addEventListener("touchcancel", cancelGesture, { passive: true });
+    return () => {
+      element.removeEventListener("touchstart", startGesture);
+      element.removeEventListener("touchmove", moveGesture);
+      element.removeEventListener("touchend", finishGesture);
+      element.removeEventListener("touchcancel", cancelGesture);
+    };
+  }, [narrowHeader, loading, dayKeys, weekStart, selectedMealType, weekendsEnabledByDefault, user, searchParams, setSearchParams, setWeekStart]);
 
   const handleOpenCurrentShoppingList = useCallback(() => {
     navigate("/kitchen/compra");
@@ -2365,27 +2510,6 @@ export default function WeekPage() {
     setSelectedDay(nextDay);
     setActiveIndex(nextIndex);
     scrollCarouselToDay(nextDay, "smooth");
-  };
-
-  const handleEdgeStart = event => {
-    if (!window.matchMedia("(max-width: 767px)").matches || event.touches.length !== 1) return;
-    const touch = event.touches[0];
-    edgeGesture.current = { x: touch.clientX, y: touch.clientY, index: activeIndex };
-  };
-  const handleEdgeEnd = event => {
-    const start = edgeGesture.current;
-    edgeGesture.current = null;
-    if (!start || isNavLoading || !dayKeys.length) return;
-    const touch = event.changedTouches[0];
-    const dx = touch.clientX - start.x;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(touch.clientY - start.y) * 1.5) {
-      return;
-    }
-    if (dx > 0 && start.index === 0) {
-      selectWeek(addDaysToISO(weekStart, -7), true);
-    } else if (dx < 0 && start.index === dayKeys.length - 1) {
-      selectWeek(addDaysToISO(weekStart, 7));
-    }
   };
 
   const runRandomizeOption = (mode, packId = null) => {
@@ -2549,7 +2673,7 @@ export default function WeekPage() {
 
   return (
     <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
-      <div className={["kitchen-week-controls", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
+      <div className={["kitchen-week-controls", contentSlideClass, isNavLoading && !narrowHeader ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
         <div className="kitchen-week-mobile-frame" data-tour-id="planning-week">
           {shoppingIssue === weekStart && <div role="alert" className="kitchen-alert error">
             El menú está guardado. La lista necesita actualizarse.
@@ -2712,13 +2836,13 @@ export default function WeekPage() {
                 days={visibleDays}
                 selectedDay={selectedDay}
                 onSelectDay={handleSelectDay}
-                weekendChips={plan && !loadError && !isNavLoading ? {
+                weekendChips={(plan && !loadError && !isNavLoading) || (narrowHeader && visibleDays[0]?.placeholderWeek) ? {
                   hasSaturday: weekendOptionState.hasSaturday,
                   hasSunday: weekendOptionState.hasSunday,
                   onAddSat: () => handleAddWeekendDays(["saturday"]),
                   onAddSun: () => handleAddWeekendDays(["sunday"]),
                   onAddWeekend: () => setWeekendPanelOpen("add"),
-                  busy: weekendBusy || weekDeleteBusy || weekRandomizing,
+                  busy: weekendBusy || weekDeleteBusy || weekRandomizing || isNavLoading || Boolean(loadError),
                 } : null}
               />
               </div>}
@@ -2771,19 +2895,17 @@ export default function WeekPage() {
               </button>
             ) : null}
             <div
-              inert={isNavLoading ? "" : undefined}
+              key={narrowHeader ? weekStart : undefined}
+              inert={!narrowHeader && isNavLoading ? "" : undefined}
               aria-busy={isNavLoading}
-              className={["kitchen-grid kitchen-week-days", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}
+              className={["kitchen-grid kitchen-week-days", contentSlideClass, isNavLoading && !narrowHeader ? "is-nav-loading" : ""].filter(Boolean).join(" ")}
               id="week-grid"
               ref={carouselRef}
-              onTouchStart={handleEdgeStart}
-              onTouchEnd={handleEdgeEnd}
-              onTouchCancel={() => { edgeGesture.current = null; }}
               onAnimationEnd={() => setContentSlideClass("")}
               data-swipe-zone="carousel"
               data-horizontal-scroll="true"
             >
-              {!plan && !loadError && !isNavLoading ? (
+              {!narrowHeader && !plan && !loadError && !isNavLoading ? (
                 <section className="kitchen-card kitchen-empty week-start">
                   <h3>¿Qué cocinamos esta semana?</h3>
                   <p>Empieza el {formatDateLabel(weekStart)}. Puedes ajustar cada día después.</p>
@@ -2812,6 +2934,23 @@ export default function WeekPage() {
                   );
                 }
                 const dayKey = day.date.slice(0, 10);
+                if (day.placeholderWeek) {
+                  return <section key={dayKey} id={`daycard-${dayKey}`}
+                    ref={node => { if (node) dayRefs.current.set(dayKey, node); else dayRefs.current.delete(dayKey); }}
+                    className={`kitchen-card kitchen-day-card dc2 is-empty${selectedDay === dayKey ? " is-selected" : ""}${selectedMealType === "dinner" ? " is-dinner-mode" : ""}`}>
+                    <div className="dc2-header"><h3 className="dc2-day-name">{formatDateLabel(day.date)}</h3></div>
+                    <div className="dc2-empty">
+                      <p className="dc2-empty-message">{isNavLoading ? "Cargando semana…" : "Aún no hay plato"}</p>
+                      {!isNavLoading && !plan && !loadError && <>
+                        <button className="kitchen-button" type="button" disabled={creatingPlan} onClick={() => handleCreatePlan()}>
+                          {creatingPlan ? "Preparando…" : "Elegir los platos"}
+                        </button>
+                        {canUseFullWeekRandomization && dishes.length > 0 &&
+                          <button className="kitchen-button secondary" type="button" disabled={creatingPlan} onClick={() => handleCreatePlan(true)}>Proponer menú</button>}
+                      </>}
+                    </div>
+                  </section>;
+                }
                 const formattedDayLabel = formatDateLabel(day.date);
                 const [dayTitlePrimary, dayTitleSecondary] = formattedDayLabel.split(", ");
                 const locked = pastLocked(dayKey);
@@ -3580,11 +3719,11 @@ export default function WeekPage() {
                   key={key}
                   type="button"
                   role="tab"
-                  className={`kitchen-week-carousel-dot ${activeIndex === index ? "is-active" : ""}`}
+                  className={`kitchen-week-carousel-dot ${displayedDayIndex === index ? "is-active" : ""}`}
                   onClick={() => handleSelectDay(key)}
                   aria-label={`Ir a ${formatDateLabel(key)}`}
-                  aria-selected={activeIndex === index}
-                  aria-current={activeIndex === index ? "true" : undefined}
+                  aria-selected={displayedDayIndex === index}
+                  aria-current={displayedDayIndex === index ? "true" : undefined}
                 />
               ))}
             </div>
