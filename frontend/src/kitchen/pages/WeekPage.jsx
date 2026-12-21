@@ -1,3 +1,5 @@
+import { useDayTrack } from "../hooks/useDayTrack.js";
+import { MobileWeekHeader, MobileDayCard } from "../components/MobileWeek.jsx";
 import { usePillGlide } from "../hooks/usePillGlide.js";
 import DishAlternatives from "../components/DishAlternatives.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
@@ -445,7 +447,11 @@ export default function WeekPage() {
   const ingredientCache = useRef(new Map());
   const saveTimers = useRef({});
   const assignmentFeedbackTimers = useRef({});
+  const boundaryDay = useRef("");
+  const [crossing, setCrossing] = useState("");
+  useEffect(() => { if (!crossing) return; const timer = setTimeout(()=>setCrossing(""),1800); return ()=>clearTimeout(timer); },[crossing]);
   const carouselRef = useRef(null);
+  const dayTrack = useDayTrack(carouselRef, isMobileViewport);
   const weekRandomizeRef = useRef(null);
   const dayRefs = useRef(new Map());
   const mainDishRefs = useRef(new Map());
@@ -478,10 +484,18 @@ export default function WeekPage() {
   );
   const canUseDinners = canUseDinnersFeature(subscriptionAccess);
   const selectedMealType = (dinnersEnabled && canUseDinners) ? normalizeMealType(mealTab) : "lunch";
-  const visibleDays = useMemo(
-    () => safeDays.filter((day) => dayMealType(day) === selectedMealType),
-    [safeDays, selectedMealType]
-  );
+  const visibleDays = useMemo(() => {
+    const days = safeDays.filter(day => dayMealType(day) === selectedMealType);
+    if (!isMobileViewport || !days.length) return days;
+    const monday = normalizeWeekStart(days[0].date.slice(0, 10));
+    for (const [offset, weekend] of [[5, "saturday"], [6, "sunday"]]) {
+      const date = addDaysToISO(monday, offset);
+      if (!days.some(day => day.date.slice(0, 10) === date)) {
+        days.push({date, mealType: selectedMealType, optionalWeekend: weekend});
+      }
+    }
+    return days.sort((a,b) => a.date.localeCompare(b.date));
+  }, [safeDays, selectedMealType, isMobileViewport]);
   const visibleDayKeySet = useMemo(
     () => new Set(visibleDays.map((day) => day?.date?.slice(0, 10)).filter(Boolean)),
     [visibleDays]
@@ -850,6 +864,7 @@ export default function WeekPage() {
   }, []);
 
   useEffect(() => {
+    if (isMobileViewport && !hasEverLoadedRef.current) return;
     if (!dinnersEnabled && mealTab !== "lunch") {
       setMealTab("lunch");
       return;
@@ -952,8 +967,9 @@ export default function WeekPage() {
     const canCarousel = element && element.scrollWidth > element.clientWidth + 1;
 
     if (canCarousel) {
-      const targetLeft = targetNode.offsetLeft - element.offsetLeft;
+      const targetLeft = element.querySelector(".mc-card") ? targetNode.getBoundingClientRect().left - element.getBoundingClientRect().left + element.scrollLeft : targetNode.offsetLeft - element.offsetLeft;
       const centeredLeft = targetLeft - Math.max(0, (element.clientWidth - targetNode.offsetWidth) / 2);
+      if (dayTrack.settle(centeredLeft, behavior === "smooth")) return;
       element.scrollTo({
         left: Math.max(0, centeredLeft),
         behavior
@@ -962,7 +978,7 @@ export default function WeekPage() {
     }
 
     targetNode.scrollIntoView({ behavior, block: "start", inline: "nearest" });
-  }, []);
+  }, [isMobileViewport]);
 
   useEffect(() => {
     if (!visibleDays.length) {
@@ -1005,6 +1021,11 @@ export default function WeekPage() {
     const todayIndex = visibleDays.findIndex((day) => day.date?.slice(0, 10) === todayKey);
     const containsToday = todayIndex !== -1;
 
+    if (boundaryDay.current && visibleDays.some(day=>day.date.slice(0,10)===boundaryDay.current)) {
+      const target = boundaryDay.current; boundaryDay.current = ""; pendingJumpToCurrentRef.current = false;
+      setSelectedDay(target); requestAnimationFrame(()=>scrollCarouselToDay(target,"instant")); return;
+    }
+    if (isMobileViewport && loading) return;
     if (!hasInitializedRef.current || pendingJumpToCurrentRef.current) {
       const nextDay = containsToday ? todayKey : fallbackDay;
       setSelectedDay(nextDay);
@@ -1024,7 +1045,7 @@ export default function WeekPage() {
       }
       return fallbackDay;
     });
-  }, [scrollCarouselToDay, visibleDays, weekStart]);
+  }, [scrollCarouselToDay, visibleDays, weekStart, isMobileViewport && loading]);
 
   useEffect(() => {
     selectedDayRef.current = selectedDay;
@@ -1083,7 +1104,7 @@ export default function WeekPage() {
       observer?.disconnect();
       window.removeEventListener("resize", updateControls);
     };
-  }, [dayKeys.length]);
+  }, [dayKeys.length, isMobileViewport && loading]);
 
   useEffect(() => {
     const element = carouselRef.current;
@@ -1105,6 +1126,11 @@ export default function WeekPage() {
           const nodeRect = node.getBoundingClientRect();
           const nodeCenter = nodeRect.left + nodeRect.width / 2;
           const distance = Math.abs(center - nodeCenter);
+          if (node.classList.contains("mc-card")) {
+            const progress = Math.min(1,distance/element.clientWidth);
+            node.style.setProperty("--mc-opacity",String(1-progress*.55));
+            node.style.setProperty("--mc-scale",String(1-progress*.06));
+          }
           if (distance < closestDistance) {
             closestDistance = distance;
             closestIndex = index;
@@ -1126,7 +1152,7 @@ export default function WeekPage() {
         cancelAnimationFrame(frame);
       }
     };
-  }, [dayKeys]);
+  }, [dayKeys, isMobileViewport && loading]);
 
   useEffect(() => {
     if (!dayKeys.length) {
@@ -2263,6 +2289,7 @@ export default function WeekPage() {
         .find(Boolean);
       const targetDate = createdDates[0] || fallbackDate || "";
       focusWeekendDay(targetDate, nextVisibleDays);
+      return nextVisibleDays.find(entry => entry.date.slice(0, 10) === targetDate);
     } catch (err) {
       setLoadError(err.message || "No se pudo anadir el fin de semana.");
     } finally {
@@ -2297,12 +2324,29 @@ export default function WeekPage() {
     target?.focus?.({ preventScroll: true });
   };
 
+  const prepareMobileDay = async (day, action) => {
+    if (!day || isNavLoading) return;
+    const persistedDay = day.optionalWeekend
+      ? await handleAddWeekendDays([day.optionalWeekend])
+      : day;
+    if (persistedDay) action(persistedDay);
+  };
+  const headerDay = visibleDays.find(day => day.date.slice(0, 10) === selectedDay);
+  const canSuggestDay = headerDay && (isOwnerAdmin || !headerDay.cookUserId || String(headerDay.cookUserId) === String(user?.id || user?._id));
+
   const handleCreateDishFromStrip = (dayKey) => {
     openDayEditor(dayKey);
   };
 
+  const crossWeek = direction => {
+    const next = addDaysToISO(weekStart, direction * 7);
+    boundaryDay.current = addDaysToISO(next,direction > 0 ? 0 : 6);
+    setCrossing(direction > 0 ? "Semana siguiente" : "Semana anterior");
+    selectWeek(next);
+  };
   const handleCarouselScroll = (direction) => {
     if (!dayKeys.length) return;
+    if (isMobileViewport && (activeIndex+direction<0 || activeIndex+direction>=dayKeys.length)) { crossWeek(direction); return; }
     const nextIndex = Math.min(dayKeys.length - 1, Math.max(0, activeIndex + direction));
     const nextDay = dayKeys[nextIndex];
     if (!nextDay) return;
@@ -2479,7 +2523,31 @@ export default function WeekPage() {
             }}>Deshacer</button>
           </div>}
           {isNavLoading ? <div className="kitchen-week-nav-progress" aria-hidden="true" /> : null}
-          <section className="kitchen-week-header" data-tour-id="week-controls">
+          {isMobileViewport ? <MobileWeekHeader start={weekStart} end={addDaysToISO(weekStart,6)}
+            label={isCurrentWeek?"Semana actual":weekStart>getMondayISO()?"Semana siguiente":"Semana anterior"}
+            step={crossWeek} today={!isCurrentWeek ? ()=>selectWeek(getMondayISO()) : null}
+            meal={selectedMealType} showMeals={canUseDinners} switchMeal={key=>key==="dinner" && !dinnersEnabled ? navigate("/kitchen/configuracion?section=household-members") : setMealTab(key)}
+            days={Array.from({length:7},(_,i)=>visibleDays.find(d=>d.date.slice(0,10)===addDaysToISO(weekStart,i)))}
+            selected={Math.round((Date.parse(selectedDay)-Date.parse(weekStart))/86400000)}
+            select={i=>{const key=addDaysToISO(weekStart,i); if(dayKeys.includes(key))handleSelectDay(key); else if(plan && i>=5)handleAddWeekendDays([i===5?"saturday":"sunday"]);}}
+            suggest={()=>prepareMobileDay(headerDay, day=>setAlternativeDate(day.date.slice(0,10)))} disabled={!canSuggestDay || !dishesReadyForCurrentHousehold || weekendBusy || isNavLoading}
+            menu={<>{canUseDinners && <ShareWhatsAppButton
+                      iconOnly={false}
+                      size={20}
+                      className="hdr-wa-btn"
+                      buttonLabel="WhatsApp"
+                      title="Compartir en Lunchfy"
+                      items={[
+                        {
+                          id: "week",
+                          label: "Compartir esta semana",
+                          description: "Comparte el menú con alguien de tu hogar. Tendrá que iniciar sesión para verlo.",
+                          url: buildWeekShareUrl(weekStart),
+                          message: `Este es nuestro menú semanal en Lunchfy: ${buildWeekShareUrl(weekStart)}`
+                        }
+                      ]}
+                    />}{isOwnerAdmin && plan && <button onClick={()=>setWeekDeleteConfirmOpen(true)}>Borrar semana</button>}</>}/>
+          : <section className="kitchen-week-header" data-tour-id="week-controls">
             <PageHeader
               className="kitchen-week-page-header"
               title="Planificación"
@@ -2600,7 +2668,9 @@ export default function WeekPage() {
               ) : null}
               {loadError ? <div role="alert" className="kitchen-inline-error">{loadError} <button type="button" className="kitchen-button secondary" onClick={() => loadData()}>Reintentar</button></div> : null}
             </PageHeader>
-          </section>
+          </section>}
+          {isMobileViewport && loadError && <p role="alert">{loadError} <button onClick={()=>loadData()}>Reintentar</button></p>}
+          {isMobileViewport && crossing && <span role="status" className="mc-week-toast">{crossing}</span>}
 
           <div className="kitchen-week-carousel" data-swipe-zone="carousel">
             {showCarouselControls ? (
@@ -2618,6 +2688,11 @@ export default function WeekPage() {
               aria-busy={isNavLoading}
               className={["kitchen-grid kitchen-week-days", contentSlideClass, isNavLoading ? "is-nav-loading" : ""].filter(Boolean).join(" ")}
               id="week-grid"
+              {...dayTrack.bind(activeIndex, dayKeys.length, index=>{
+                if (isNavLoading || !dayKeys.length) return;
+                if (index < 0 || index >= dayKeys.length) crossWeek(index < 0 ? -1 : 1);
+                else handleSelectDay(dayKeys[index]);
+              })}
               ref={carouselRef}
               onAnimationEnd={() => setContentSlideClass("")}
               data-swipe-zone="carousel"
@@ -2751,6 +2826,16 @@ export default function WeekPage() {
           const leftoversState = leftoversByDay[dayKey] || { enabled: false, sourceKey: "" };
           const leftoversOptions = leftoverOptionsByDay[dayKey] || [];
           const leftoversLoading = Boolean(leftoverLoadingByDay[dayKey]);
+          if (isMobileViewport && !isEditing && !isAssigning) return <MobileDayCard key={dayKey}
+            dayKey={dayKey} register={node=>node?dayRefs.current.set(dayKey,node):dayRefs.current.delete(dayKey)}
+            title={formattedDayLabel} name={displayDishName} image={mainDish?.photoUrl || mainDish?.imageUrl}
+            planned={isPlanned} dinner={selectedMealType==="dinner"} ingredients={mainDish?.ingredients}
+            flipped={previewDate===dayKey} flip={()=>setPreviewDate(prev=>prev===dayKey?null:dayKey)}
+            recipe={()=>setRecipeModal({dish:mainDish,servings:attendeeCount||null})}
+            edit={canEdit||canShowAssignCta?()=>prepareMobileDay(day, saved=>isPlanned?startEditingDay(saved):handleAssignCta(saved,canEdit,isAssigned)):null}
+            random={(canEdit||!isAssigned)&&!randomDisabled?()=>prepareMobileDay(day, saved=>handleRandomAssignCta(saved,canEdit,isAssigned)):null}
+            menu={isPlanned&&(isOwnerAdmin||canDeletePlanning)?e=>openDayCardMenu(dayKey,e.currentTarget):null}
+            error={dayErrors[dayKey]} notice={crossing && selectedDay===dayKey?crossing:""}/>;
           return (
             <div
               key={day.date}
@@ -3508,7 +3593,7 @@ export default function WeekPage() {
               ))}
             </div>
           ) : null}
-          {isOwnerAdmin && plan && !isNavLoading && !loadError ? (
+          {!isMobileViewport && isOwnerAdmin && plan && !isNavLoading && !loadError ? (
             <div className="kitchen-week-delete-row">
               <button
                 type="button"

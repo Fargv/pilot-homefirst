@@ -1,3 +1,4 @@
+import MobileHeader, { useMobileScreen } from "../components/MobileHeader.jsx";
 import { localDay, mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -241,6 +242,8 @@ function resolvePathnameFromTo(to, currentPathname = "") {
 }
 
 export default function ShoppingPage() {
+  const mobile = useMobileScreen();
+  const [receiptOpen,setReceiptOpen] = useState(false);
   const { user } = useAuth();
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -561,7 +564,7 @@ export default function ShoppingPage() {
   }, [recentlyMovedItemKey]);
 
   useEffect(() => {
-    const shouldWarnBeforeUnload = hasOpenPurchase;
+    const shouldWarnBeforeUnload = !mobile && hasOpenPurchase;
     if (!shouldWarnBeforeUnload) return undefined;
     const handleBeforeUnload = (event) => {
       event.preventDefault();
@@ -569,11 +572,11 @@ export default function ShoppingPage() {
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasOpenPurchase]);
+  }, [hasOpenPurchase, mobile]);
 
   useEffect(() => {
     const navigator = navigationContext?.navigator;
-    if (!navigator || !hasOpenPurchase || !isShoppingRoutePath(location.pathname)) return undefined;
+    if (mobile || !navigator || !hasOpenPurchase || !isShoppingRoutePath(location.pathname)) return undefined;
 
     const originalPush = navigator.push?.bind(navigator);
     const originalReplace = navigator.replace?.bind(navigator);
@@ -616,7 +619,7 @@ export default function ShoppingPage() {
       if (originalReplace) navigator.replace = originalReplace;
       if (originalGo) navigator.go = originalGo;
     };
-  }, [hasOpenPurchase, location.pathname, navigationContext]);
+  }, [mobile, hasOpenPurchase, location.pathname, navigationContext]);
 
   useEffect(() => {
     void loadQuickCategories();
@@ -907,7 +910,7 @@ export default function ShoppingPage() {
     setTransitioningItemKey(key);
 
     // 🎯 Fire particle burst immediately (fire-and-forget, does not await)
-    if (status === "purchased" && checkButtonEl) {
+    if (!mobile && status === "purchased" && checkButtonEl) {
       burstParticles(checkButtonEl, { count: 5, radius: 38, duration: 560 });
     }
 
@@ -945,7 +948,7 @@ export default function ShoppingPage() {
       pendingStatusMutationsRef.current.delete(key);
       applyPayload(data);
       if (status === "purchased") {
-        setUndoPurchase({ key, weekStart, name: item.displayName });
+        if (!mobile) setUndoPurchase({ key, weekStart, name: item.displayName });
         notifyOnboarding("mark_purchased");
         notifyWeekly("item_purchased", { itemKey: key });
         emitOnboardingEvent(ONBOARDING_EVENTS.ITEM_MARKED_BOUGHT);
@@ -955,7 +958,7 @@ export default function ShoppingPage() {
         if (remaining === 0) {
           notifyWeekly("shopping_list_completed");
           // 🏆 Milestone toast: entire list is done
-          triggerMilestone({
+          if (!mobile) triggerMilestone({
             title   : "Lista completada",
             subtitle: "¡Todo listo para esta semana!",
             icon    : "✓",
@@ -1029,7 +1032,7 @@ export default function ShoppingPage() {
       });
       applyPayload(data);
       if (status === "purchased") {
-        pushToast({ type: "success", message: data.updated ? "Todo marcado como comprado" : "No había elementos pendientes." });
+        if (!mobile) pushToast({ type: "success", message: data.updated ? "Todo marcado como comprado" : "No había elementos pendientes." });
         if (data.updated && (data?.currentPurchaseSession?.id || data?.pendingPurchaseSessions?.[0]?.id)) {
           setHasMarkedPurchaseInViewSession(true);
         }
@@ -1041,7 +1044,7 @@ export default function ShoppingPage() {
           notifyWeekly("shopping_list_completed");
         }
       } else {
-        pushToast({ type: "success", message: data.updated ? "Todo volvió a pendiente" : "No había elementos comprados." });
+        if (!mobile) pushToast({ type: "success", message: data.updated ? "Todo volvió a pendiente" : "No había elementos comprados." });
       }
     } catch (err) {
       logShoppingApiError("setAllItemsStatus", `/api/kitchen/shopping/${weekStart}/items/status`, err);
@@ -1153,7 +1156,7 @@ export default function ShoppingPage() {
   }, [pendingByCategory]);
 
   useEffect(() => {
-    if (!budgetFeatureEnabled || pendingCount === null) {
+    if (mobile || !budgetFeatureEnabled || pendingCount === null) {
       prevPendingCountRef.current = pendingCount;
       return;
     }
@@ -1167,7 +1170,7 @@ export default function ShoppingPage() {
       }
     }, 1200);
     return () => clearTimeout(timer);
-  }, [pendingCount, budgetFeatureEnabled]);
+  }, [pendingCount, budgetFeatureEnabled, mobile]);
 
   useEffect(() => {
     if (tab !== "sessions" || !budgetFeatureEnabled) return;
@@ -1288,7 +1291,47 @@ export default function ShoppingPage() {
 
   return (
     <KitchenLayout>
-      <PageHeader
+      {mobile ? <MobileHeader title="Lista" action={<button onClick={()=>setBasicsPopupOpen(true)}>Básicos</button>}>
+        <div className="shopping-add-inline">
+                <div className="shopping-add-wrapper" role="region" aria-label="Añadir ingrediente">
+                  <input
+                    ref={quickInputRef}
+                    className="kitchen-input shopping-add-input"
+                    value={quickQuery}
+                    onChange={(event) => {
+                      enterQuery.current = null;
+                      setQuickSearching(Boolean(event.target.value.trim()));
+                      setTab("pending"); setQuickQuery(event.target.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" || event.nativeEvent.isComposing || event.repeat) return;
+                      event.preventDefault();
+                      if (!quickQuery.trim() || quickBusy) return;
+                      if (quickSearching) enterQuery.current = quickQuery;
+                      else submitQuickQuery(quickSuggestions);
+                    }}
+                    aria-label="Añadir producto a la lista"
+                    placeholder="Añadir un producto"
+                  />
+                  {!quickCreateOpen && quickQuery ? (
+                    <div className="shopping-quick-suggestions">
+                      {quickSearching ? <div className="kitchen-muted">Buscando...</div> : null}
+                      {!quickSearching ? quickSuggestions.slice(0, 8).map((item) => (
+                        <button key={item._id} type="button" className="kitchen-suggestion" onClick={() => handleQuickSelect(item)} disabled={quickBusy}>
+                          <span className="kitchen-suggestion-name">{item.name}</span>
+                        </button>
+                      )) : null}
+                      {!quickSearching && !hasExactSuggestion && quickQuery.trim() ? (
+                        <button className="kitchen-button ghost shopping-quick-create" type="button" onClick={openQuickCreateModal} disabled={quickBusy}>
+                          Crear "{quickQuery.trim()}"
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+</div>
+        <div className="mh-segment">{[["pending","Por comprar",pendingCount],["purchased","Comprado",purchasedCount]].map(([key,text,count])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{text} <small>{count ?? 0}</small></button>)}</div>
+      </MobileHeader> : <PageHeader
         title="Lista de la compra"
         primaryAction={
           <ShareWhatsAppButton
@@ -1409,7 +1452,7 @@ export default function ShoppingPage() {
             })}
           </div>
         </section>
-      </PageHeader>
+      </PageHeader>}
       <div className="shopping-page-shell" data-tour-id="shopping-list">
         {undoItem && <div className="lf-undo" role="status" key={undoPurchase.key}>
           <span>{undoPurchase.name} · Comprado</span>
@@ -1426,7 +1469,7 @@ export default function ShoppingPage() {
           {tab === "pending" ? (
             <>
               {/* Add input + basics — below tabs, only in pending tab */}
-              <div className="shopping-add-inline">
+              {!mobile && <div className="shopping-add-inline">
                 <div className="shopping-add-wrapper" role="region" aria-label="Añadir ingrediente">
                   <input
                     ref={quickInputRef}
@@ -1472,7 +1515,8 @@ export default function ShoppingPage() {
                   <Plus size={14} />
                   Básicos
                 </button>
-              </div>
+              </div>}
+              {mobile && pendingCount === 0 && purchasedCount > 0 && <button className="kitchen-button" onClick={()=>openPurchaseSession ? openPurchaseConfirmModal(openPurchaseSession) : setReceiptOpen(true)}>Terminar compra</button>}
               <div className="shopping-categories-wrap">
               {!Array.isArray(pendingByCategory) ? (
                 <div className="shopping-empty-state"><EmptyStateIcon /><h4>No se pudo cargar la lista.</h4></div>
@@ -1755,6 +1799,9 @@ export default function ShoppingPage() {
           </div>{/* end shopping-week-content */}
         </div>
       </div>
+      {mobile && <ModalSheet open={receiptOpen} title="Compra terminada" onClose={()=>setReceiptOpen(false)}
+        actions={<button className="kitchen-button" onClick={()=>{setReceiptOpen(false);setTab("purchased");}}>Ver compra</button>}>
+        <p>{purchasedCount} productos comprados.</p></ModalSheet>}
       <ModalSheet
         open={leavePromptOpen}
         title="Compra pendiente"
@@ -2058,7 +2105,7 @@ export default function ShoppingPage() {
       {createPortal(
         <div className="hf-toast-stack" aria-live="polite" aria-atomic="false">
           {/* Condition-driven action toast for pending purchase session */}
-          {budgetFeatureEnabled && currentPurchaseSession && !dismissedBannerIds.has(String(currentPurchaseSession.id)) && !purchaseConfirmOpen && tab !== "sessions" ? (
+          {!mobile && budgetFeatureEnabled && currentPurchaseSession && !dismissedBannerIds.has(String(currentPurchaseSession.id)) && !purchaseConfirmOpen && tab !== "sessions" ? (
             <div className="hf-toast hf-toast--action" role="status">
               <AlertCircle size={16} className="hf-toast-icon" aria-hidden="true" />
               <span className="hf-toast-msg">

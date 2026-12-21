@@ -1,3 +1,6 @@
+import { recipeTime } from "../utils/alternatives.js";
+import { ShoppingBasket, Heart } from "lucide-react";
+import MobileHeader, { MobileSearch, useMobileScreen } from "../components/MobileHeader.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -106,6 +109,8 @@ function ChevronIcon(props) {
 //   scope:"household" + sourcePackId set  → legacy pack-installed (missing source field)
 //   everything else                       → household-created ("Mis platos")
 export default function DishesPage() {
+  const mobile = useMobileScreen();
+  const [ingredientFace,setIngredientFace] = useState("");
   const { user } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
   const navigate = useNavigate();
@@ -144,6 +149,7 @@ export default function DishesPage() {
   const [activeDish, setActiveDish] = useState(null);
   const [dishSearchTerm, setDishSearchTerm] = useState("");
   const [selectedDishCategoryId, setSelectedDishCategoryId] = useState("");
+  const [firstStorageZone, setFirstStorageZone] = useState("");
   const [activeTab, setActiveTab] = useState("main");
   const [catalogOnly, setCatalogOnly] = useState(false);
   const [mineOnly, setMineOnly] = useState(false);
@@ -1091,7 +1097,10 @@ export default function DishesPage() {
           </div>
         )}
         {/* ── Unified Explorer Panel ──────────────────────────────────── */}
-        <PageHeader
+        {mobile ? <MobileHeader title="Mi Cocina" action={<button onClick={headerActionHandler}>+ {isIngredientsTab ? "Nuevo producto" : "Nuevo plato"}</button>}>
+          <div className="mh-segment"><button aria-pressed={!isIngredientsTab} onClick={()=>setActiveTab("main")}><BookOpen size={16}/>Recetario</button><button aria-pressed={isIngredientsTab} onClick={()=>setActiveTab("ingredients")}><ShoppingBasket size={16}/>Productos</button></div>
+          <MobileSearch label={isIngredientsTab?"Buscar un producto":"Buscar un plato"} value={isIngredientsTab?ingredientSearchTerm:dishSearchTerm} onChange={isIngredientsTab?setIngredientSearchTerm:setDishSearchTerm}/>
+        </MobileHeader> : <PageHeader
           title={headerTitle}
           subtitle={
             !loading && !ingredientsLoading
@@ -1217,7 +1226,8 @@ export default function DishesPage() {
             );
           })()}
 
-        </PageHeader>
+        </PageHeader>}
+        {mobile && <p className="mh-sub">{isIngredientsTab?"Lo que tienes en casa":"Tus platos y recetas"}</p>}
         {/* Onboarding suggestions (outside panel, above grid) */}
         {(isIngredientsTab ? filteredIngredientSuggestions : (activeTab === "main" ? filteredDishSuggestions : [])).length > 0 && (
           <div style={{ padding: "4px 4px 0" }}>
@@ -1252,7 +1262,14 @@ export default function DishesPage() {
                 <p>{ingredientEmptyMessage}</p>
               </div>
             ) : (
-            <div className="kitchen-dishes-grid">
+            mobile ? <div className="mc-pantry">{[...new Set([firstStorageZone, "Nevera", "Despensa", "Congelador"].filter(Boolean))].map(zone=>{
+              const items=visibleIngredients.filter(item=>(item.storageLocation || "Despensa")===zone);
+              if(!items.length)return null;
+              const tomorrow=new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+              return <section key={zone}><h3>{zone}</h3>{items.map(item=><button key={item._id} onClick={()=>startIngredientEdit(item)}>
+                <span>{item.name}</span><small>{item.quantityLabel || "Sin cantidad"}{item.expiryDate && <time data-soon={item.expiryDate===localDay(tomorrow)}> · {item.expiryDate===localDay(tomorrow)?"Caduca mañana":new Date(item.expiryDate+"T12:00").toLocaleDateString("es")}</time>}</small>
+              </button>)}</section>;
+            })}</div> : <div className="kitchen-dishes-grid">
               {visibleIngredients.map((ingredient) => {
                 const categoryName = ingredient.categoryId?.name || "Sin categoría";
                 const isInfoOpen = ingredientInfoOpenId === ingredient._id && !isInfoMobile;
@@ -1339,7 +1356,7 @@ export default function DishesPage() {
               const packColor = isCatalogDish && dish.sourcePackColor ? dish.sourcePackColor : null;
               const hasRecipe = Boolean(dish.recipe && (dish.recipe.ingredients?.length > 0 || dish.recipe.steps));
               const canDeleteDish = user?.role === "admin" || user?.role === "owner" || user?.globalRole === "diod";
-              return (
+              const front = (
                 <article
                   className="dfc-card hf-anim-rise"
                   key={dish._id}
@@ -1348,10 +1365,11 @@ export default function DishesPage() {
                 >
                   {/* header: name + badges */}
                   <div className="dfc-hd">
+                    {mobile && <span className="mc-photo">{dish.imageUrl || dish.photoUrl ? <img alt="" src={dish.imageUrl || dish.photoUrl}/> : dish.name?.[0]}</span>}
                     <h3 className="dfc-name">{dish.name}</h3>
                     <button type="button" className="lf-favorite" aria-label={`Favorito en este dispositivo: ${dish.name}`}
                       aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
-                      {favorites.has(favoriteId(dish)) ? "♥" : "♡"}
+                      {mobile ? <Heart size={16} fill={favorites.has(favoriteId(dish))?"currentColor":"none"}/> : favorites.has(favoriteId(dish)) ? "♥" : "♡"}
                     </button>
                     <div className="dfc-badges">
                       {dish.isDinner ? (
@@ -1389,6 +1407,10 @@ export default function DishesPage() {
                     ) : null}
                   </div>
 
+                  {mobile && <div className="mc-dish-detail">
+                    {recipeTime(dish) !== null && <small>{recipeTime(dish)} min · </small>}
+                    <button className="mc-link" onClick={()=>setIngredientFace(dish._id)}>Ingredientes</button>
+                  </div>}
                   {/* randomization toggle */}
                   <label
                     className={`dfc-random${toggleDisabled ? " is-loading" : ""}${dish.special ? " is-special" : ""}`}
@@ -1471,10 +1493,20 @@ export default function DishesPage() {
                   </div>
                 </article>
               );
+              if (!mobile) return front;
+              const flipped = ingredientFace === dish._id;
+              return <div key={dish._id} className={"mc-recipe"+(flipped?" is-flipped":"")}>
+                <div className="mc-recipe-front" inert={flipped?"":undefined} aria-hidden={flipped}>{front}</div>
+                <section className="mc-recipe-back" inert={!flipped?"":undefined} aria-hidden={!flipped}>
+                  <h3>{dish.name}</h3><span>Ingredientes</span>
+                  <p>{ingredientNames.join(" · ") || "Sin ingredientes guardados"}</p>
+                  <button className="mc-link" onClick={()=>setIngredientFace("")}>Volver al plato</button>
+                </section>
+              </div>;
             })}
           </div>
         )}
-        <QuickActions label={headerActionLabel} create={headerActionHandler} />
+        {!mobile && <QuickActions label={headerActionLabel} create={headerActionHandler} />}
         {dishError ? <div className="kitchen-alert error">{dishError}</div> : null}
         {dishSuccess ? <div className="kitchen-alert success">{dishSuccess}</div> : null}
         {ingredientsError && isIngredientsTab ? (
@@ -1482,7 +1514,7 @@ export default function DishesPage() {
         ) : null}
       </div>
 
-      {showStickyAction && (
+      {!mobile && showStickyAction && (
         <div className="dishes-sticky-action">
           <button className="kitchen-button dishes-sticky-action-btn" type="button" onClick={headerActionHandler}>
             + {headerActionLabel}
@@ -1494,11 +1526,22 @@ export default function DishesPage() {
         <RecipeModal dish={recipeModalDish} onClose={() => setRecipeModalDish(null)} />
       ) : null}
       <DishModal
+        simpleCreate={mobile && !isDiodGlobalMode}
         isOpen={isModalOpen}
         onClose={closeModal}
         onSaved={(savedDish) => {
           rememberSavedDish(savedDish);
           if (!activeDish) {
+            if (mobile) {
+              setDishSearchTerm("");
+              setSelectedDishCategoryId("");
+              setSelectedCatalogPackId("");
+              setCatalogOnly(false);
+              setMineOnly(false);
+              setDinnerOnly(false);
+              setRandomIncludedOnly(false);
+              setFavoritesOnly(false);
+            }
             notifyOnboarding("create_dish");
             notifyWeekly("dish_created");
             if ((savedDish?.ingredients?.length ?? 0) > 0) notifyOnboarding("add_ingredient_to_dish");
@@ -1520,11 +1563,17 @@ export default function DishesPage() {
         onRevertOriginal={() => askRevertDish(activeDish)}
       />
       <IngredientModal
+        inventory={mobile && !isDiodGlobalMode}
         isOpen={isIngredientModalOpen}
         onClose={closeIngredientModal}
         onSaved={(savedIngredient) => {
           rememberSavedIngredient(savedIngredient);
           if (!activeIngredient) {
+            if (mobile) {
+              setIngredientSearchTerm("");
+              setSelectedIngredientCategoryId("");
+              setFirstStorageZone(savedIngredient.storageLocation || "Despensa");
+            }
             notifyOnboarding("create_ingredient");
             notifyWeekly("ingredient_created");
           }

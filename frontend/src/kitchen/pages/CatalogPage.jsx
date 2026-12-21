@@ -1,3 +1,4 @@
+import MobileHeader, { MobileSearch, useMobileScreen } from "../components/MobileHeader.jsx";
 import { useNavigate } from "react-router-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countUp, glowPulse } from "../motion.js";
@@ -464,6 +465,7 @@ function getPackChipLabel(entitlement = {}) {
 function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
   const { entitlement } = pack;
   const [loading, setLoading] = useState(false);
+  const mobile = useMobileScreen();
   const [coverFailed, setCoverFailed] = useState(false);
   const coverUrl = resolvePackCoverImageUrl(pack.coverImage);
 
@@ -540,7 +542,7 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
           />
         ) : null}
         {pack.featured ? (
-          <span className="pk2-badge pk2-badge-featured">⭐ Destacado</span>
+          <span className="pk2-badge pk2-badge-featured">{mobile?"Destacado":"⭐ Destacado"}</span>
         ) : null}
         {statusBadge ? (
           <span className={`pk2-badge pk2-badge-status ${statusBadge.className}`}>{statusBadge.label}</span>
@@ -574,7 +576,7 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
             aria-label={`Ver detalles de ${pack.title}`}
             title="Ver detalles"
           >
-            ›
+            {mobile?"Más info":"›"}
           </button>
         </div>
       </div>
@@ -862,6 +864,7 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function CatalogPage() {
+  const mobile = useMobileScreen();
   const navigate = useNavigate();
   const { user } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
@@ -1153,7 +1156,9 @@ export default function CatalogPage() {
   return (
     <KitchenLayout>
       <div className="catalog-page">
-        <PageHeader
+        {mobile ? <MobileHeader title="Catálogo" action={<button onClick={()=>setBitesStoreOpen(true)}>{wallet?.totalBites ?? 0} Bites</button>}>
+        <MobileSearch label="Buscar packs, platos o ingredientes" value={search} onChange={setSearch}/>
+        </MobileHeader> : <PageHeader
           title="Catálogo"
           primaryAction={
             wallet && wallet.totalBites != null ? (
@@ -1254,7 +1259,7 @@ export default function CatalogPage() {
               )}
             </div>
           )}
-        </PageHeader>
+        </PageHeader>}
 
         {!loading && error && (
           <div className="kitchen-alert error catalog-error" role="alert">{error}

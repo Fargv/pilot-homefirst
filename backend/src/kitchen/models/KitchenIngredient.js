@@ -13,6 +13,9 @@ const KitchenIngredientSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     canonicalName: { type: String, required: true, index: true },
     categoryId: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true },
+    storageLocation: { type: String, enum: ["Nevera", "Despensa", "Congelador"] },
+    quantityLabel: String,
+    expiryDate: String,
     active: { type: Boolean, default: true },
     deletedAt: { type: Date, default: null },
     isArchived: { type: Boolean, default: false }
