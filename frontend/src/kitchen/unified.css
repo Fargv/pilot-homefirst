@@ -984,7 +984,6 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
     margin-top: -9px !important;
     padding: 12px 0 15px !important;
     min-height: 230px;
-    top: 58px;
     border-bottom: 1px solid var(--head-line) !important;
     background: var(--head-bg) !important;
     backdrop-filter: none !important;
@@ -1111,7 +1110,7 @@ body:has(.lf-purchase-backdrop) { overflow: hidden; }
 
 @media (max-width: 767px) {
   .page-header:is(.dishes-explorer-panel,.catalog-header,.shopping-header-card) {
-    position: sticky !important; top: 58px !important; z-index: 25; height: auto !important;
+    height: auto !important;
     display: grid !important; align-content: start; gap: 10px !important;
     grid-template-columns: minmax(0,1fr) auto 34px;
     grid-template-rows: 40px 30px 48px 46px;
