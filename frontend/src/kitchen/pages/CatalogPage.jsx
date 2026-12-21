@@ -1,4 +1,3 @@
-import MobileHeader, { MobileSearch, useMobileScreen } from "../components/MobileHeader.jsx";
 import { priceTable, publicPack } from "../utils/catalogDisplay.js";
 import { useNavigate } from "react-router-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -837,7 +836,6 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function CatalogPage() {
-  const mobile = useMobileScreen();
   const navigate = useNavigate();
   const { user } = useAuth();
   const subscriptionsEnabled = useSubscriptionsEnabled();
@@ -1130,9 +1128,7 @@ export default function CatalogPage() {
   return (
     <KitchenLayout>
       <div className="catalog-page">
-        {mobile ? <MobileHeader title="Catálogo" action={<span>{wallet?.totalBites ?? 0} Bites</span>}>
-          <MobileSearch label="Buscar packs" value={search} onChange={setSearch}/>
-        </MobileHeader> : <PageHeader
+        <PageHeader
           title="Catálogo"
           primaryAction={
             wallet && wallet.totalBites != null ? (
@@ -1218,7 +1214,7 @@ export default function CatalogPage() {
               )}
             </div>
           )}
-        </PageHeader>}
+        </PageHeader>
         <details className="catalog-nutrition-note"><summary>Información nutricional</summary><p>Las recetas son ideas para cocinar. No sustituyen el asesoramiento médico o nutricional. Revisa los ingredientes antes de cocinar.</p></details>
 
         {!loading && error && (

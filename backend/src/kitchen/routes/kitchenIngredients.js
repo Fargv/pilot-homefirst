@@ -194,18 +194,6 @@ router.get("/", requireAuth, async (req, res) => {
   }
 });
 
-function inventoryFields(body) {
-  if (body.storageLocation === undefined) return {};
-  if (!["Nevera", "Despensa", "Congelador"].includes(body.storageLocation)) return null;
-  const { quantityLabel = "", expiryDate = "" } = body;
-  if (typeof quantityLabel !== "string" || quantityLabel.length > 80 || typeof expiryDate !== "string") return null;
-  if (expiryDate) {
-    const date = new Date(expiryDate);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== expiryDate) return null;
-  }
-  return { storageLocation: body.storageLocation, quantityLabel: quantityLabel.trim(), expiryDate };
-}
-
 router.post("/", requireAuth, async (req, res) => {
   try {
     const { name, categoryId, canonicalName: canonicalInput, scope } = req.body;
@@ -240,10 +228,7 @@ router.post("/", requireAuth, async (req, res) => {
 
     if (existing) return res.json({ ok: true, ingredient: existing, created: false });
 
-    const inventory = inventoryFields(req.body);
-    if (!inventory) return res.status(400).json({ ok: false, error: "Revisa los datos de conservación." });
     const ingredient = await KitchenIngredient.create({
-      ...inventory,
       name: trimmedName,
       canonicalName,
       categoryId: category._id,
@@ -295,10 +280,7 @@ router.put("/:id", requireAuth, async (req, res) => {
     if (!canonicalName)
       return res.status(400).json({ ok: false, error: "El nombre del ingrediente no es válido." });
 
-    const inventory = inventoryFields(req.body);
-    if (!inventory) return res.status(400).json({ ok: false, error: "Revisa los datos de conservación." });
     const nextData = {
-      ...inventory,
       name: trimmedName,
       canonicalName,
       categoryId: category._id,

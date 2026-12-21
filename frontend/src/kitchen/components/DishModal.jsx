@@ -1,4 +1,3 @@
-import MobileCreateSheet from "./MobileCreateSheet.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -56,7 +55,6 @@ export default function DishModal({
   initialDish = null,
   initialName = "",
   initialIsDinner = false,
-  simpleCreate = false,
   scope = undefined,
   originInfo = null,
   onRevertOriginal = undefined
@@ -401,15 +399,6 @@ export default function DishModal({
 
   const dialogRef = useDialogFocus(isOpen, saving ? null : resetAndClose);
   if (!isOpen) return null;
-  if (simpleCreate && !initialDish) {
-    return <MobileCreateSheet title="Nuevo plato" name={form.name} saving={saving} error={error}
-      onClose={resetAndClose} onSave={onSave} onNameChange={event => {
-        const name = event.target.value;
-        setForm(prev => ({ ...prev, name }));
-        if (name.trim().length >= 3) emitOnboardingEvent(ONBOARDING_EVENTS.DISH_NAME_ENTERED);
-      }} />;
-  }
-
 
   return (
     <div className="kitchen-modal-backdrop" role="presentation">

@@ -1,4 +1,3 @@
-import MobileCreateSheet from "./MobileCreateSheet.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api.js";
 import SearchableSelect from "./ui/SearchableSelect.jsx";
@@ -15,7 +14,6 @@ export default function IngredientModal({
   onCategoryCreated,
   initialIngredient = null,
   initialName = "",
-  inventory = false,
   scope = undefined
 }) {
   const [form, setForm] = useState(EMPTY_FORM);
@@ -41,7 +39,6 @@ export default function IngredientModal({
     setCanonicalTouched(false);
     if (initialIngredient) {
       setForm({
-        storageLocation: initialIngredient.storageLocation, quantityLabel: initialIngredient.quantityLabel, expiryDate: initialIngredient.expiryDate,
         name: initialIngredient.name || "",
         canonicalName: initialIngredient.canonicalName || "",
         categoryId: initialIngredient.categoryId?._id || initialIngredient.categoryId || "",
@@ -122,7 +119,7 @@ export default function IngredientModal({
       setError("El nombre del ingrediente es obligatorio.");
       return;
     }
-    if (!form.categoryId && !(inventory && !editingId)) {
+    if (!form.categoryId) {
       setError("Selecciona una categoría para continuar.");
       return;
     }
@@ -133,7 +130,6 @@ export default function IngredientModal({
         canonicalName: form.canonicalName.trim() || normalizeIngredientName(form.name),
         categoryId: form.categoryId,
         active: Boolean(form.active),
-        ...(inventory ? {storageLocation: form.storageLocation || "Despensa", quantityLabel: form.quantityLabel || "", expiryDate: form.expiryDate || ""} : {}),
         ...(scope ? { scope } : {})
       };
       const data = editingId
@@ -149,16 +145,6 @@ export default function IngredientModal({
   };
 
   if (!isOpen) return null;
-  const inventoryFields = (<>
-            <label className="kitchen-field">Conservación<select className="kitchen-input" value={form.storageLocation || "Despensa"} onChange={e=>setForm({...form, storageLocation:e.target.value})}>{["Nevera","Despensa","Congelador"].map(value=><option key={value}>{value}</option>)}</select></label>
-            <label className="kitchen-field">Cantidad<input className="kitchen-input" maxLength={80} placeholder="Ej. 500 g" value={form.quantityLabel || ""} onChange={e=>setForm({...form,quantityLabel:e.target.value})}/></label>
-            <label className="kitchen-field">Caducidad<input className="kitchen-input" type="date" value={form.expiryDate || ""} onChange={e=>setForm({...form,expiryDate:e.target.value})}/></label>
-          </>);
-  if (inventory && !editingId) {
-    return <MobileCreateSheet title="Nuevo producto" name={form.name} onNameChange={onNameChange}
-      onSave={onSave} onClose={closeModal} error={error} saving={saving}>{inventoryFields}</MobileCreateSheet>;
-  }
-
 
   return (
     <div className="kitchen-modal-backdrop" role="presentation" onClick={closeModal}>
@@ -243,7 +229,6 @@ export default function IngredientModal({
 
           {error ? <div className="kitchen-alert error">{error}</div> : null}
 
-          {inventory && inventoryFields}
           <div className="kitchen-modal-actions">
             <button className="kitchen-button" type="submit" disabled={saving}>
               {saving ? "Guardando..." : "Guardar"}
