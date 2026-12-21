@@ -32,7 +32,7 @@ function getTodayISO() {
   return localDay();
 }
 
-function formatWeekRange(iso) {
+export function formatWeekRange(iso) {
   if (!iso) return "";
   const start = isoToUTCDate(iso);
   const end = new Date(start);

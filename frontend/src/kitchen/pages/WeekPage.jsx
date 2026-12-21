@@ -28,7 +28,7 @@ import RecipeModal from "../components/RecipeModal.jsx";
 import { resolveCategoryCode } from "../components/categoryIconMap.js";
 import { getDishOrigin } from "../utils/dishOrigin.js";
 import WeekPageSkeleton from "../components/WeekPageSkeleton.jsx";
-import WeekDatePicker from "../components/ui/WeekDatePicker.jsx";
+import WeekDatePicker, { formatWeekRange } from "../components/ui/WeekDatePicker.jsx";
 import KitchenLayout from "../Layout.jsx";
 import ShareWhatsAppButton from "../components/ShareWhatsAppButton.jsx";
 import { buildWeekShareUrl, normalizeWeekParam } from "../deepLinks.js";
@@ -424,6 +424,33 @@ export default function WeekPage() {
   const saveTimers = useRef({});
   const assignmentFeedbackTimers = useRef({});
   const carouselRef = useRef(null);
+  const weekControlsRef = useRef(null);
+  const weekVisualAnimations = useRef([]);
+  const [weekMotion, setWeekMotion] = useState(null);
+  const getWeekMotionElements = () => {
+    const root = weekControlsRef.current;
+    return root ? Array.from(root.querySelectorAll(".wdp-date-btn, .lf-week-mobile-tabs")) : [];
+  };
+  useLayoutEffect(() => {
+    if (!narrowHeader || weekMotion?.week !== weekStart || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const displacement = weekMotion.forward ? 20 : -20;
+    weekVisualAnimations.current.forEach(animation => animation.cancel());
+    weekVisualAnimations.current = getWeekMotionElements().map(element =>
+      element.animate([
+        { transform: `translateX(${displacement}px)`, opacity: .25 },
+        { transform: "translateX(0)", opacity: 1 }
+      ], { duration: 220, easing: "cubic-bezier(.22,.75,.3,1)" })
+    );
+    return () => {
+      weekVisualAnimations.current.forEach(animation => animation.cancel());
+      weekVisualAnimations.current = [];
+    };
+  }, [weekMotion, weekStart, narrowHeader]);
+  useEffect(() => {
+    if (!weekMotion) return;
+    const timer = setTimeout(() => setWeekMotion(null), 850);
+    return () => clearTimeout(timer);
+  }, [weekMotion]);
   const weekRandomizeRef = useRef(null);
   const dayRefs = useRef(new Map());
   const mainDishRefs = useRef(new Map());
@@ -2306,7 +2333,7 @@ export default function WeekPage() {
     return category;
   }, []);
 
-  const selectWeek = (value, last = false) => {
+  const selectWeek = (value, last = false, fromGesture = false) => {
     const next = normalizeWeekStart(value);
     if (weekStart === next) return;
     const narrow = window.matchMedia("(max-width: 767px)").matches;
@@ -2330,7 +2357,15 @@ export default function WeekPage() {
       setPlan(nextPlan);
       setLoadError("");
       setIsNavLoading(cached === undefined);
-      setContentSlideClass(next > weekStart ? "slide-from-right" : "slide-from-left");
+      if (fromGesture) {
+        setContentSlideClass("");
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          setWeekMotion({ week: next, forward: next > weekStart });
+        }
+      } else {
+        setWeekMotion(null);
+        setContentSlideClass(next > weekStart ? "slide-from-right" : "slide-from-left");
+      }
       navigator.vibrate?.(9);
     }
     weekDirRef.current = next > weekStart ? "next" : "prev";
@@ -2363,23 +2398,42 @@ export default function WeekPage() {
       if (dx < 0 && start.last) return 1;
       return 0;
     };
+    const resetOutgoing = () => {
+      for (const header of getWeekMotionElements()) {
+        header.style.removeProperty("transform");
+        header.style.removeProperty("opacity");
+      }
+    };
     const moveGesture = event => {
       const start = edgeGesture.current;
       const touch = event.touches[0];
       if (!start || !touch || Math.abs(touch.clientX - start.x) < 4) return;
       // Only capture outward horizontal gestures at the actual week edges.
       // Safari otherwise takes ownership of native scrolling and cancels touchend.
-      if (direction(start, touch) && event.cancelable) event.preventDefault();
+      const step = direction(start, touch);
+      if (step && event.cancelable) event.preventDefault();
+      if (!step || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        resetOutgoing();
+        return;
+      }
+      weekVisualAnimations.current.forEach(animation => animation.cancel());
+      weekVisualAnimations.current = [];
+      const progress = Math.min(1, Math.abs(touch.clientX - start.x) / 90);
+      for (const header of getWeekMotionElements()) {
+        header.style.transform = `translateX(${-step * 20 * progress}px)`;
+        header.style.opacity = String(1 - .75 * progress);
+      }
     };
     const finishGesture = event => {
       const start = edgeGesture.current;
       edgeGesture.current = null;
+      resetOutgoing();
       const touch = event.changedTouches[0];
       if (!start || !touch || Math.abs(touch.clientX - start.x) < 35) return;
       const step = direction(start, touch);
-      if (step) selectWeek(addDaysToISO(weekStart, step * 7), step < 0);
+      if (step) selectWeek(addDaysToISO(weekStart, step * 7), step < 0, true);
     };
-    const cancelGesture = () => { edgeGesture.current = null; };
+    const cancelGesture = () => { edgeGesture.current = null; resetOutgoing(); };
     element.addEventListener("touchstart", startGesture, { passive: true });
     element.addEventListener("touchmove", moveGesture, { passive: false });
     element.addEventListener("touchend", finishGesture, { passive: true });
@@ -2389,6 +2443,7 @@ export default function WeekPage() {
       element.removeEventListener("touchmove", moveGesture);
       element.removeEventListener("touchend", finishGesture);
       element.removeEventListener("touchcancel", cancelGesture);
+      resetOutgoing();
     };
   }, [narrowHeader, loading, dayKeys, weekStart, selectedMealType, weekendsEnabledByDefault, user, searchParams, setSearchParams, setWeekStart]);
 
@@ -2673,7 +2728,7 @@ export default function WeekPage() {
 
   return (
     <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
-      <div className={["kitchen-week-controls", contentSlideClass, isNavLoading && !narrowHeader ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
+      <div ref={weekControlsRef} className={["kitchen-week-controls", contentSlideClass, isNavLoading && !narrowHeader ? "is-nav-loading" : ""].filter(Boolean).join(" ")}>
         <div className="kitchen-week-mobile-frame" data-tour-id="planning-week">
           {shoppingIssue === weekStart && <div role="alert" className="kitchen-alert error">
             El menú está guardado. La lista necesita actualizarse.
@@ -2884,6 +2939,11 @@ export default function WeekPage() {
               </div>
             </ModalSheet>}
           <div className="kitchen-week-carousel" data-swipe-zone="carousel">
+            {narrowHeader && weekMotion?.week === weekStart && (
+              <span key={`week-notice-${weekMotion.week}`} className="week-crossing-pill" aria-hidden="true">
+                {weekMotion.forward ? "Semana siguiente" : "Semana anterior"} · {formatWeekRange(weekStart)}
+              </span>
+            )}
             {showCarouselControls ? (
               <button
                 className="kitchen-week-carousel-arrow is-left"
