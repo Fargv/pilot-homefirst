@@ -2380,14 +2380,34 @@ export default function WeekPage() {
   useEffect(() => {
     const element = carouselRef.current;
     if (!narrowHeader || loading || !element || !dayKeys.length) return;
+    let returnAnimation = null;
+    const resetElastic = (spring = false) => {
+      const transform = element.style.transform;
+      if (!transform) return;
+      element.style.removeProperty("transform");
+      returnAnimation?.cancel();
+      if (spring && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        returnAnimation = element.animate([
+          { transform },
+          { transform: "translateX(0)" }
+        ], { duration: 220, easing: "cubic-bezier(.2,1.25,.4,1)" });
+      }
+    };
     const startGesture = event => {
       if (event.touches.length !== 1) return;
+      returnAnimation?.cancel();
+      resetElastic();
       const touch = event.touches[0];
       const selected = selectedDayRef.current;
+      const width = element.querySelector(".kitchen-day-card.is-selected")?.offsetWidth || element.clientWidth;
+      const edgeTolerance = Math.max(2, width * .02);
+      const distanceFromEnd = Math.max(0, element.scrollWidth - element.clientWidth - element.scrollLeft);
       edgeGesture.current = {
         x: touch.clientX, y: touch.clientY,
-        first: selected === dayKeys[0] || element.scrollLeft <= 2,
-        last: selected === dayKeys.at(-1) || element.scrollLeft >= element.scrollWidth - element.clientWidth - 2
+        width, step: 0,
+        samples: [{ x: touch.clientX, time: event.timeStamp }],
+        first: selected === dayKeys[0] || element.scrollLeft <= edgeTolerance,
+        last: selected === dayKeys.at(-1) || distanceFromEnd <= edgeTolerance
       };
     };
     const direction = (start, touch) => {
@@ -2407,18 +2427,28 @@ export default function WeekPage() {
     const moveGesture = event => {
       const start = edgeGesture.current;
       const touch = event.touches[0];
-      if (!start || !touch || Math.abs(touch.clientX - start.x) < 4) return;
+      if (!start || !touch || event.touches.length !== 1) return;
+      const dx = touch.clientX - start.x;
+      if (!start.step && Math.abs(dx) < 2) return;
       // Only capture outward horizontal gestures at the actual week edges.
       // Safari otherwise takes ownership of native scrolling and cancels touchend.
-      const step = direction(start, touch);
+      const step = start.step || direction(start, touch);
       if (step && event.cancelable) event.preventDefault();
-      if (!step || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (!step) {
         resetOutgoing();
         return;
       }
+      start.step = step;
+      start.samples.push({ x: touch.clientX, time: event.timeStamp });
+      start.samples = start.samples.filter(sample => event.timeStamp - sample.time <= 120);
+      const distance = Math.max(0, -step * dx);
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const maxPull = start.width * .18;
+      const pull = maxPull * (1 - Math.exp(-distance / maxPull));
+      element.style.transform = `translateX(${-step * pull}px)`;
       weekVisualAnimations.current.forEach(animation => animation.cancel());
       weekVisualAnimations.current = [];
-      const progress = Math.min(1, Math.abs(touch.clientX - start.x) / 90);
+      const progress = Math.min(1, distance / 90);
       for (const header of getWeekMotionElements()) {
         header.style.transform = `translateX(${-step * 20 * progress}px)`;
         header.style.opacity = String(1 - .75 * progress);
@@ -2429,11 +2459,22 @@ export default function WeekPage() {
       edgeGesture.current = null;
       resetOutgoing();
       const touch = event.changedTouches[0];
-      if (!start || !touch || Math.abs(touch.clientX - start.x) < 35) return;
-      const step = direction(start, touch);
-      if (step) selectWeek(addDaysToISO(weekStart, step * 7), step < 0, true);
+      if (!start || !touch) { resetElastic(true); return; }
+      const step = start.step || direction(start, touch);
+      const distance = step ? -step * (touch.clientX - start.x) : 0;
+      const recentSamples = start.samples.filter(sample => event.timeStamp - sample.time <= 120);
+      const recentStart = recentSamples[0];
+      const elapsed = recentStart ? event.timeStamp - recentStart.time : 0;
+      const velocity = elapsed > 0 ? -step * (touch.clientX - recentStart.x) / elapsed : 0;
+      const flick = distance >= Math.max(12, start.width * .035) && velocity >= .55;
+      if (step && (distance >= start.width * .15 || flick)) {
+        resetElastic();
+        selectWeek(addDaysToISO(weekStart, step * 7), step < 0, true);
+      } else {
+        resetElastic(true);
+      }
     };
-    const cancelGesture = () => { edgeGesture.current = null; resetOutgoing(); };
+    const cancelGesture = () => { edgeGesture.current = null; resetOutgoing(); resetElastic(true); };
     element.addEventListener("touchstart", startGesture, { passive: true });
     element.addEventListener("touchmove", moveGesture, { passive: false });
     element.addEventListener("touchend", finishGesture, { passive: true });
@@ -2444,6 +2485,8 @@ export default function WeekPage() {
       element.removeEventListener("touchend", finishGesture);
       element.removeEventListener("touchcancel", cancelGesture);
       resetOutgoing();
+      resetElastic();
+      returnAnimation?.cancel();
     };
   }, [narrowHeader, loading, dayKeys, weekStart, selectedMealType, weekendsEnabledByDefault, user, searchParams, setSearchParams, setWeekStart]);
 
