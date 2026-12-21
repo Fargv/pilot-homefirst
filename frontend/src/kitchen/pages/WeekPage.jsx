@@ -1,3 +1,4 @@
+import { useMobileScreen } from "../components/MobileHeader.jsx";
 import { useDayTrack } from "../hooks/useDayTrack.js";
 import { MobileWeekHeader, MobileDayCard } from "../components/MobileWeek.jsx";
 import Leftovers, { ContainerIcon, LeftoverBody, snapshot } from "../components/Leftovers.jsx";
@@ -423,6 +424,7 @@ export default function WeekPage() {
   const [crossing, setCrossing] = useState("");
   useEffect(() => { if (!crossing) return; const timer=setTimeout(()=>setCrossing(""),1800); return ()=>clearTimeout(timer); },[crossing]);
   const carouselRef = useRef(null);
+  const isMobileViewport = useMobileScreen();
   const dayTrack = useDayTrack(carouselRef, isMobileViewport);
   const weekRandomizeRef = useRef(null);
   const dayRefs = useRef(new Map());
