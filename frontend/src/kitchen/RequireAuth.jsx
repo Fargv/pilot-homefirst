@@ -1,3 +1,4 @@
+import ActionButton from "./components/ui/Button.jsx";
 import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { buildReturnTo, storePostAuthRedirect } from "./authRedirect.js";
@@ -36,14 +37,14 @@ function ClerkApiUnavailableScreen({ onRetry, network = false }) {
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--text-muted, #6b7280)", lineHeight: 1.6 }}>
           {network ? "No hemos podido comprobar tu sesión. Revisa la conexión y vuelve a intentarlo." : "El servicio de acceso no responde. Vuelve a intentarlo en unos segundos."}
         </p>
-        <button
+        <ActionButton keepLayout variant="primary"
           type="button"
           className="kitchen-button"
           style={{ width: "100%", marginBottom: 10 }}
           onClick={onRetry}
         >
           Reintentar acceso
-        </button>
+        </ActionButton>
         <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted, #9ca3af)" }}>
           Si el problema persiste, recarga la página o contacta con soporte.
         </p>

@@ -1,3 +1,4 @@
+import ActionButton from "../ui/Button.jsx";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, X, ChefHat, List, Clock, Pause, Play, RotateCcw, Users, Bell } from "lucide-react";
 import { enablePushNotifications,getPushNotificationStatus } from "../../push.js";
 import React, { useEffect, useState } from "react";
@@ -428,7 +429,7 @@ export default function CookingSessionStepper() {
               onToggleIngredient={(ingredientKey) => toggleIngredient(currentStep.index ?? currentStepIndex, ingredientKey)}
               onAddTimer={minutes=>addExtraTimer(currentStepIndex,minutes)}
             />
-            {!pushEnabled && <div className="rc-notification"><Bell size={18}/><span>Avisos al terminar.</span><button className="rc-primary" onClick={async()=>{try{const result=await enablePushNotifications();setPushEnabled(result.isSubscribed && result.permission==="granted");setPushError("");}catch(error){setPushError(error.message);}}}>Activar</button></div>}
+            {!pushEnabled && <div className="rc-notification"><Bell size={18}/><span>Avisos al terminar.</span><ActionButton keepLayout variant="primary" type="submit" className="rc-primary" onClick={async()=>{try{const result=await enablePushNotifications();setPushEnabled(result.isSubscribed && result.permission==="granted");setPushError("");}catch(error){setPushError(error.message);}}}>Activar</ActionButton></div>}
             {pushError&&<small role="alert">{pushError}</small>}
           </div>
 

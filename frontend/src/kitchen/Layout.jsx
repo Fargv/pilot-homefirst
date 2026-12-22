@@ -1,3 +1,4 @@
+import ActionButton from "./components/ui/Button.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Header from "./components/ui/Header";
@@ -180,20 +181,20 @@ function BetaProUnlockedModal({ onDismiss }) {
         </div>
 
         <div className="kitchen-beta-pro-modal-actions">
-          <button
+          <ActionButton keepLayout variant="primary"
             type="button"
             className="kitchen-ui-button kitchen-beta-pro-modal-cta"
             onClick={handleGoSettings}
           >
             Explorar ajustes Pro
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary kitchen-beta-pro-modal-close"
             onClick={onDismiss}
           >
             Cerrar
-          </button>
+          </ActionButton>
         </div>
       </div>
     </div>

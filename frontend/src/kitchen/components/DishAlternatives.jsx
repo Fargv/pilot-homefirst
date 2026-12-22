@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import { ContainerIcon } from "./Leftovers.jsx";
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "../api.js";
@@ -81,7 +82,7 @@ export default function DishAlternatives({ week, day, mealType, dishes, close, c
         {route === "own" && <>
           <ExpandableSearch value={search} onChange={setSearch} label="Buscar un plato" />
           <div className="lf-alternative-list">{ownMatches.map(row)}{!ownMatches.length && <p className="kitchen-muted">No hay platos que coincidan.</p>}</div>
-          {create && search.trim() && !ownMatches.length && <button type="button" className="kitchen-button secondary" onClick={() => create(search.trim())}>Crear «{search.trim()}»</button>}
+          {create && search.trim() && !ownMatches.length && <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => create(search.trim())}>Crear «{search.trim()}»</ActionButton>}
         </>}
         </div><footer><button type="button" onClick={close}>Cancelar</button></footer>
       </section>

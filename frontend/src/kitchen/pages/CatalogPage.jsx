@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import { useDetailMotion } from "../hooks/useDetailMotion.js";
 import { priceTable, publicPack } from "../utils/catalogDisplay.js";
 import { useNavigate } from "react-router-dom";
@@ -104,10 +105,10 @@ function RobotSelectorModal({ pack, onConfirm, onClose }) {
         {error && <p className="robot-selector-error" role="alert">{error}</p>}
 
         <div className="robot-selector-actions">
-          <button type="button" className="kitchen-btn primary" onClick={handleConfirm}>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-btn primary" onClick={handleConfirm}>
             Instalar para {selected ? getRobotLabel(selected) : "mi robot"}
-          </button>
-          <button type="button" className="kitchen-btn" onClick={onClose}>Cancelar</button>
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={onClose}>Cancelar</ActionButton>
         </div>
       </div>
     </div>
@@ -299,13 +300,13 @@ function CatalogBitesStore({ bundles, onClose, onBuyBundle }) {
               <div className="catalog-bites-bundle-per">
                 {Number(bundle.bitesAmount) > 0 ? `${(bundle.price / bundle.bitesAmount * 100).toFixed(2).replace(".", ",")} €/100 Bites` : "Precio por Bite no disponible"}
               </div>
-              <button
+              <ActionButton keepLayout variant="primary"
                 type="button"
                 className={`kitchen-btn catalog-bites-bundle-btn ${bundle.highlighted ? "primary" : ""}`}
                 onClick={() => onBuyBundle(bundle)}
               >
                 Comprar
-              </button>
+              </ActionButton>
             </div>
           )) : (
             <div className="catalog-bites-store-empty">Ahora mismo no hay recargas disponibles.</div>
@@ -340,15 +341,15 @@ function InsufficientBitesModal({ pack, onClose, onBuyBites, onPayDirect }) {
           <p className="catalog-purchase-modal-pack">Pack: <strong>{pack.title}</strong></p>
         )}
         <div className="catalog-purchase-modal-actions">
-          <button type="button" className="kitchen-btn primary" onClick={onBuyBites}>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-btn primary" onClick={onBuyBites}>
             <BitesIcon size={15} decorative /> Comprar Bites
-          </button>
+          </ActionButton>
           {canPayDirect ? (
-            <button type="button" className="kitchen-btn" onClick={() => onPayDirect(pack)}>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={() => onPayDirect(pack)}>
               Compra directa por {formatPrice(directPrice)}
-            </button>
+            </ActionButton>
           ) : null}
-          <button type="button" className="kitchen-btn" onClick={onClose}>Cerrar</button>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={onClose}>Cerrar</ActionButton>
         </div>
       </div>
     </div>
@@ -540,15 +541,15 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
           </div>
         ) : null}
         <div className="pk2-cta-row" onClick={(event) => event.stopPropagation()}>
-          <button type="button" className="pk2-more" onClick={event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card"))} aria-label={`Ver platos de ${pack.title}`}>Ver platos</button>
-          <button
+          <ActionButton keepLayout variant="tint" type="button" className="pk2-more" onClick={event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card"))} aria-label={`Ver platos de ${pack.title}`}>Ver platos</ActionButton>
+          <ActionButton keepLayout variant="primary"
             type="button"
             className={`pk2-cta ${cta.className}`}
             onClick={cta.onClick}
             disabled={Boolean(cta.disabled) || loading}
           >
             {cta.label}
-          </button>
+          </ActionButton>
         </div>
       </div>
     </article>
@@ -824,8 +825,8 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
           <strong>{label}</strong> está instalado. ¿Quieres usarlo por defecto al sugerir platos para un día o una semana?
         </p>
         <div className="catalog-purchase-modal-actions">
-          <button type="button" className="kitchen-btn primary" onClick={onUseAsDefault}>Usar por defecto</button>
-          <button type="button" className="kitchen-btn" onClick={onDecline}>Ahora no</button>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-btn primary" onClick={onUseAsDefault}>Usar por defecto</ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={onDecline}>Ahora no</ActionButton>
         </div>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8, textAlign: "center" }}>
           Puedes cambiar esto más tarde en Configuración &rsaquo; Filtro por dieta.
@@ -1220,7 +1221,7 @@ export default function CatalogPage() {
 
         {!loading && error && (
           <div className="kitchen-alert error catalog-error" role="alert">{error}
-            <button type="button" className="kitchen-button secondary" onClick={() => { setLoading(true); loadCatalog(); }}>Reintentar</button>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => { setLoading(true); loadCatalog(); }}>Reintentar</ActionButton>
           </div>
         )}
 
@@ -1228,7 +1229,7 @@ export default function CatalogPage() {
           <div className="hf-empty catalog-empty">
             <p className="hf-empty-title">Aún no hay colecciones disponibles</p>
             <p className="hf-empty-hint">Puedes crear tus propios platos en Mi Cocina.</p>
-            <button type="button" className="kitchen-button" onClick={() => navigate("/kitchen/platos")}>Ir a Mi Cocina</button>
+            <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => navigate("/kitchen/platos")}>Ir a Mi Cocina</ActionButton>
           </div>
         )}
         {!loading && !error && packs.length > 0 && visiblePacks.length === 0 && (
@@ -1236,13 +1237,13 @@ export default function CatalogPage() {
             <span className="hf-empty-icon"><PackIcon /></span>
             <p className="hf-empty-title">No hay packs con estos filtros</p>
             <p className="hf-empty-hint">Prueba con otra categoría o limpia los filtros para ver todo el catálogo.</p>
-            <button
+            <ActionButton keepLayout variant="secondary"
               type="button"
               className="kitchen-ui-button kitchen-ui-button-secondary"
               onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); setSearch(""); }}
             >
               Limpiar filtros
-            </button>
+            </ActionButton>
           </div>
         )}
 

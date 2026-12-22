@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React,{useEffect,useRef,useState} from "react";
 
 import { Camera, Check, ImagePlus } from "lucide-react";
@@ -85,7 +86,7 @@ export default function ReceiptReader({prefs,onReview,busy,onReading,storeName,t
       <div className="lf-ticket-preview"><img src={url} alt="Ticket que estás revisando" style={{clipPath:"inset(0 "+crop+"%)",transform:"rotate("+angle+"deg)"}}/></div>
       <label>Recortar laterales <input type="range" min="0" max="35" value={crop} onChange={e=>setCrop(+e.target.value)}/></label>
       <label>Enderezar <input type="range" min="-15" max="15" step=".5" value={angle} onChange={e=>setAngle(+e.target.value)}/></label>
-      <button type="button" className="kitchen-button secondary" disabled={busy||reading} onClick={()=>scan(url,crop/100,angle)}>Volver a leer</button>
+      <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" disabled={busy||reading} onClick={()=>scan(url,crop/100,angle)}>Volver a leer</ActionButton>
     </details>}
   </section>;
 }

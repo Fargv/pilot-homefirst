@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import CategoryThumbnail from "./CategoryThumbnail.jsx";
 import React, { useEffect, useState } from "react";
 import { ShoppingBasket as Basket, ChefHat, Clock, ListOrdered, Minus, Plus, X } from "lucide-react";
@@ -36,7 +37,7 @@ export default function RecipeModal({ dish, targetServings = null, contextLabel 
         <h3 className="rc-section"><ListOrdered/> Elaboración</h3>
         {steps.length? <ol className="rc-steps">{steps.map((step,i)=><li key={i}><span className="rc-step-number">{i+1}</span><div><strong>{step.title||`Paso ${i+1}`}</strong><p>{stepText(step,ingredients,base,people)}</p>{step.detectedTimers?.map((t,j)=><small key={j}><Clock size={14}/>{t.label} · {Math.round(t.durationSec/60*10)/10} min</small>)}</div></li>)}</ol>:<p className="kitchen-muted">Este plato todavía no tiene elaboración guardada.</p>}
       </div>
-      {(steps.length>0 || recipe.ingredients?.length>0)&&<footer className="rc-footer"><button className="rc-primary" data-tour-id="recipe-cook" onClick={()=>{startSession(dish,people);emitOnboardingEvent(ONBOARDING_EVENTS.EXECUTOR_STARTED,{dishId:String(dish._id||"")});onClose?.();}}><ChefHat/>Empezar a cocinar</button></footer>}
+      {(steps.length>0 || recipe.ingredients?.length>0)&&<footer className="rc-footer"><ActionButton keepLayout variant="primary" type="submit" className="rc-primary" data-tour-id="recipe-cook" onClick={()=>{startSession(dish,people);emitOnboardingEvent(ONBOARDING_EVENTS.EXECUTOR_STARTED,{dishId:String(dish._id||"")});onClose?.();}}><ChefHat/>Empezar a cocinar</ActionButton></footer>}
     </section>
   </div>;
 }

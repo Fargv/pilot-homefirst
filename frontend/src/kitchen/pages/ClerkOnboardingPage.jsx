@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useClerk, useUser } from "@clerk/react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -532,12 +533,12 @@ export default function ClerkOnboardingPage() {
                 ) : inviteInvalid ? (
                   <div className="kitchen-alert error" role="alert">
                     Esta invitación no está disponible.
-                    <button type="button" className="kitchen-button secondary" onClick={() => {
+                    <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => {
                       sessionStorage.removeItem(CLERK_STORAGE_INVITE_TOKEN_KEY);
                       sessionStorage.removeItem(CLERK_STORAGE_INVITE_CODE_KEY);
                       setForm(prev => ({ ...prev, inviteToken: "", inviteCode: "", householdMode: "" }));
                       navigate("/onboarding/clerk", { replace: true });
-                    }}>Usar otro código o crear un hogar</button>
+                    }}>Usar otro código o crear un hogar</ActionButton>
                   </div>
                 ) : (
                   // Valid invite: confirmed household, no manual selection needed
@@ -590,14 +591,14 @@ export default function ClerkOnboardingPage() {
                         />
                       </label>
                       <div className="kitchen-onboarding-inline-actions">
-                        <button
+                        <ActionButton keepLayout variant="secondary"
                           type="button"
                           className="kitchen-button secondary"
                           disabled={codeValidating || normalizedInviteCode.length !== 6}
                           onClick={validateHouseholdCode}
                         >
                           {codeValidating ? "Validando..." : "Validar código"}
-                        </button>
+                        </ActionButton>
                       </div>
                       {validatedHousehold?.name ? (
                         <div className="kitchen-onboarding-resolved-card">
@@ -608,7 +609,7 @@ export default function ClerkOnboardingPage() {
                     </div>
                   ) : null}
 
-                  {isCreateMode && form.betaToken && !replaceInvite && <p>Invitación recibida. <button type="button" className="kitchen-button secondary" onClick={()=>setReplaceInvite(true)}>Cambiar enlace</button></p>}
+                  {isCreateMode && form.betaToken && !replaceInvite && <p>Invitación recibida. <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={()=>setReplaceInvite(true)}>Cambiar enlace</ActionButton></p>}
                   {isCreateMode && (!form.betaToken || replaceInvite) && (
                     <label className="kitchen-ui-input-group">
                       {form.betaToken ? "Invitación detectada. Puedes sustituirla aquí." : "Enlace de invitación si estás en la beta privada"}
@@ -631,7 +632,7 @@ export default function ClerkOnboardingPage() {
               </p>}
               <div className="kitchen-onboarding-footer">
                 <div />
-                <button
+                <ActionButton keepLayout variant="primary"
                   type="button"
                   className="kitchen-ui-button kitchen-login-submit"
                   aria-describedby={!canContinueHousehold ? "setup-help" : undefined}
@@ -639,7 +640,7 @@ export default function ClerkOnboardingPage() {
                   onClick={submitHousehold}
                 >
                   {checkingAccess ? "Comprobando acceso…" : "Continuar"}
-                </button>
+                </ActionButton>
               </div>
             </div>
           ) : null}
@@ -701,17 +702,17 @@ export default function ClerkOnboardingPage() {
               </small>}
               <div className="kitchen-onboarding-footer">
                 {canGoBack ? (
-                  <button type="button" className="kitchen-button secondary" onClick={goBack}>
+                  <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={goBack}>
                     Volver
-                  </button>
+                  </ActionButton>
                 ) : <div />}
-                <button
+                <ActionButton keepLayout variant="primary"
                   type="submit"
                   className="kitchen-ui-button kitchen-login-submit"
                   disabled={!canContinueProfile}
                 >
                   Continuar
-                </button>
+                </ActionButton>
               </div>
             </form>
           ) : null}
@@ -819,7 +820,7 @@ export default function ClerkOnboardingPage() {
                   {form.canCook ? "Participarás en los turnos de cocina." : "No te asignaremos turnos de cocina."}</p>
                 {isCreateMode && <p>{canUseDinnersFeature(form.selectedPlan) && form.dinnersEnabled ? "Comidas y cenas" : "Solo comidas"}
                   {form.avoidRepeatsEnabled && (" · Intentaremos no repetir platos durante " + form.avoidRepeatsWeeks + (Number(form.avoidRepeatsWeeks) === 1 ? " semana" : " semanas"))}</p>}
-                <button type="button" className="kitchen-button secondary" disabled={loading} onClick={goBack}>Editar perfil</button>
+                <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" disabled={loading} onClick={goBack}>Editar perfil</ActionButton>
               </section>
               <section className="kitchen-onboarding-section">
                 <h3 className="kitchen-onboarding-section-title">Términos legales</h3>
@@ -853,21 +854,21 @@ export default function ClerkOnboardingPage() {
               </small>}
 
               <div className="kitchen-onboarding-footer">
-                <button
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className="kitchen-button secondary"
                   onClick={goBack}
                   disabled={loading}
                 >
                   Volver
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton keepLayout variant="primary" loading={loading}
                   type="submit"
                   className="kitchen-ui-button kitchen-login-submit"
                   disabled={!canSubmitFinal || loading}
                 >
                   {loading ? "Preparando tu cocina…" : "Entrar en Lunchfy"}
-                </button>
+                </ActionButton>
               </div>
             </form>
           ) : null}

@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "../api.js";
 
@@ -55,7 +56,7 @@ export default function MenuChoices({ manage }) {
               {[15,30,45,60,90].map(n => <option value={n} key={n}>Hasta {n} min</option>)}
             </select>
           </label>
-          <button type="submit" className="kitchen-button" disabled={busy}>{busy ? "Guardando…" : "Guardar preferencias"}</button>
+          <ActionButton keepLayout variant="primary" loading={busy} type="submit" className="kitchen-button" disabled={busy}>{busy ? "Guardando…" : "Guardar preferencias"}</ActionButton>
         </form>
       </details>) : message ? <button onClick={()=>retry(n=>n+1)}>Reintentar</button> : <p>Cargando preferencias…</p>}
     <div role="status">{message}</div>

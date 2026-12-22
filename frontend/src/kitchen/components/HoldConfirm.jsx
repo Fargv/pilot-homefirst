@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useEffect, useRef, useState } from "react";
 
 // Rendered inside the named confirmation dialog. Keyboard users can confirm directly.
@@ -22,7 +23,7 @@ export default function ConfirmHold({busy,confirm}) {
     try { await confirm(); } finally { locked.current=false; }
   };
   return <div className="lf-danger-actions">
-    <button type="button" className="kitchen-button danger lf-hold" disabled={busy}
+    <ActionButton keepLayout variant="destructive" type="button" className="kitchen-button danger lf-hold" disabled={busy}
       data-holding={holding} onPointerDown={event=>{
         if(event.button!==0 || !event.isPrimary || timer.current) return;
         setHolding(true);
@@ -38,7 +39,7 @@ export default function ConfirmHold({busy,confirm}) {
       onKeyDown={e=>{if(e.repeat)e.preventDefault();}}
       onClick={e=>{if(e.detail===0)void finish();}}>
       {holding ? "Mantén para eliminar…" : "Mantén para eliminar"}
-    </button>
-    <button type="button" className="kitchen-button secondary" disabled={busy} onClick={finish}>Confirmar eliminación</button>
+    </ActionButton>
+    <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" disabled={busy} onClick={finish}>Confirmar eliminación</ActionButton>
   </div>;
 }

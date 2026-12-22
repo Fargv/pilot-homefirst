@@ -1,3 +1,4 @@
+import ActionButton from "./Button.jsx";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useSubscriptionsEnabled } from "../../monetization.jsx";
@@ -23,7 +24,7 @@ export function ProGateButton({ children, className = "", title, onClick, ...pro
   };
 
   return (
-    <button
+    <ActionButton keepLayout variant="primary"
       type="button"
       className={`pro-gate-button ${className}`.trim()}
       onClick={handleClick}
@@ -32,6 +33,6 @@ export function ProGateButton({ children, className = "", title, onClick, ...pro
     >
       {children}
       {subscriptionsEnabled === true ? <ProBadge /> : null}
-    </button>
+    </ActionButton>
   );
 }

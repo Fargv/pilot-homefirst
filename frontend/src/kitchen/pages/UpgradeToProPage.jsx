@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
@@ -331,13 +332,13 @@ export default function UpgradeToProPage() {
         )}
 
         <div className="upgrade-hero">
-          <button
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary"
             onClick={() => navigate(backPath)}
           >
             ← Volver
-          </button>
+          </ActionButton>
           <div className="upgrade-hero-copy">
             <span className="upgrade-eyebrow">Planes</span>
             <h1>{subscriptionPlan === "premium" ? "Cambiar suscripción" : "Desbloquea todo"}</h1>
@@ -378,7 +379,7 @@ export default function UpgradeToProPage() {
                   Perderás: {featuresToLose.join(", ").toLowerCase()}
                 </p>
               )}
-              <button
+              <ActionButton keepLayout variant="secondary" loading={undoLoading}
                 type="button"
                 className="kitchen-button secondary"
                 style={{ fontSize: "0.82rem", padding: "5px 12px" }}
@@ -386,7 +387,7 @@ export default function UpgradeToProPage() {
                 disabled={undoLoading}
               >
                 {undoLoading ? "Reactivando..." : "Reactivar suscripción →"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         )}
@@ -400,14 +401,14 @@ export default function UpgradeToProPage() {
             <p className="kitchen-muted" style={{ marginBottom: 8 }}>
               Tienes una suscripción activa gestionada por Stripe.
             </p>
-            <button
+            <ActionButton keepLayout variant="secondary" loading={portalLoading}
               type="button"
               className="kitchen-button secondary"
               onClick={handleOpenPortal}
               disabled={portalLoading}
             >
               {portalLoading ? "Abriendo portal..." : "Gestionar suscripción"}
-            </button>
+            </ActionButton>
           </div>
         )}
 
@@ -448,14 +449,14 @@ export default function UpgradeToProPage() {
                   </li>
                 </ul>
 
-                <button
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className={`kitchen-button ${plan.recommended ? "" : "secondary"} ${hasStripePrice && !isCurrent ? "payment-checkout-btn" : ""}`}
                   onClick={() => isCurrent || plan.id === "basic" ? null : handlePlanAction(plan.id)}
                   disabled={Boolean(loadingPlanId) || isCurrent || plan.id === "basic"}
                 >
                   {getButtonLabel(plan)}
-                </button>
+                </ActionButton>
 
                 {hasStripePrice && !isCurrent && IS_TEST_MODE && (
                   <p className="kitchen-muted" style={{ fontSize: "0.72rem", marginTop: 6, textAlign: "center" }}>
@@ -499,13 +500,13 @@ export default function UpgradeToProPage() {
         )}
 
         <div style={{ textAlign: "center", marginTop: 16 }}>
-          <button
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary"
             onClick={() => navigate(backPath)}
           >
             ← Volver
-          </button>
+          </ActionButton>
         </div>
 
         {IS_TEST_MODE && !summaryLoading && (
@@ -654,7 +655,7 @@ export default function UpgradeToProPage() {
               </div>
 
               <div className="kitchen-modal-actions" style={{ flexDirection: "column-reverse", gap: 8 }}>
-                <button
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className="kitchen-button secondary"
                   onClick={() => setShowCancelModal(false)}
@@ -662,8 +663,8 @@ export default function UpgradeToProPage() {
                   style={{ width: "100%", justifyContent: "center" }}
                 >
                   Mejor me quedo — seguir con {subscriptionPlan === "premium" ? "Premium" : "Pro"}
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton keepLayout variant="primary" loading={cancelLoading}
                   type="button"
                   className="kitchen-button"
                   onClick={handleCancelSubscription}
@@ -678,7 +679,7 @@ export default function UpgradeToProPage() {
                   }}
                 >
                   {cancelLoading ? "Cancelando..." : "Sí, cancelar al final del período"}
-                </button>
+                </ActionButton>
               </div>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import ActionButton from "../ui/Button.jsx";
 import React from "react";
 import { Clock, Play, Pause, RotateCcw, Plus } from "lucide-react";
 import { formatRemaining, getRemainingMs, normalizeTimerStatus } from "../../utils/timerService.js";
@@ -16,7 +17,7 @@ export default function RecipeTimer({timerKey,timer,durationMs,label,timerMeta,t
     <div className="rc-timer-display"><strong>{formatRemaining(remaining)}</strong><small>restante</small><span className="rc-state">{running?"En marcha":paused?"Pausado":done?"Terminado":"Preparado"}</span></div>
     <div className="cm-timer-track"><div className="cm-timer-fill" style={{width:`${Math.max(0,Math.min(100,(1-remaining/duration)*100))}%`}}/></div>
     <div className="rc-timer-controls">
-      <button className="rc-primary" onClick={running?()=>onAction(timerKey,"pause"):start} aria-label={running?"Pausar temporizador":paused?"Reanudar temporizador":"Iniciar temporizador"}>{running?<Pause/>:<Play/>}{running?"Pausar":paused?"Reanudar":done?"Reiniciar":"Iniciar"}</button>
+      <ActionButton keepLayout variant="primary" type="submit" className="rc-primary" onClick={running?()=>onAction(timerKey,"pause"):start} aria-label={running?"Pausar temporizador":paused?"Reanudar temporizador":"Iniciar temporizador"}>{running?<Pause/>:<Play/>}{running?"Pausar":paused?"Reanudar":done?"Reiniciar":"Iniciar"}</ActionButton>
       <button className="rc-secondary" disabled={!running&&!paused} onClick={()=>onAction(timerKey,"extend")}><Plus/>1 min</button>
       <button className="rc-secondary" onClick={()=>onAction(timerKey,"reset")}><RotateCcw/>Reiniciar</button>
     </div>

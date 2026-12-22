@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import { useRememberedView } from "../weekContext.jsx";
 import { learnReceipt } from "../receiptLearning.js";
 import ReceiptReader from "../components/ReceiptReader.jsx";
@@ -1190,7 +1191,7 @@ function HouseholdShopping({ user }) {
       <PageHeader title="Lista de la compra" />
       <section className="kitchen-card" role="alert">
         <p>{loadError}</p>
-        <button className="kitchen-button" onClick={() => loadList()}>Reintentar</button>
+        <ActionButton keepLayout variant="primary" type="submit" className="kitchen-button" onClick={() => loadList()}>Reintentar</ActionButton>
       </section>
     </KitchenLayout>;
   }
@@ -1235,14 +1236,14 @@ function HouseholdShopping({ user }) {
               </button>
             )) : null}
             {!quickSearching && !hasExactSuggestion && quickQuery.trim() ? (
-              <button className="kitchen-button ghost shopping-quick-create" type="button" onClick={openQuickCreateModal} disabled={quickBusy}>
+              <ActionButton keepLayout variant="secondary" className="kitchen-button ghost shopping-quick-create" type="button" onClick={openQuickCreateModal} disabled={quickBusy}>
                 Crear "{quickQuery.trim()}"
-              </button>
+              </ActionButton>
             ) : null}
           </div>
         ) : null}
       </div>
-      <button
+      <ActionButton keepLayout variant="tint"
         type="button"
         className="kitchen-button shopping-basics-btn-inline"
         onClick={() => setBasicsPopupOpen(true)}
@@ -1250,7 +1251,7 @@ function HouseholdShopping({ user }) {
       >
         <Plus size={14} />
         Básicos
-      </button>
+      </ActionButton>
     </div>
   );
 
@@ -1320,7 +1321,7 @@ function HouseholdShopping({ user }) {
           : "Vuelve a conectarte para modificar la lista."}</p>}
         {needsRebuild && <div role="alert" className="kitchen-alert error">
           El menú cambió y la lista puede estar desactualizada.
-          <button type="button" className="kitchen-button secondary" disabled={offline || rebuilding}
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" disabled={offline || rebuilding}
             onClick={async ()=>{
               setRebuilding(true);
               try {
@@ -1329,7 +1330,7 @@ function HouseholdShopping({ user }) {
               } catch (error) {
                 if (activeWeekRef.current===weekStart) pushToast({type:"error",message:error.message || "No se pudo actualizar la lista."});
               } finally {setRebuilding(false);}
-            }}>{rebuilding ? "Actualizando…" : "Actualizar lista"}</button>
+            }}>{rebuilding ? "Actualizando…" : "Actualizar lista"}</ActionButton>
         </div>}
         {syncMessage && <p role="status">{syncMessage}</p>}
         {!narrowHeader && tab !== "sessions" && (shoppingDaysWithDishes.length > 0 || selectedDays.size > 0) && <section className="shopping-day-filter" aria-label="Filtrar por días">
@@ -1467,13 +1468,13 @@ function HouseholdShopping({ user }) {
               ) : (
               <>
               <div className="shopping-unmark-bar">
-                <button
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className="kitchen-button secondary shopping-unmark-all-btn"
                   onClick={() => setUnmarkAllOpen(true)}
                 >
                   Pasar todo a pendiente
-                </button>
+                </ActionButton>
               </div>
               {visiblePurchasedGroups.map((group) => (
                 <div className="shopping-category-card shopping-purchased-card" key={`${group.purchasedDate}-${group.storeId || "none"}-${group.purchaseSessionId || ""}`}>
@@ -1522,7 +1523,7 @@ function HouseholdShopping({ user }) {
                         }}
                         options={[{value:"",label:"Sin supermercado"},...stores.map(store => ({value:store._id,label:store.name})),{value:"__add__",label:"Añadir supermercado…"}]}/>
                       {budgetFeatureEnabled && group.purchaseSessionId && !group.completed && group.sessionAmount == null ? (
-                        <button
+                        <ActionButton keepLayout variant="primary"
                           type="button"
                           className="kitchen-button is-small"
                           onClick={() => openPurchaseConfirmModal({
@@ -1535,7 +1536,7 @@ function HouseholdShopping({ user }) {
                           })}
                         >
                           Confirmar gasto
-                        </button>
+                        </ActionButton>
                       ) : null}
                     </div>
                   </div>
@@ -1602,13 +1603,13 @@ function HouseholdShopping({ user }) {
                             {session.storeName ? ` · ${session.storeName}` : " · Sin supermercado"}
                           </span>
                         </div>
-                        <button
+                        <ActionButton keepLayout variant="primary"
                           type="button"
                           className="kitchen-button is-small"
                           onClick={() => openPurchaseConfirmModal(session)}
                         >
                           Confirmar gasto
-                        </button>
+                        </ActionButton>
                       </div>
                       {session.items?.length > 0 ? (
                         <div className="shopping-session-card-items">
@@ -1629,7 +1630,7 @@ function HouseholdShopping({ user }) {
         </div>
       </div>
       {tab !== "sessions" && budgetFeatureEnabled && hasOpenPurchase && !purchaseConfirmOpen &&
-        <button type="button" className="kitchen-button lf-finish-purchase" onClick={()=>openPurchaseConfirmModal(openPurchaseSession)}><span>Terminar compra</span><span className="ticket-hint">Con foto del ticket o a mano</span></button>}
+        <ActionButton keepLayout variant="primary" type="button" className="kitchen-button lf-finish-purchase" onClick={()=>openPurchaseConfirmModal(openPurchaseSession)}><span>Terminar compra</span><span className="ticket-hint">Con foto del ticket o a mano</span></ActionButton>}
       {budgetFeatureEnabled && tab !== "sessions" && (
         <button type="button" className="shopping-review-link" onClick={() => setTab("sessions")}>
           Compras por confirmar{pendingPurchaseSessions.length ? ` (${pendingPurchaseSessions.length})` : ""}
@@ -1653,7 +1654,7 @@ function HouseholdShopping({ user }) {
             {prefs.recent?.length > 0 && <div className="lf-recent-stores">{prefs.recent.slice(0,3).map(id => { const store = stores.find(item => item._id === id); return store ? <button type="button" key={id} className={`phdr-seg${purchaseConfirmStoreId === id ? " is-active" : ""}`} aria-pressed={purchaseConfirmStoreId === id} onClick={() => setPurchaseConfirmStoreId(id)}>{store.name}</button> : null; })}</div>}
           </div>
           {purchaseConfirmStoreId==="other" && <label className="kitchen-field">Nombre del supermercado<input className="kitchen-input" maxLength={80} value={otherStore} onChange={e=>setOtherStore(e.target.value)}/></label>}
-          {prefs.hideAmount && !showAmount ? <button className="kitchen-button secondary" type="button" onClick={()=>setShowAmount(true)}>Añadir importe</button> : <label className="kitchen-field">
+          {prefs.hideAmount && !showAmount ? <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={()=>setShowAmount(true)}>Añadir importe</ActionButton> : <label className="kitchen-field">
             <span className="kitchen-label">Total (€) · opcional</span>
             <input
               className="kitchen-input"
@@ -1668,11 +1669,11 @@ function HouseholdShopping({ user }) {
             />
           </label>}
           </fieldset>
-          <button type="button" className="kitchen-button" onClick={completePendingPurchase} disabled={purchaseConfirmBusy || readingTicket}>
+          <ActionButton keepLayout variant="primary" loading={purchaseConfirmBusy} type="button" className="kitchen-button" onClick={completePendingPurchase} disabled={purchaseConfirmBusy || readingTicket}>
             {purchaseConfirmBusy ? "Guardando…" : purchaseConfirmAmount ? "Guardar compra" : "Cerrar sin importe"}
-          </button>
-          <button type="button" className="kitchen-button secondary" disabled={purchaseConfirmBusy}
-            onClick={closePurchaseConfirm}>Ahora no</button>
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" disabled={purchaseConfirmBusy}
+            onClick={closePurchaseConfirm}>Ahora no</ActionButton>
         </section></div>, document.body)}
       <ModalSheet
         open={unmarkAllOpen}
@@ -1680,16 +1681,16 @@ function HouseholdShopping({ user }) {
         onClose={() => setUnmarkAllOpen(false)}
         actions={(
           <>
-            <button type="button" className="kitchen-button secondary" onClick={() => setUnmarkAllOpen(false)}>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setUnmarkAllOpen(false)}>
               Cancelar
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton keepLayout variant="primary"
               type="button"
               className="kitchen-button"
               onClick={() => { setUnmarkAllOpen(false); void setAllItemsStatus("pending"); }}
             >
               Sí, descomprar todo
-            </button>
+            </ActionButton>
           </>
         )}
       >
@@ -1748,22 +1749,22 @@ function HouseholdShopping({ user }) {
               ) : null}
             </label>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={closeQuickCreateModal}
                 disabled={quickBusy}
               >
                 <CloseIcon /> Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton keepLayout variant="primary"
                 type="button"
                 className="kitchen-button"
                 onClick={() => handleQuickCreate(quickCreateName,quickCategoryId)}
                 disabled={quickBusy || quickCategoriesLoading || !quickCreateName.trim() || !quickCategoryId}
               >
                 <ConfirmIcon /> {quickBusy ? "Guardando..." : "Crear"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>

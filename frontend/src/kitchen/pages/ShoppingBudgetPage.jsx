@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
@@ -128,9 +129,9 @@ export default function ShoppingBudgetPage() {
       <div className="kitchen-page shopping-budget-page">
         <div className="kitchen-page-hero shopping-budget-hero">
           <div className="shopping-budget-hero-top">
-            <button type="button" className="kitchen-button secondary" onClick={handleBack}>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={handleBack}>
               Volver
-            </button>
+            </ActionButton>
             <WeekNavigator
               className="shopping-budget-week-nav"
               value={selectedWeek}
@@ -176,9 +177,9 @@ export default function ShoppingBudgetPage() {
             <div className="shopping-budget-empty">
               <h4>Budget locked</h4>
               <p className="kitchen-muted">Upgrade your license to enable budgets.</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>
                 Upgrade your license
-              </button>
+              </ActionButton>
             </div>
           ) : null}
 

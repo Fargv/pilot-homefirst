@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SignIn, SignUp, useAuth as useClerkAuth, useClerk } from "@clerk/react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -310,12 +311,12 @@ function ClerkAuthContent({ mode }) {
           Tu sesión segura está activa, pero Lunchfy todavía no pudo terminar el acceso.
         </div>
         <div className="kitchen-actions" style={{ alignItems: "center" }}>
-          <button type="button" className="kitchen-button" disabled={retryLoading || signingOut} onClick={retryBootstrap}>
+          <ActionButton keepLayout variant="primary" loading={retryLoading} type="button" className="kitchen-button" disabled={retryLoading || signingOut} onClick={retryBootstrap}>
             {retryLoading ? "Reintentando..." : "Reintentar"}
-          </button>
-          <button type="button" className="kitchen-button secondary" disabled={retryLoading || signingOut} onClick={signOut}>
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" disabled={retryLoading || signingOut} onClick={signOut}>
             {signingOut ? "Saliendo..." : "Cambiar cuenta"}
-          </button>
+          </ActionButton>
         </div>
       </AuthShell>
     );
@@ -332,12 +333,12 @@ function ClerkAuthContent({ mode }) {
           Si acabas de crear la cuenta, revisa tu email y completa la verificación. Cuando la sesión quede activa, Lunchfy continuará automáticamente.
         </div>
         <div className="kitchen-actions">
-          <button type="button" className="kitchen-button" onClick={() => navigate(loginRoute)}>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => navigate(loginRoute)}>
             Iniciar sesión
-          </button>
-          <button type="button" className="kitchen-button secondary" onClick={() => navigate(signUpRoute)}>
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate(signUpRoute)}>
             Crear cuenta
-          </button>
+          </ActionButton>
         </div>
       </AuthShell>
     );

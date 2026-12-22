@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import ConfirmHold from "../components/HoldConfirm.jsx";
 ﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MenuChoices from "../components/MenuChoices.jsx";
@@ -1513,12 +1514,12 @@ export default function SettingsPage() {
       </div>
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>Seguridad</p>
-        <button type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(true)}>Cambiar contraseña</button>
+        <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(true)}>Cambiar contraseña</ActionButton>
       </div>
       <div className="settings-block danger">
         <p className="settings-section-label" style={{ marginBottom: 8, color: "var(--danger-text)" }}>Zona de peligro</p>
         <p className="settings-danger-text">Si eres la única persona con acceso, se eliminará también el hogar y sus datos.</p>
-        <button type="button" className="kitchen-button secondary danger" onClick={openDeleteProfileFlow}>Eliminar mi perfil</button>
+        <ActionButton keepLayout variant="destructive" type="button" className="kitchen-button secondary danger" onClick={openDeleteProfileFlow}>Eliminar mi perfil</ActionButton>
       </div>
       {profileEditingMain && profileDirty ? (
         <div className="settings-savebar" role="region" aria-label="Cambios sin guardar">
@@ -1671,7 +1672,7 @@ export default function SettingsPage() {
               <path d="M10 2l2.5 5h5l-4 3 1.5 5.5L10 12.5 5 15.5 6.5 10l-4-3h5L10 2z" stroke="#d97706" strokeWidth="1.4" strokeLinejoin="round"/>
             </svg>
             <span className="hh-plan-status-title">Plan {formatSubscriptionPlanLabel(subscriptionPlan)}</span>
-            <button type="button" className="kitchen-button secondary" style={{ marginLeft: "auto", fontSize: "0.79rem", padding: "5px 12px" }} onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" style={{ marginLeft: "auto", fontSize: "0.79rem", padding: "5px 12px" }} onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
           </div>
           {!canAddMoreUsers ? <p className="hh-plan-status-msg">Has alcanzado el límite de usuarios de tu plan.</p> : null}
           {!canAddMoreNonUserDiners ? <p className="hh-plan-status-msg">Has alcanzado el límite de comensales de tu plan.</p> : null}
@@ -1768,14 +1769,14 @@ export default function SettingsPage() {
               <span className="kitchen-toggle-track" />
             </label>
           ) : (
-            <button
+            <ActionButton keepLayout variant="secondary"
               type="button"
               className="kitchen-button secondary"
               style={{ fontSize: "0.79rem", padding: "5px 10px", flexShrink: 0 }}
               onClick={() => navigate("/kitchen/upgrade?from=dinner-household")}
             >
               Mejorar plan
-            </button>
+            </ActionButton>
           )}
         </div>
 
@@ -1855,7 +1856,7 @@ export default function SettingsPage() {
             <div className="settings-budget-locked-card">
               <strong>Presupuesto</strong>
               <p className="kitchen-muted">Mejorar plan to enable budgets.</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
             </div>
           )}
         </div>
@@ -1992,9 +1993,9 @@ export default function SettingsPage() {
               <p className="kitchen-muted" style={{ fontSize: 13 }}>
                 Disponible en Pro y Premium. Puedes descargar dietas, pero la selección automática por defecto requiere mejorar el plan.
               </p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>
                 Mejorar plan
-              </button>
+              </ActionButton>
             </div>
           )}
         </div>
@@ -2235,7 +2236,7 @@ export default function SettingsPage() {
           <p className="basics-locked-desc">
             Guarda los artículos que compras cada semana y añádelos a la lista con un solo toque.
           </p>
-          <button type="button" className="kitchen-button basics-upgrade-btn" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</button>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button basics-upgrade-btn" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</ActionButton>
         </div>
       ) : (
         <>
@@ -2344,10 +2345,10 @@ export default function SettingsPage() {
               <p className="settings-downgrade-banner-title">Tu plan vuelve a Basic el {formatDowngradeDate(pendingDowngradeAt)}</p>
               <p className="settings-downgrade-banner-desc">Hasta entonces sigues disfrutando de todas las funciones.</p>
               <div className="settings-downgrade-banner-actions">
-                <button type="button" className="kitchen-button secondary" onClick={handleUndoCancelFromSettings} disabled={undoCancelLoading}>
+                <ActionButton keepLayout variant="secondary" loading={undoCancelLoading} type="button" className="kitchen-button secondary" onClick={handleUndoCancelFromSettings} disabled={undoCancelLoading}>
                   {undoCancelLoading ? "Reactivando..." : "Reactivar suscripción"}
-                </button>
-                <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</button>
+                </ActionButton>
+                <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</ActionButton>
               </div>
             </div>
           </div>
@@ -2635,7 +2636,7 @@ export default function SettingsPage() {
         {!loading && activePanel === "basicos" && canViewHousehold ? BasicsPanel : null}
       </div>
 
-      <ModalSheet open={passwordModalOpen} title="Cambiar contrasena" onClose={() => setPasswordModalOpen(false)} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(false)}>Cancelar</button><button type="button" className="kitchen-button" onClick={savePassword}>Guardar</button></>}>
+      <ModalSheet open={passwordModalOpen} title="Cambiar contrasena" onClose={() => setPasswordModalOpen(false)} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(false)}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={savePassword}>Guardar</ActionButton></>}>
         <div className="kitchen-actions">
           <input className="kitchen-input" type="password" placeholder="Contraseña actual" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))} />
           <input className="kitchen-input" type="password" placeholder="Nueva contrasena" value={passwordForm.newPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, newPassword: event.target.value }))} />
@@ -2643,7 +2644,7 @@ export default function SettingsPage() {
         </div>
       </ModalSheet>
 
-      <ModalSheet open={memberModal.open} title="Editar usuario" onClose={closeMemberModal} actions={<><button type="button" className="kitchen-button secondary" onClick={closeMemberModal}>Cancelar</button><button type="button" className="kitchen-button" onClick={saveMember}>Guardar</button></>}>
+      <ModalSheet open={memberModal.open} title="Editar usuario" onClose={closeMemberModal} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={closeMemberModal}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={saveMember}>Guardar</ActionButton></>}>
         <div className="kitchen-actions">
           <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={memberModal.form.displayName} disabled={!canManageHousehold} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, displayName: event.target.value } }))} /></label>
           <label className="kitchen-field"><span className="kitchen-label">Iniciales</span><input className="kitchen-input" maxLength={3} disabled={!canManageHousehold} value={memberModal.form.initials} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, initials: event.target.value.toUpperCase() } }))} /></label>
@@ -2718,30 +2719,30 @@ export default function SettingsPage() {
               </label>
             </>
           ) : null}
-          {!memberModal.member?.isPlaceholder && canManageHousehold && String(memberModal.member?.id) !== String(user?.id) ? <button type="button" className="kitchen-button secondary" onClick={() => askDeleteMember(memberModal.member)}>Eliminar usuario</button> : null}
+          {!memberModal.member?.isPlaceholder && canManageHousehold && String(memberModal.member?.id) !== String(user?.id) ? <ActionButton keepLayout variant="destructive" type="button" className="kitchen-button secondary" onClick={() => askDeleteMember(memberModal.member)}>Eliminar usuario</ActionButton> : null}
           {memberModal.member?.isPlaceholder ? (
             <div className="settings-block">
               <h4 className="settings-subtitle">Convertir en usuario</h4>
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={() => setConvertModal({ open: true, memberId: memberModal.member.id, email: "", password: "" })}
                 disabled={!canAddMoreUsers}
               >
                 Convertir en usuario
-              </button>
+              </ActionButton>
               {!canAddMoreUsers ? <p className="kitchen-muted">{userLimitMessage}</p> : null}
             </div>
           ) : null}
         </div>
       </ModalSheet>
 
-      <ModalSheet open={dinerModal.open} title="Crear comensal" onClose={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })}>Cancelar</button><button type="button" className="kitchen-button" onClick={createDiner} disabled={!canAddMoreNonUserDiners}>Guardar</button></>}>
+      <ModalSheet open={dinerModal.open} title="Crear comensal" onClose={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={createDiner} disabled={!canAddMoreNonUserDiners}>Guardar</ActionButton></>}>
         <div className="kitchen-actions">
           {!canAddMoreNonUserDiners ? (
             <div className="settings-budget-locked-card">
               <p className="kitchen-muted">{nonUserDinerLimitMessage}</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
             </div>
           ) : null}
           <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={dinerModal.form.displayName} onChange={(event) => setDinerModal((prev) => ({ ...prev, form: { ...prev.form, displayName: event.target.value } }))} /></label>
@@ -2821,7 +2822,7 @@ export default function SettingsPage() {
           ? `Editar categoría de ${categoryModal.kind === "dish" ? "plato" : "producto"}`
           : `Nueva categoría de ${categoryModal.kind === "dish" ? "plato" : "producto"}`}
         onClose={() => setCategoryModal(buildClosedCategoryModal())}
-        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setCategoryModal(buildClosedCategoryModal())}>Cancelar</button><button type="button" className="kitchen-button" onClick={() => (categoryModal.mode === "edit" ? editCategory(categoryModal.kind, categoryModal.category, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active) : createCategory(categoryModal.kind, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active))}>Guardar</button></>}
+        actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setCategoryModal(buildClosedCategoryModal())}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => (categoryModal.mode === "edit" ? editCategory(categoryModal.kind, categoryModal.category, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active) : createCategory(categoryModal.kind, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active))}>Guardar</ActionButton></>}
       >
         <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={categoryModal.name} onChange={(event) => setCategoryModal((prev) => ({ ...prev, name: event.target.value }))} placeholder={categoryModal.kind === "dish" ? "Carnes" : "Verduras"} /></label>
         <label className="kitchen-field kitchen-toggle-field">
@@ -2856,13 +2857,13 @@ export default function SettingsPage() {
         open={convertModal.open}
         title="Convertir en usuario"
         onClose={() => setConvertModal({ open: false, memberId: "", email: "", password: "" })}
-        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConvertModal({ open: false, memberId: "", email: "", password: "" })}>Cancelar</button><button type="button" className="kitchen-button" onClick={convertPlaceholder} disabled={!convertFormIsValid || !canAddMoreUsers}>Confirmar</button></>}
+        actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setConvertModal({ open: false, memberId: "", email: "", password: "" })}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={convertPlaceholder} disabled={!convertFormIsValid || !canAddMoreUsers}>Confirmar</ActionButton></>}
       >
         <div className="kitchen-actions">
           {!canAddMoreUsers ? (
             <div className="settings-budget-locked-card">
               <p className="kitchen-muted">{userLimitMessage}</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
             </div>
           ) : null}
           <label className="kitchen-field"><span className="kitchen-label">Correo electrónico</span><input className="kitchen-input" type="email" value={convertModal.email} onChange={(event) => setConvertModal((prev) => ({ ...prev, email: event.target.value }))} /></label>
@@ -2874,7 +2875,7 @@ export default function SettingsPage() {
         open={deleteProfileModal.open}
         title="Eliminar mi perfil"
         onClose={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}
-        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}>Cancelar</button><ConfirmHold confirm={confirmDeleteProfile} busy={!canConfirmDeleteProfile} /></>}
+        actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}>Cancelar</ActionButton><ConfirmHold confirm={confirmDeleteProfile} busy={!canConfirmDeleteProfile} /></>}
       >
         {deleteProfileModal.loading ? <p className="kitchen-muted">Preparando la confirmación…</p> : null}
         {!deleteProfileModal.loading && deleteProfileModal.preview ? (
@@ -2908,7 +2909,7 @@ export default function SettingsPage() {
         ) : null}
       </ModalSheet>
 
-      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</button><ConfirmHold confirm={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la acción."); } }} /></>}>
+      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</ActionButton><ConfirmHold confirm={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la acción."); } }} /></>}>
         <p className="kitchen-muted">{confirmModal.message}</p>
       </ModalSheet>
     </KitchenLayout>

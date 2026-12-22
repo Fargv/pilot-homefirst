@@ -1,3 +1,4 @@
+import ActionButton from "../ui/Button.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useOnboarding } from "../../contexts/OnboardingContext.jsx";
@@ -148,13 +149,13 @@ function OnboardingCompletionModal({ onDismiss, subscriptionsEnabled = true }) {
         </div>
 
         <div className="onboarding-completion-actions">
-          <button
+          <ActionButton keepLayout variant="primary"
             type="button"
             className="kitchen-ui-button onboarding-completion-cta"
             onClick={onDismiss}
           >
             Ver retos semanales
-          </button>
+          </ActionButton>
           <button
             type="button"
             className="onboarding-completion-secondary"

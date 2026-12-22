@@ -1,3 +1,4 @@
+import ActionButton from "../ui/Button.jsx";
 /**
  * GuidedTourOverlay.jsx
  *
@@ -197,9 +198,9 @@ export default function GuidedTourOverlay() {
           Omitir paso
         </button>
       ) : (
-        <button type="button" className="kitchen-ui-button gt-primary" onClick={next}>
+        <ActionButton keepLayout variant="primary" type="button" className="kitchen-ui-button gt-primary" onClick={next}>
           {!activeSteps[stepIndex + 1] || activeSteps[stepIndex + 1]?.kind === "finish" ? "Terminar" : "Continuar"}
-        </button>
+        </ActionButton>
       )}
     </div>
   );
@@ -251,9 +252,9 @@ export default function GuidedTourOverlay() {
           <h2 className="gt-title">{titleText}</h2>
           <p className="gt-hint">{step.command}</p>
           <div className="gt-actions gt-actions-column">
-            <button type="button" className="kitchen-ui-button gt-primary" onClick={next}>
+            <ActionButton keepLayout variant="primary" type="button" className="kitchen-ui-button gt-primary" onClick={next}>
               Empezar
-            </button>
+            </ActionButton>
             <button type="button" className="gt-text-btn" onClick={skip}>
               Saltar
             </button>
@@ -265,9 +266,9 @@ export default function GuidedTourOverlay() {
           <h2 className="gt-title">{titleText}</h2>
           <p className="gt-hint">{step.command}</p>
           <div className="gt-actions gt-actions-column">
-            <button type="button" className="kitchen-ui-button gt-primary" onClick={finishAndOpenOnboarding}>
+            <ActionButton keepLayout variant="primary" type="button" className="kitchen-ui-button gt-primary" onClick={finishAndOpenOnboarding}>
               Abrir onboarding
-            </button>
+            </ActionButton>
             <button type="button" className="gt-text-btn" onClick={finish}>
               Cerrar
             </button>

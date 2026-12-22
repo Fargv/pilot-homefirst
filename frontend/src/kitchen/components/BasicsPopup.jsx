@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 /**
  * BasicsPopup — "Básicos de compra" popup/modal
  *
@@ -271,14 +272,14 @@ export function IngredientSearchAdd({
             >
               Cancelar
             </button>
-            <button
+            <ActionButton keepLayout variant="primary" loading={saving}
               type="button"
               className="kitchen-button basics-create-confirm"
               onClick={handleCreateIngredientAndBasic}
               disabled={!createName.trim() || !createCategoryId || saving}
             >
               {saving ? <SpinnerIcon /> : "Crear y añadir"}
-            </button>
+            </ActionButton>
           </div>
           {localError && <p className="basics-search-error">{localError}</p>}
         </div>

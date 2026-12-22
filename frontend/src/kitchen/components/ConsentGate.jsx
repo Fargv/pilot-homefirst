@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { apiRequest } from "../api.js";
@@ -82,7 +83,7 @@ export default function ConsentGate({ children }) {
                 ) : null}
 
                 <div style={{ marginTop: 20 }}>
-                  <button
+                  <ActionButton keepLayout variant="primary" loading={loading}
                     type="button"
                     className="kitchen-ui-button kitchen-login-submit"
                     style={{ width: "100%" }}
@@ -90,7 +91,7 @@ export default function ConsentGate({ children }) {
                     onClick={handleAccept}
                   >
                     {loading ? "Guardando..." : "Aceptar y continuar"}
-                  </button>
+                  </ActionButton>
                 </div>
               </div>
             </div>,

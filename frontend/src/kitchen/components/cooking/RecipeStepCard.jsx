@@ -1,3 +1,4 @@
+import ActionButton from "../ui/Button.jsx";
 import { stepText } from "../../utils/recipeScaling.js";
 import React, { useState } from "react";
 import { Plus, ShoppingBasket as Basket, Lightbulb } from "lucide-react";
@@ -124,7 +125,7 @@ export default function RecipeStepCard({
       </div>
       {extraOpen ? <form className="rc-extra-timer" onSubmit={event=>{event.preventDefault();onAddTimer?.(minutes);setExtraOpen(false);}}>
         <label>Minutos <input type="number" min="1" max="480" required value={minutes} onChange={e=>setMinutes(Number(e.target.value))}/></label>
-        <button className="rc-primary">Añadir</button><button type="button" className="rc-secondary" onClick={()=>setExtraOpen(false)}>Cancelar</button>
+        <ActionButton keepLayout variant="primary" type="submit" className="rc-primary">Añadir</ActionButton><button type="button" className="rc-secondary" onClick={()=>setExtraOpen(false)}>Cancelar</button>
       </form>:<button className="rc-extra-button" onClick={()=>setExtraOpen(true)}><Plus/>Otro temporizador</button>}
     </div>
   );

@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -43,7 +44,7 @@ function Turns({ week, user, scope }) {
   const queries = [swaps, plan, members];
   const failed = queries.find(q => q.isError);
   if (failed) return <div role="alert" className="kitchen-alert error">
-    {failed.error.message} <button className="kitchen-button secondary" onClick={() => failed.refetch()}>Reintentar</button>
+    {failed.error.message} <ActionButton keepLayout variant="secondary" type="submit" className="kitchen-button secondary" onClick={() => failed.refetch()}>Reintentar</ActionButton>
   </div>;
   if (queries.some(q => q.isPending)) return <p role="status">Cargando turnos…</p>;
 
@@ -102,7 +103,7 @@ function Turns({ week, user, scope }) {
             {others.map(d => <option key={d.date} value={d.date}>{dateLabel(d.date)} · {name(d.cookUserId)}</option>)}
           </select>
         </label>
-        <button className="kitchen-button" disabled={!ready || busy}>Enviar solicitud</button>
+        <ActionButton keepLayout variant="primary" type="submit" className="kitchen-button" disabled={!ready || busy}>Enviar solicitud</ActionButton>
       </form>}
     </section>
     <section className="kitchen-card">
@@ -112,8 +113,8 @@ function Turns({ week, user, scope }) {
         <strong>{statuses[s.status]}</strong>
         <p>{name(s.fromUserId)} · {dateLabel(s.fromDate)}<br/>{name(s.toUserId)} · {dateLabel(s.toDate)}</p>
         {s.status === "pending" && (manager || user.id === s.toUserId) && <div className="kitchen-actions">
-          <button className="kitchen-button" disabled={busy} onClick={() => send("/" + s._id + "/accept", {}, "Turnos actualizados en la planificación.")}>Aceptar</button>
-          <button className="kitchen-button secondary" disabled={busy} onClick={() => send("/" + s._id + "/reject", {}, "Solicitud rechazada.")}>Rechazar</button>
+          <ActionButton keepLayout variant="primary" type="submit" className="kitchen-button" disabled={busy} onClick={() => send("/" + s._id + "/accept", {}, "Turnos actualizados en la planificación.")}>Aceptar</ActionButton>
+          <ActionButton keepLayout variant="secondary" type="submit" className="kitchen-button secondary" disabled={busy} onClick={() => send("/" + s._id + "/reject", {}, "Solicitud rechazada.")}>Rechazar</ActionButton>
         </div>}
       </article>)}
     </section>

@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import DayCardHeader from "../components/DayCardHeader.jsx";
 import FocusLayer from "../components/FocusLayer.jsx";
 import { useDetailMotion } from "../hooks/useDetailMotion.js";
@@ -2750,20 +2751,20 @@ export default function WeekPage() {
             ) : installedPacksStatus === "error" ? (
               <div className="kitchen-randomize-state">
                 <p className="kitchen-muted">No se pudieron cargar tus colecciones</p>
-                <button type="button" className="kitchen-button secondary" onClick={loadInstalledPacks}>
+                <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={loadInstalledPacks}>
                   Reintentar
-                </button>
+                </ActionButton>
               </div>
             ) : installedPacks.length === 0 ? (
               <div className="kitchen-randomize-state">
                 <p className="kitchen-muted">Todavía no tienes colecciones instaladas.</p>
-                <button
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className="kitchen-button secondary"
                   onClick={() => window.open("/kitchen/catalogo", "_blank", "noopener,noreferrer")}
                 >
                   Ver catálogo
-                </button>
+                </ActionButton>
               </div>
             ) : (
               installedPacks.map((pack) => {
@@ -2786,14 +2787,14 @@ export default function WeekPage() {
               })
             )}
           </div>
-          <button
+          <ActionButton keepLayout variant="primary"
             type="button"
             className="kitchen-button kitchen-randomize-catalog-cta"
             disabled={!selectedCatalogPackId || weekRandomizing}
             onClick={() => runRandomizeOption("catalog", selectedCatalogPackId)}
           >
             Elegir de esta colección
-          </button>
+          </ActionButton>
         </div>
       ) : (
         <>
@@ -2875,7 +2876,7 @@ export default function WeekPage() {
         <div className="kitchen-week-mobile-frame" data-tour-id="planning-week">
           {shoppingIssue === weekStart && <div role="alert" className="kitchen-alert error">
             El menú está guardado. La lista necesita actualizarse.
-            <button type="button" className="kitchen-button secondary" onClick={async event => {
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={async event => {
               const button = event.currentTarget;
               button.disabled = true;
               try {
@@ -2883,7 +2884,7 @@ export default function WeekPage() {
                 if (weekStartRef.current === weekStart) setShoppingIssue(null);
               } catch (error) { setWeekNotice({ type: "error", message: error.message }); }
               finally { button.disabled = false; }
-            }}>Actualizar lista</button>
+            }}>Actualizar lista</ActionButton>
           </div>}
           {undoDay && <div className="lf-undo" role="status" key={undoDish.updatedAt}>
             <span>{undoDish.message || "Plato cambiado"}</span>
@@ -2982,7 +2983,7 @@ export default function WeekPage() {
                   {canShowWeekRandomize ? (
                     canUseFullWeekRandomization ? (
                       <div className="kitchen-week-randomize-wrap" ref={weekRandomizeRef}>
-                        <button
+                        <ActionButton keepLayout variant="primary"
                           type="button"
                           className="kitchen-week-randomize-btn"
                           onClick={() => openRandomizeMenu(null)}
@@ -2995,7 +2996,7 @@ export default function WeekPage() {
                         >
                           <Sparkles className="week-spark" style={{display:"none"}} size={16} /><DiceIcon /> {weekRandomizing ? <>Preparando…<Delayed ms={400}><progress aria-label="Generando menú"/></Delayed></> : "Sugerir"}
                           <ChevronDownIcon className={`kitchen-week-randomize-chevron ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`} width="14" height="14" />
-                        </button>
+                        </ActionButton>
                         <div className={`kitchen-randomize-accordion-shell ${randomizeMenuOpen && !randomizeDayContext ? "is-open" : ""}`}>
                           <div className="kitchen-randomize-accordion-inner">
                             {renderRandomizePanel(true)}
@@ -3057,7 +3058,7 @@ export default function WeekPage() {
                 </details>}
               {explainDinner && !dinnersEnabled && <div className="kitchen-alert" role="status">
                 Las cenas están desactivadas en este hogar. {isOwnerAdmin
-                  ? <button className="kitchen-button secondary" onClick={()=>navigate("/kitchen/configuracion?seccion=miembros")}>Configurar cenas</button>
+                  ? <ActionButton keepLayout variant="secondary" type="submit" className="kitchen-button secondary" onClick={()=>navigate("/kitchen/configuracion?seccion=miembros")}>Configurar cenas</ActionButton>
                   : "Pide a quien administra el hogar que active «Planificar cenas»."}
               </div>}
               {weekNotice ? (
@@ -3065,7 +3066,7 @@ export default function WeekPage() {
                   {weekNotice.message}
                 </div>
               ) : null}
-              {loadError ? <div role="alert" className="kitchen-inline-error">{loadError} <button type="button" className="kitchen-button secondary" onClick={() => loadData()}>Reintentar</button></div> : null}
+              {loadError ? <div role="alert" className="kitchen-inline-error">{loadError} <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => loadData()}>Reintentar</ActionButton></div> : null}
           </div>
 
             <FocusLayer>{narrowHeader && weekendPanelOpen && <ModalSheet open
@@ -3074,13 +3075,13 @@ export default function WeekPage() {
               <div className="weekend-sheet-options">
                 {weekendPanelOpen === "remove" ? <>
                   <p>Se quitarán sábado y domingo de esta semana, incluidos los platos que hayas planificado.</p>
-                  <button type="button" className="kitchen-button" disabled={weekendBusy} onClick={handleRemoveWeekend}>Quitar fin de semana</button>
+                  <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" disabled={weekendBusy} onClick={handleRemoveWeekend}>Quitar fin de semana</ActionButton>
                 </> : <>
-                  {!weekendOptionState.hasSaturday && <button className="kitchen-button secondary" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday"]); }}>Crear sábado</button>}
-                  {!weekendOptionState.hasSunday && <button className="kitchen-button secondary" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["sunday"]); }}>Crear domingo</button>}
-                  {!weekendOptionState.hasSaturday && !weekendOptionState.hasSunday && <button className="kitchen-button" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday", "sunday"]); }}>Ambos</button>}
+                  {!weekendOptionState.hasSaturday && <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday"]); }}>Crear sábado</ActionButton>}
+                  {!weekendOptionState.hasSunday && <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["sunday"]); }}>Crear domingo</ActionButton>}
+                  {!weekendOptionState.hasSaturday && !weekendOptionState.hasSunday && <ActionButton keepLayout variant="primary" className="kitchen-button" type="button" onClick={() => { setWeekendPanelOpen(false); handleAddWeekendDays(["saturday", "sunday"]); }}>Ambos</ActionButton>}
                 </>}
-                <button type="button" className="kitchen-button secondary" onClick={() => setWeekendPanelOpen(false)}>Cancelar</button>
+                <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setWeekendPanelOpen(false)}>Cancelar</ActionButton>
               </div>
             </ModalSheet>}</FocusLayer>
           <div className="kitchen-week-carousel" data-swipe-zone="carousel">
@@ -3116,14 +3117,14 @@ export default function WeekPage() {
                   <p>Empieza el {formatDateLabel(weekStart)}. Puedes ajustar cada día después.</p>
                   <div className="kitchen-actions">
                     {canUseFullWeekRandomization && dishes.length > 0 && !assignIntentRef.current?.plateId && (
-                      <button type="button" className="kitchen-button" onClick={() => handleCreatePlan(true)} disabled={creatingPlan}>
+                      <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => handleCreatePlan(true)} disabled={creatingPlan}>
                         Proponer menú
-                      </button>
+                      </ActionButton>
                     )}
-                    <button type="button" className={canUseFullWeekRandomization && dishes.length && !assignIntentRef.current?.plateId ? "kitchen-button secondary" : "kitchen-button"}
+                    <ActionButton keepLayout variant="secondary" type="button" className={canUseFullWeekRandomization && dishes.length && !assignIntentRef.current?.plateId ? "kitchen-button secondary" : "kitchen-button"}
                       onClick={() => handleCreatePlan()} disabled={creatingPlan}>
                       {creatingPlan ? "Preparando…" : assignIntentRef.current?.plateId ? "Crear semana y añadir el plato" : "Elegir los platos"}
-                    </button>
+                    </ActionButton>
                   </div>
                 </section>
               ) : null}
@@ -3147,11 +3148,11 @@ export default function WeekPage() {
                     <div className="dc2-empty">
                       <p className="dc2-empty-message">{isNavLoading ? "Cargando semana…" : "Aún no hay plato"}</p>
                       {!isNavLoading && !plan && !loadError && <>
-                        <button className="kitchen-button" type="button" disabled={creatingPlan} onClick={() => handleCreatePlan()}>
+                        <ActionButton keepLayout variant="primary" className="kitchen-button" type="button" disabled={creatingPlan} onClick={() => handleCreatePlan()}>
                           {creatingPlan ? "Preparando…" : "Elegir los platos"}
-                        </button>
+                        </ActionButton>
                         {canUseFullWeekRandomization && dishes.length > 0 &&
-                          <button className="kitchen-button secondary" type="button" disabled={creatingPlan} onClick={() => handleCreatePlan(true)}>Proponer menú</button>}
+                          <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" disabled={creatingPlan} onClick={() => handleCreatePlan(true)}>Proponer menú</ActionButton>}
                       </>}
                     </div>
                   </section>;
@@ -3493,9 +3494,9 @@ export default function WeekPage() {
                     <p className="dc2-empty-copy">El {dayTitlePrimary.toLowerCase()} está libre. Elige algo rico y queda hecho.</p>
                     {canShowAssignCta ? <div className="dc2-empty-actions">
                       <div className="lf-entry">
-                      <button type="button" className="dc2-empty-cta" data-tour-id="planning-add-dish"
-                        onClick={() => handleAssignCta(day, canEdit, isAssigned)}>{selectedMealType==="dinner"?"＋ Añadir plato":"＋ Escribir o buscar un plato"}</button>
-                      {selectedMealType==="dinner" && <button className="dc2-empty-cta" onClick={()=>setLeftoverDay(day)}><ContainerIcon/> Cenar sobras</button>}
+                      <ActionButton keepLayout variant="primary" type="button" className="dc2-empty-cta" data-tour-id="planning-add-dish"
+                        onClick={() => handleAssignCta(day, canEdit, isAssigned)}>{selectedMealType==="dinner"?"＋ Añadir plato":"＋ Escribir o buscar un plato"}</ActionButton>
+                      {selectedMealType==="dinner" && <ActionButton keepLayout variant="primary" type="submit" className="dc2-empty-cta" onClick={()=>setLeftoverDay(day)}><ContainerIcon/> Cenar sobras</ActionButton>}
                       </div>
                       <div className="dc2-empty-secondary">
                         <button type="button" onClick={() => setAlternativeDate(dayKey)} disabled={randomDisabled} title="Ver sugerencias para este día"><BookOpen size={14} aria-hidden="true" /> Sugerencias para ti</button>
@@ -3576,23 +3577,23 @@ export default function WeekPage() {
                       </button>
                     </div>
                     <div className="dc2-actions">
-                      <button
+                      <ActionButton keepLayout variant="tint"
                         type="button"
                         className="dc2-btn dc2-btn-recipe"
                         onClick={event => openDetail(event.currentTarget.closest(".kitchen-day-card"), () => setRecipeModal({ dish: mainDish, servings: attendeeCount || null, contextLabel: `${dayTitlePrimary || formattedDayLabel}, ${dayMealType(day) === "dinner" ? "cena" : "comida"}` }))}
                         aria-label="Ver receta e ingredientes"
                       >
                         <BookIcon /> <span>Ver receta</span>
-                      </button>
+                      </ActionButton>
                       {canEdit ? (
-                        <button
+                        <ActionButton keepLayout variant="secondary"
                           type="button"
                           className="dc2-btn dc2-btn-edit"
                           onClick={() => setAlternativeDate(dayKey)}
                           aria-label="Cambiar plato"
                         >
                           <EditIcon /> <span>Cambiar plato</span>
-                        </button>
+                        </ActionButton>
                       ) : null}
                     </div>
                     </div>
@@ -3863,28 +3864,28 @@ export default function WeekPage() {
                       <SaveIcon /> <span>Guardar</span>
                     </button>
                     <div className="dc2-edit-secondary-row">
-                      <button
+                      <ActionButton keepLayout variant="primary"
                         type="button"
                         className="dc2-edit-btn"
                         onClick={() => stopEditingDay(dayKey)}
                         aria-label="Cancelar edición"
                       >
                         <CloseIcon /> <span>Cancelar</span>
-                      </button>
+                      </ActionButton>
                       {isOwnerAdmin ? (
-                        <button
+                        <ActionButton keepLayout variant="primary"
                           type="button"
                           className="dc2-edit-btn"
                           onClick={() => requestMoveDayAssignment(day)}
                           aria-label="Mover a otro día"
                         >
                           <SwapIcon /> <span>Cambiar</span>
-                        </button>
+                        </ActionButton>
                       ) : null}
                       {canDeletePlanning ? (
                         <>
                           <div className="dc2-edit-divider" aria-hidden="true" />
-                          <button
+                          <ActionButton keepLayout variant="destructive"
                             type="button"
                             className="dc2-edit-btn is-danger"
                             onClick={() => requestRemoveDayAssignment(day)}
@@ -3892,7 +3893,7 @@ export default function WeekPage() {
                             title="Eliminar plato de la planificación"
                           >
                             <TrashIcon />
-                          </button>
+                          </ActionButton>
                         </>
                       ) : null}
                     </div>
@@ -4121,23 +4122,23 @@ export default function WeekPage() {
               </div>
             )}
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={closeAttendeeDialog}
                 disabled={attendeeDialogBusy}
               >
                 {attendeeDialogEditable ? "Cancelar" : "Cerrar"}
-              </button>
+              </ActionButton>
               {attendeeDialogEditable ? (
-                <button
+                <ActionButton keepLayout variant="primary" loading={attendeeDialogBusy}
                   type="button"
                   className="kitchen-button"
                   onClick={saveAttendeeDialog}
                   disabled={attendeeDialogBusy}
                 >
                   {attendeeDialogBusy ? "Guardando..." : "Guardar"}
-                </button>
+                </ActionButton>
               ) : null}
             </div>
           </div>
@@ -4270,13 +4271,13 @@ export default function WeekPage() {
               )}
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={() => setCatalogPickerOpen(false)}
               >
                 Cancelar
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -4319,22 +4320,22 @@ export default function WeekPage() {
               </select>
             </label>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={closeMoveDialog}
                 disabled={moveDialogBusy}
               >
                 Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton keepLayout variant="primary" loading={moveDialogBusy}
                 type="button"
                 className="kitchen-button"
                 onClick={confirmMoveDialog}
                 disabled={moveDialogBusy || !moveTargetByDay[moveDialogDay]}
               >
                 {moveDialogBusy ? "Moviendo..." : "Mover"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -4365,22 +4366,22 @@ export default function WeekPage() {
               </p>
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={() => setWeekDeleteConfirmOpen(false)}
                 disabled={weekDeleteBusy}
               >
                 Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton keepLayout variant="destructive" loading={weekDeleteBusy}
                 type="button"
                 className="kitchen-button kitchen-week-delete-confirm"
                 onClick={handleConfirmWeekDelete}
                 disabled={weekDeleteBusy}
               >
                 {weekDeleteBusy ? "Borrando..." : "Borrar semana"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -4419,22 +4420,22 @@ export default function WeekPage() {
               <OriginSelect label="Día de destino" placeholder="Seleccionar día" value={swapTargetDate} onChange={setSwapTargetDate} disabled={swapBusy} options={visibleDays.filter(item => item?.date?.slice(0,10) !== swapDialogDay && !pastLocked(item.date.slice(0,10))).map(item => ({value:item.date.slice(0,10),label:formatDateLabel(item.date)}))}/>
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={closeSwapDialog}
                 disabled={swapBusy}
               >
                 Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton keepLayout variant="primary" loading={swapBusy}
                 type="button"
                 className="kitchen-button"
                 onClick={confirmSwapDay}
                 disabled={swapBusy || !swapTargetDate}
               >
                 {swapBusy ? "Intercambiando..." : "Intercambiar"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -4457,15 +4458,15 @@ export default function WeekPage() {
               </p>
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={closeDeleteDialog}
                 disabled={deleteBusy}
               >
                 Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton keepLayout variant="destructive" loading={deleteBusy}
                 type="button"
                 className={`kitchen-button ${isOptionalWeekendDayKey(deleteDialogDay, weekStart) ? "danger" : ""}`}
                 onClick={confirmRemoveDayAssignment}
@@ -4476,7 +4477,7 @@ export default function WeekPage() {
                   : isOptionalWeekendDayKey(deleteDialogDay, weekStart)
                     ? "Eliminar dia"
                     : "Eliminar"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>

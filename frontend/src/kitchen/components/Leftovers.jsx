@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useEffect, useState } from "react";
 import { Check, Snowflake } from "lucide-react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
@@ -35,8 +36,8 @@ export function LeftoverBody({day,change,remove,busy}) {
       {leftoverPortion && <span>{portions[leftoverPortion]}</span>}
     </div>
     {change && <div className="dc2-actions">
-      <button className="dc2-btn dc2-btn-recipe" disabled={busy} onClick={change}>Cambiar</button>
-      <button className="dc2-btn dc2-btn-edit" disabled={busy} onClick={remove}>Quitar sobras</button>
+      <ActionButton keepLayout variant="tint" type="submit" className="dc2-btn dc2-btn-recipe" disabled={busy} onClick={change}>Cambiar</ActionButton>
+      <ActionButton keepLayout variant="secondary" type="submit" className="dc2-btn dc2-btn-edit" disabled={busy} onClick={remove}>Quitar sobras</ActionButton>
     </div>}
   </>;
 }

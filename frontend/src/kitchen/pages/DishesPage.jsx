@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import { useDetailMotion } from "../hooks/useDetailMotion.js";
 import { useRememberedView } from "../weekContext.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
@@ -1181,7 +1182,7 @@ export default function DishesPage() {
             </button>
             {!isIngredientsTab && <button type="button" className="lf-favorite" aria-label="Mostrar solo favoritos" title="Solo favoritos" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(value => !value)}>{narrowHeader ? <><Heart size={16} /> Solo favoritos</> : favoritesOnly ? "♥" : "♡"}</button>}
             </HeaderMore>
-            <button
+            <ActionButton keepLayout variant="tint"
               type="button"
               className="phdr-cta-btn"
               data-tour-id="kitchen-create"
@@ -1189,7 +1190,7 @@ export default function DishesPage() {
               aria-label={headerActionLabel}
             >
               <Plus size={narrowHeader ? 16 : 20} />{narrowHeader && headerActionLabel}
-            </button>
+            </ActionButton>
           </div>
 
           {/* Dinner gate banner */}
@@ -1437,7 +1438,7 @@ export default function DishesPage() {
                   {/* footer: main actions + kebab */}
                   <div className="dfc-footer">
                     {!isDiodGlobalMode ? (
-                      <button
+                      <ActionButton keepLayout variant="tint"
                         type="button"
                         className="dfc-btn dfc-btn--schedule"
                         onClick={() => openAssignModal(dish)}
@@ -1445,9 +1446,9 @@ export default function DishesPage() {
                       >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                         Programar
-                      </button>
+                      </ActionButton>
                     ) : null}
-                    <button
+                    <ActionButton keepLayout variant="primary"
                       type="button"
                       className="dfc-btn dfc-btn--cook"
                       data-tour-id="dish-cook"
@@ -1456,7 +1457,7 @@ export default function DishesPage() {
                     >
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                       Cocinar ahora
-                    </button>
+                    </ActionButton>
                     {/* kebab menu */}
                     <div className="dfc-menu-wrap" onPointerDown={(e) => e.stopPropagation()}>
                       <button
@@ -1515,8 +1516,8 @@ export default function DishesPage() {
                         {ingredientLines.length ? <ul>{ingredientLines.map(item => <li key={item.key}>{item.label}</li>)}</ul> : <p>Aún no hay ingredientes.</p>}
                       </section>
                       <div className="dfc-back-actions">
-                        <button type="button" data-flip-return className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</button>
-                        {hasRecipe ? <button type="button" className="kitchen-button" onClick={event => openDetail(event.currentTarget.closest(".dfc-card"), () => setRecipeModalDish(dish))}>Ver receta</button> : null}
+                        <ActionButton keepLayout variant="secondary" type="button" data-flip-return className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</ActionButton>
+                        {hasRecipe ? <ActionButton keepLayout variant="tint" type="button" className="kitchen-button" onClick={event => openDetail(event.currentTarget.closest(".dfc-card"), () => setRecipeModalDish(dish))}>Ver receta</ActionButton> : null}
                       </div>
                     </div>
                   </div>
@@ -1700,7 +1701,7 @@ export default function DishesPage() {
               </div>
               {assignWeekData.status === "loading" && <p role="status">Comprobando días disponibles…</p>}
               {assignWeekData.status === "error" && <div role="alert">
-                No se pudo comprobar la semana. <button className="kitchen-button secondary" type="button" onClick={() => setAssignRetry(n => n + 1)}>Reintentar</button>
+                No se pudo comprobar la semana. <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={() => setAssignRetry(n => n + 1)}>Reintentar</ActionButton>
               </div>}
               <div className="kitchen-assign-days" role="group" aria-label="Selecciona el día">
                 {assignDays.map((day) => {
@@ -1737,12 +1738,12 @@ export default function DishesPage() {
               </div>
             </div>
             <div className="kitchen-modal-actions">
-              <button className="kitchen-button" type="button" onClick={confirmAssign} disabled={!assignDate || assignWeekData.status !== "ready" || assignWeekData.occupied[assignDate]}>
+              <ActionButton keepLayout variant="primary" className="kitchen-button" type="button" onClick={confirmAssign} disabled={!assignDate || assignWeekData.status !== "ready" || assignWeekData.occupied[assignDate]}>
                 Confirmar día
-              </button>
-              <button className="kitchen-button secondary" type="button" onClick={closeAssignModal}>
+              </ActionButton>
+              <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={closeAssignModal}>
                 Cancelar
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -1765,22 +1766,22 @@ export default function DishesPage() {
               </div>
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button ghost"
                 onClick={closeRevertDishModal}
                 disabled={revertDishModal.reverting}
               >
                 Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton keepLayout variant="primary"
                 type="button"
                 className="kitchen-button"
                 onClick={confirmRevertDish}
                 disabled={revertDishModal.reverting}
               >
                 {revertDishModal.reverting ? "Restaurando..." : "Volver al original"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -1803,14 +1804,14 @@ export default function DishesPage() {
               </div>
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button ghost"
                 onClick={() => setDeleteDishModal({ open: false, dish: null, deleting: false })}
                 disabled={deleteDishModal.deleting}
               >
                 Cancelar
-              </button>
+              </ActionButton>
               <HoldConfirm busy={deleteDishModal.deleting} confirm={confirmDeleteDish} />
             </div>
           </div>

@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -472,12 +473,12 @@ export default function DishModal({
                     {recipeSaved ? <div className="kitchen-alert success" style={{ marginTop: 8 }}>Elaboración guardada.</div> : null}
                     <div className="recipe-save-bar">
                       <div style={{ display: "flex", gap: 8 }}>
-                          <button type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving || saving}>
+                          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving || saving}>
                             {recipeSaving || saving ? "Guardando..." : editingId ? "Guardar elaboración" : "Guardar plato y elaboración"}
-                          </button>
-                          <button type="button" className="kitchen-button ghost" onClick={() => setRecipeEditing(false)} disabled={!persistedRecipeHasContent}>
+                          </ActionButton>
+                          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button ghost" onClick={() => setRecipeEditing(false)} disabled={!persistedRecipeHasContent}>
                             Cancelar
-                          </button>
+                          </ActionButton>
                         </div>
                     </div>
                   </>
@@ -499,21 +500,21 @@ export default function DishModal({
                     {recipeSaved ? <div className="kitchen-alert success" style={{ marginTop: 8 }}>Elaboración guardada.</div> : null}
                     <div className="recipe-save-bar">
                       {isPro ? (
-                        <button type="button" className="kitchen-button secondary" onClick={() => setRecipeEditing(true)}>
+                        <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setRecipeEditing(true)}>
                           Editar elaboración
-                        </button>
+                        </ActionButton>
                       ) : (
                         <div className="dish-recipe-lock-bar">
                           <ProBadge />
                           <span>Edición disponible en Pro y Premium</span>
-                          <button
+                          <ActionButton keepLayout variant="secondary"
                             type="button"
                             className="kitchen-button ghost"
                             style={{ marginLeft: "auto", fontSize: "0.79rem" }}
                             onClick={() => navigate(`/kitchen/upgrade?from=recipe`)}
                           >
                             Mejorar plan
-                          </button>
+                          </ActionButton>
                         </div>
                       )}
                     </div>
@@ -540,9 +541,9 @@ export default function DishModal({
                 {recipeError ? <div className="kitchen-alert error" style={{ marginTop: 8 }}>{recipeError}</div> : null}
                 {recipeSaved ? <div className="kitchen-alert success" style={{ marginTop: 8 }}>Elaboración guardada.</div> : null}
                 <div className="recipe-save-bar">
-                    <button type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving || saving}>
+                    <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving || saving}>
                       {recipeSaving || saving ? "Guardando..." : editingId ? "Guardar elaboración" : "Guardar plato y elaboración"}
-                    </button>
+                    </ActionButton>
                 </div>
               </>
             ) : (
@@ -699,11 +700,11 @@ export default function DishModal({
             {isCreatingIngredient ? (
               <div className="kitchen-inline-warning">Termina de crear el ingrediente para guardar el plato.</div>
             ) : (
-              <button className="kitchen-button" type="submit" data-tour-id="dish-save" disabled={saving}>
+              <ActionButton keepLayout variant="primary" loading={saving} className="kitchen-button" type="submit" data-tour-id="dish-save" disabled={saving}>
                 {saving ? "Guardando..." : "Guardar"}
-              </button>
+              </ActionButton>
             )}
-            <button className="kitchen-button ghost" type="button" disabled={saving} onClick={resetAndClose}>Cancelar</button>
+            <ActionButton keepLayout variant="secondary" className="kitchen-button ghost" type="button" disabled={saving} onClick={resetAndClose}>Cancelar</ActionButton>
           </div>
         </form>
       </div>
