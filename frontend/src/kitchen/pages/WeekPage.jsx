@@ -468,6 +468,7 @@ export default function WeekPage() {
   const hasInitializedRef = useRef(false);
   const pendingJumpToCurrentRef = useRef(false);
   const pendingMobileWeekDay = useRef(null);
+  const pendingMobileDayTap = useRef(null);
   const mobileWeekAnchor = useRef(null);
   const mobileWeekArrival = useRef(null);
   const mobileUrlWeek = useRef(null);
@@ -1119,14 +1120,23 @@ export default function WeekPage() {
   useLayoutEffect(() => {
     if (!narrowHeader || !visibleDays.length) return;
     const pending = pendingMobileWeekDay.current;
-    if (pending) {
-      if (mondayOf(visibleDays[0]?.date?.slice(0, 10)) !== pending.week) return;
-      const target = pending.last ? visibleDays.at(-1) : visibleDays[0];
+    const tap = pendingMobileDayTap.current;
+    if (pending || tap?.week === weekStart) {
+      if (pending && mondayOf(visibleDays[0]?.date?.slice(0, 10)) !== pending.week) return;
+      const target = pending
+        ? (pending.last ? visibleDays.at(-1) : visibleDays[0])
+        : visibleDays.find(day => day.date?.slice(0, 10) === tap.key);
+      if (!target) {
+        pendingMobileDayTap.current = null;
+        if (mobileWeekAnchor.current === tap) mobileWeekAnchor.current = null;
+        return;
+      }
       const key = target.date.slice(0, 10);
       pendingMobileWeekDay.current = null;
+      pendingMobileDayTap.current = null;
       selectedDayRef.current = key;
       setSelectedDay(key);
-      setActiveIndex(pending.last ? visibleDays.length - 1 : 0);
+      setActiveIndex(visibleDays.indexOf(target));
       const element = carouselRef.current;
       const targetNode = dayRefs.current.get(key);
       const firstNode = dayRefs.current.get(visibleDays[0].date.slice(0, 10));
@@ -1153,7 +1163,7 @@ export default function WeekPage() {
         scrollCarouselToDay(key, "instant");
       }
     }
-  }, [narrowHeader, visibleDays, weekStart, scrollCarouselToDay]);
+  }, [narrowHeader, visibleDays, weekStart, selectedDay, scrollCarouselToDay]);
 
   useEffect(() => {
     if (!visibleDays.length) return;
@@ -2346,6 +2356,7 @@ export default function WeekPage() {
         ? (last === true ? nextDays.at(-1) : nextDays[0]).date.slice(0, 10)
         : addDaysToISO(next, last === true ? (weekendsEnabledByDefault ? 6 : 4) : 0);
       // Discard the in-flight response from the previous selection immediately.
+      pendingMobileDayTap.current = null;
       loadRequestSeqRef.current += 1;
       weekStartRef.current = next;
       mobileUrlWeek.current = next;
@@ -2587,6 +2598,16 @@ export default function WeekPage() {
       closeDayAssignmentState(assigningDayKey);
     }
     const targetIndex = dayKeys.indexOf(dayKey);
+    if (narrowHeader && targetIndex >= 0 && dayKey !== selectedDay) {
+      const tap = { week: weekStart, key: dayKey };
+      pendingMobileDayTap.current = tap;
+      mobileWeekAnchor.current = tap;
+      selectedDayRef.current = dayKey;
+      setSelectedDay(dayKey);
+      setActiveIndex(targetIndex);
+      if (!keepTabFocus) dayRefs.current.get(dayKey)?.focus?.({ preventScroll: true });
+      return;
+    }
     setSelectedDay(dayKey);
     if (targetIndex >= 0) {
       setActiveIndex(targetIndex);
