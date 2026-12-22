@@ -2,33 +2,26 @@ import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
 const parts = [
+  [null, null],
   [".dc2-dish-hero,.dfc-initial,.pk2-cover-img,.pk2-cover-initial", ".rc-title-row > .category-thumbnail,.pk2-modal-cover .pk2-cover-img,.pk2-modal-cover .pk2-cover-initial"],
   [".dc2-dish-name,.dfc-name,.pk2-title", ".rc-title-row h2,.pk2-modal-title"]
 ];
-const names = ["detail-art", "detail-title"];
+const names = ["detail-card", "detail-art", "detail-title"];
 const motionOff = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function useDetailMotion() {
-  const origin = useRef(null);
   const running = useRef(null);
   useEffect(() => () => running.current?.stop(), []);
 
-  function transition(card, update, opening) {
+  function openDetail(source, update) {
     running.current?.stop();
-    if (opening) origin.current = card;
-    const source = origin.current;
     const detail = () => document.querySelector(".rc-dialog,.pk2-modal");
     const layer = () => document.querySelector(".rc-shade,.pk2-modal-overlay");
     if (motionOff() || !source?.isConnected) { update(); return; }
     if (!document.startViewTransition) {
-      if (opening) {
-        flushSync(update);
-        layer()?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
-      } else {
-        const fade = layer()?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 });
-        if (fade) { fade.onfinish = update; running.current = { stop: () => fade.cancel() }; }
-        else update();
-      }
+      flushSync(update);
+      const fade = layer()?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
+      if (fade) running.current = { stop: () => fade.cancel() };
       return;
     }
     const root = document.documentElement;
@@ -41,13 +34,14 @@ export function useDetailMotion() {
     }
     function endpoints(inDetail) {
       return parts.map(([from,to], i) => {
+        if (i === 0) return inDetail ? detail() : source;
         if (inDetail) return detail()?.querySelector(to);
         const back = source.querySelector('.lf-flip-back[aria-hidden="false"]');
-        if (back && i === 1) return back.querySelector("h3,h4") || source.querySelector(from);
+        if (back && i === 2) return back.querySelector("h3,h4") || source.querySelector(from);
         return source.querySelector(from);
       });
     }
-    const from = endpoints(!opening);
+    const from = endpoints(false);
     const rects = from.map(el => el?.getBoundingClientRect());
     root.classList.add("lf-detail-motion");
     from.forEach((el,i) => set(el, "view-transition-name", names[i]));
@@ -56,7 +50,7 @@ export function useDetailMotion() {
       if (!active) return;
       from.forEach(el => set(el, "view-transition-name", "none"));
       flushSync(update);
-      const to = endpoints(opening);
+      const to = endpoints(true);
       to.forEach((el,i) => {
         if (!el) return;
         set(el, "view-transition-name", names[i]);
@@ -65,7 +59,7 @@ export function useDetailMotion() {
         set(root, "--" + names[i] + "-from", `translate(${start.x}px,${start.y}px) scale(${start.width/end.width},${start.height/end.height})`);
         set(root, "--" + names[i] + "-to", `translate(${end.x}px,${end.y}px)`);
       });
-      if (opening) from.forEach(el => set(el, "visibility", "hidden"));
+      set(source, "visibility", "hidden");
     });
     function clean() {
       if (!active) return;
@@ -78,7 +72,10 @@ export function useDetailMotion() {
     vt.finished.then(clean, clean);
   }
   return {
-    openDetail: (source, update) => transition(source, update, true),
-    closeDetail: update => transition(origin.current, update, false)
+    openDetail,
+    closeDetail(update) {
+      running.current?.stop();
+      update();
+    }
   };
 }

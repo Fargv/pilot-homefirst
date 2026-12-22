@@ -3504,7 +3504,7 @@ export default function WeekPage() {
                     <div className="dc2-flip-inner">
                     <div className="dc2-flip-face dc2-flip-front" inert={previewDate === dayKey ? "" : undefined}>
                     {cardHeader}
-                    <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={() => setPreviewDate(current => current === dayKey ? null : dayKey)} onKeyDown={event => { if (narrowHeader && event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
+                    <div className="dc2-dish" role="button" tabIndex={0} aria-label="Girar tarjeta para ver ingredientes" onClick={() => setPreviewDate(current => current === dayKey ? null : dayKey)} onKeyDown={event => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewDate(current => current === dayKey ? null : dayKey); } }}>
                       <div className="dc2-dish-hero">
                         {!narrowHeader && dishPhoto ? <img src={dishPhoto} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
                         <span className="dc2-dish-fallback" aria-hidden={dishPhoto ? "true" : undefined}>{narrowHeader ? <CategoryThumbnail category={dishCategory || mainDish?.dishCategoryId} item={mainDish} /> : dishEmoji || (displayDishName || "?").slice(0, 1).toLocaleUpperCase("es-ES")}</span>
@@ -3563,10 +3563,8 @@ export default function WeekPage() {
                         </div>
                       ) : null}
                       <button className="dc2-ingredients-toggle" type="button" aria-expanded={previewDate === dayKey}
-                        onClick={event => { if (narrowHeader) event.stopPropagation(); setPreviewDate(prev => prev === dayKey ? null : dayKey); }}>
-                        {narrowHeader ? <><RotateCw size={15} aria-hidden="true" /><span>Ingredientes</span></> : <>
-                          <span>Ingredientes ({recipeIngredients.length})</span><span className="dc2-turn-label">Girar <RotateCw size={14} aria-hidden="true" /></span>
-                        </>}
+                        onClick={event => { event.stopPropagation(); setPreviewDate(prev => prev === dayKey ? null : dayKey); }}>
+                        <RotateCw size={15} aria-hidden="true" /><span>Ingredientes</span>
                       </button>
                     </div>
                     <div className="dc2-actions">
@@ -4489,6 +4487,7 @@ export default function WeekPage() {
       {recipeModal ? (
         <RecipeModal
           dish={recipeModal.dish}
+          showIngredients={false}
           targetServings={recipeModal.servings}
           contextLabel={recipeModal.contextLabel}
           onClose={() => closeDetail(() => setRecipeModal(null))}

@@ -2,13 +2,23 @@
 .kitchen-container.lf-section-frame { animation:none; }
 .lf-detail-motion { view-transition-name:none; }
 .lf-detail-motion::view-transition { pointer-events:none; }
+.lf-detail-motion::view-transition-group(detail-card),
 .lf-detail-motion::view-transition-group(detail-art),
 .lf-detail-motion::view-transition-group(detail-title) {
   transform-origin:0 0;
-  animation-duration:300ms; animation-timing-function:cubic-bezier(.22,.74,.24,1);
+  animation-duration:340ms; animation-timing-function:cubic-bezier(.22,.74,.24,1);
 }
 .lf-detail-motion::view-transition-group(detail-art) { animation-name:lf-travel-art; }
 .lf-detail-motion::view-transition-group(detail-title) { animation-name:lf-travel-title; }
+.lf-detail-motion::view-transition-group(detail-card) { animation-name:lf-open-card; z-index:0; }
+.lf-detail-motion::view-transition-group(detail-art),
+.lf-detail-motion::view-transition-group(detail-title) { z-index:1; }
+.lf-detail-motion::view-transition-image-pair(detail-card) { overflow:hidden; border-radius:18px; }
+.lf-detail-motion::view-transition-old(detail-card) { animation:lf-card-out 130ms ease-out both; }
+.lf-detail-motion::view-transition-new(detail-card) { animation:lf-card-in 230ms 65ms ease-out both; }
+@keyframes lf-open-card { from { transform:var(--detail-card-from); } to { transform:var(--detail-card-to); } }
+@keyframes lf-card-out { to { opacity:0; } }
+@keyframes lf-card-in { from { opacity:0; } }
 @keyframes lf-travel-art { from { transform:var(--detail-art-from); } to { transform:var(--detail-art-to); } }
 @keyframes lf-travel-title { from { transform:var(--detail-title-from); } to { transform:var(--detail-title-to); } }
 .lf-detail-motion::view-transition-old(detail-title) { animation:none; opacity:0; }

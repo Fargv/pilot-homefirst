@@ -7,7 +7,7 @@ import { getInitialServings, getRecipeBaseServings, displayIngredientQuantity, s
 import { estimateTotalDuration, parseRecipeSteps } from "../utils/recipeStepParser.js";
 import { emitOnboardingEvent, ONBOARDING_EVENTS } from "./tour/guidedOnboardingEvents.js";
 
-export default function RecipeModal({ dish, targetServings = null, contextLabel = "", onClose }) {
+export default function RecipeModal({ dish, targetServings = null, contextLabel = "", showIngredients = true, onClose }) {
   const { startSession } = useCookingSession();
   const recipe = dish?.recipe || {};
   const base = getRecipeBaseServings(dish);
@@ -29,8 +29,10 @@ export default function RecipeModal({ dish, targetServings = null, contextLabel 
       </header>
       <div className="rc-scroll">
         <div className="rc-people"><strong>Para {people} {people===1?"persona":"personas"}</strong><div><button className="rc-icon" disabled={people<=1} onClick={()=>change(people-1)} aria-label="Menos personas"><Minus/></button><strong>{people}</strong><button className="rc-icon" onClick={()=>change(people+1)} aria-label="Más personas"><Plus/></button></div></div>
+        {showIngredients && <>
         <h3 className="rc-section"><Basket/> Ingredientes</h3>
         <ul className="rc-ingredients">{ingredients.map((ing,i)=><li key={i}><span>{ing.name}</span><strong>{displayIngredientQuantity(ing,base,people)}</strong></li>)}</ul>
+        </>}
         <h3 className="rc-section"><ListOrdered/> Elaboración</h3>
         {steps.length? <ol className="rc-steps">{steps.map((step,i)=><li key={i}><span className="rc-step-number">{i+1}</span><div><strong>{step.title||`Paso ${i+1}`}</strong><p>{stepText(step,ingredients,base,people)}</p>{step.detectedTimers?.map((t,j)=><small key={j}><Clock size={14}/>{t.label} · {Math.round(t.durationSec/60*10)/10} min</small>)}</div></li>)}</ol>:<p className="kitchen-muted">Este plato todavía no tiene elaboración guardada.</p>}
       </div>
