@@ -1,0 +1,42 @@
+.wdp-date-btn .wdp-date-label .plan-cal-chevron { display:inline-block; width:13px; height:13px; margin-inline-start:5px; vertical-align:middle; opacity:.65; }
+.plan-cal-layer { position:fixed; inset:0; z-index:10000; --cal-bg:#fff; --cal-ink:#19212d; --cal-muted:#626e80; --cal-well:#eff1f5; --cal-blue:#2759d6; --cal-tint:#e9efff; color:var(--cal-ink); font-family:system-ui,sans-serif; }
+[data-theme=dark] .plan-cal-layer { --cal-bg:#191e27; --cal-ink:#f0f3f8; --cal-muted:#a6b0c1; --cal-well:#29303e; --cal-blue:#91b1ff; --cal-tint:#283854; color-scheme:dark; }
+.plan-cal-backdrop { position:absolute; inset:0; background:rgb(17 24 39 / .12); animation:cal-fade-in .2s both; }
+.plan-cal { box-sizing:border-box; position:absolute; top:var(--cal-top); left:var(--cal-left); width:384px; height:min(530px,calc(100dvh - var(--cal-top) - 12px)); padding:16px; border-radius:20px; background:var(--cal-bg); box-shadow:0 12px 40px rgb(10 20 40 / .18); display:flex; flex-direction:column; animation:cal-in .28s cubic-bezier(.18,.85,.3,1) both; --cal-offset:-6px; }
+.plan-cal-layer.closing .plan-cal { animation:cal-out .19s ease-in both; }
+.plan-cal-layer.closing .plan-cal-backdrop { animation:cal-fade-out .19s both; }
+.plan-cal button { border:0; cursor:pointer; font:inherit; color:inherit; }
+.plan-cal-head { display:flex; align-items:center; gap:8px; }
+.plan-cal-head h2 { font:700 19px/1.3 system-ui; margin:0 auto 0 0; color:inherit; }
+.plan-cal-head button { background:var(--cal-well); border-radius:100px; height:34px; display:grid; place-items:center; color:var(--cal-muted); }
+.plan-cal-head .plan-cal-today-btn { background:var(--cal-tint); color:var(--cal-blue); font-size:12px; padding:0 12px; }
+.plan-cal-close { width:34px; }
+.plan-cal p { font:400 13px/1.5 system-ui; color:var(--cal-muted); margin:8px 0 10px; }
+.plan-cal-labels,.plan-cal-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); align-items:center; text-align:center; }
+.plan-cal-labels { font:500 11px/30px system-ui; color:var(--cal-muted); }
+.plan-cal-scroll { position:relative; min-height:0; overflow:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:none; }
+.plan-cal-scroll h3 { margin:13px 0 3px; font:550 15px/1.6 system-ui; color:inherit; text-transform:capitalize; }
+.plan-cal-scroll h3 span { color:var(--cal-muted); font-weight:400; }
+.plan-cal .plan-cal-week { background:transparent; width:100%; padding:0; height:44px; border-radius:12px; font:500 14px/1 system-ui; transition:transform .12s; }
+.plan-cal-week:active { transform:scale(.987); }
+.plan-cal-week[aria-pressed=true] { background:var(--cal-tint); }
+.plan-cal-week[data-current=true] { box-shadow:inset 0 0 0 1.5px var(--cal-blue); }
+.plan-cal-cell { position:relative; display:grid; place-items:center; }
+.plan-cal-cell:nth-last-child(-n+2) { color:var(--cal-muted); }
+.plan-cal-cell span { display:grid; place-items:center; width:27px; height:27px; border-radius:50%; }
+.plan-cal-cell[data-today=true] span { background:#2759d6; color:white; }
+.plan-cal-cell[data-planned=true]::after { content:""; position:absolute; bottom:-4px; background:var(--cal-blue); width:4px; height:4px; border-radius:50%; }
+@keyframes cal-in { from { opacity:0; transform:translateY(var(--cal-offset)); } to { opacity:1; transform:none; } }
+@keyframes cal-out { to { opacity:0; transform:translateY(var(--cal-offset)); } }
+@keyframes cal-fade-in { from { opacity:0; } to { opacity:1; } }
+@keyframes cal-fade-out { to { opacity:0; } }
+@media (max-width:767px) {
+  .plan-cal-backdrop { background:rgb(17 24 39 / .27); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+  .plan-cal { inset:auto 0 0; width:100%; height:min(76dvh,720px); padding:12px 16px max(16px,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; --cal-offset:100%; animation-duration:.38s; animation-timing-function:cubic-bezier(.2,.88,.25,1.04); }
+  .plan-cal::before { content:""; flex:none; width:38px; height:4px; margin:0 auto 12px; background:var(--cal-muted); opacity:.25; border-radius:4px; }
+  .plan-cal-layer.closing .plan-cal { animation-duration:.25s; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .plan-cal-layer .plan-cal,.plan-cal-layer.closing .plan-cal { --cal-offset:0px; animation-duration:.08s; }
+  .plan-cal-week:active { transform:none; }
+}

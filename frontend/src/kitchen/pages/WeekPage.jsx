@@ -2369,11 +2369,11 @@ export default function WeekPage() {
     return category;
   }, []);
 
-  const selectWeek = (value, last = false, fromGesture = false) => {
+  const selectWeek = (value, last = false, fromGesture = false, calendarJump = false) => {
     const next = normalizeWeekStart(value);
-    if (weekStart === next) return;
+    if (weekStart === next && !calendarJump) return;
     const narrow = window.matchMedia("(max-width: 767px)").matches;
-    pendingJumpToCurrentRef.current = !narrow && next === getMondayISO();
+    pendingJumpToCurrentRef.current = !calendarJump && !narrow && next === getMondayISO();
     if (narrow) {
       cancelDayTapMotion();
       const cached = queryClient.getQueryData(planningQuery(next, user).queryKey);
@@ -2384,7 +2384,7 @@ export default function WeekPage() {
         : addDaysToISO(next, last === true ? (weekendsEnabledByDefault ? 6 : 4) : 0);
       // Discard the in-flight response from the previous selection immediately.
       pendingMobileDayTap.current = null;
-      loadRequestSeqRef.current += 1;
+      if (weekStart !== next) loadRequestSeqRef.current += 1;
       weekStartRef.current = next;
       mobileUrlWeek.current = next;
       pendingMobileWeekDay.current = { week: next, last: last === true };
@@ -2402,11 +2402,19 @@ export default function WeekPage() {
         }
       } else {
         setWeekMotion(null);
-        setContentSlideClass(next > weekStart ? "slide-from-right" : "slide-from-left");
+        setContentSlideClass(calendarJump ? "" : next > weekStart ? "slide-from-right" : "slide-from-left");
       }
       navigator.vibrate?.(9);
     }
-    weekDirRef.current = next > weekStart ? "next" : "prev";
+    if (calendarJump && !narrow) {
+      if (weekStart !== next) loadRequestSeqRef.current += 1;
+      const cached = queryClient.getQueryData(planningQuery(next, user).queryKey);
+      if (weekStart !== next) setPlan(cached?.plan || null);
+      setSelectedDay(next);
+      setActiveIndex(0);
+      setContentSlideClass("");
+    }
+    weekDirRef.current = calendarJump ? null : next > weekStart ? "next" : "prev";
     const params = new URLSearchParams(searchParams);
     params.set("week", next);
     for (const key of ["date", "assignPlateId", "plateId", "assign", "mealType"]) params.delete(key);
@@ -3010,6 +3018,8 @@ export default function WeekPage() {
               secondaryRight={
                 <WeekDatePicker
                   weekCaption={isCurrentWeek ? "Semana actual" : weekStart > getMondayISO() ? "Semana siguiente" : "Semana anterior"}
+                  planningUser={user}
+                  onCalendarSelect={week => selectWeek(week, false, false, true)}
                   selectedWeek={weekStart}
                   onWeekChange={selectWeek}
                   className="kitchen-week-header-navigator"
