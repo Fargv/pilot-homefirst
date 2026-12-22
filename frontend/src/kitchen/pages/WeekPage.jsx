@@ -469,6 +469,15 @@ export default function WeekPage() {
   const pendingJumpToCurrentRef = useRef(false);
   const pendingMobileWeekDay = useRef(null);
   const pendingMobileDayTap = useRef(null);
+  const dayTapMotionRef = useRef(null);
+  const cancelDayTapMotion = useCallback(() => {
+    const motion = dayTapMotionRef.current;
+    dayTapMotionRef.current = null;
+    if (!motion) return;
+    clearTimeout(motion.timer);
+    motion.animations.forEach(animation => animation.cancel());
+  }, []);
+  useEffect(() => () => cancelDayTapMotion(), [cancelDayTapMotion]);
   const mobileWeekAnchor = useRef(null);
   const mobileWeekArrival = useRef(null);
   const mobileUrlWeek = useRef(null);
@@ -1159,11 +1168,28 @@ export default function WeekPage() {
           element.style.scrollBehavior = previousBehavior;
           if (mobileWeekAnchor.current === anchor) mobileWeekAnchor.current = null;
         });
+        if (!pending && tap?.motion && dayTapMotionRef.current === tap.motion) {
+          const motion = tap.motion;
+          motion.animations.forEach(animation => animation.cancel());
+          const selectedTab = weekControlsRef.current?.querySelector(".kitchen-weekday-tab.is-active");
+          const displacement = 44 * motion.direction;
+          motion.animations = [element.animate([
+            { transform: `translateX(${displacement}px) scale(.98)`, opacity: .35 },
+            { transform: "translateX(0) scale(1)", opacity: 1 }
+          ], { duration: 260, easing: "cubic-bezier(.22,.75,.3,1)" })];
+          if (selectedTab) motion.animations.push(selectedTab.animate([
+            { transform: `translateX(${6 * motion.direction}px)`, opacity: .7 },
+            { transform: "translateX(0)", opacity: 1 }
+          ], { duration: 200, easing: "cubic-bezier(.22,.75,.3,1)" }));
+          motion.timer = setTimeout(() => {
+            if (dayTapMotionRef.current === motion) cancelDayTapMotion();
+          }, 270);
+        }
       } else {
         scrollCarouselToDay(key, "instant");
       }
     }
-  }, [narrowHeader, visibleDays, weekStart, selectedDay, scrollCarouselToDay]);
+  }, [narrowHeader, visibleDays, weekStart, selectedDay, scrollCarouselToDay, cancelDayTapMotion]);
 
   useEffect(() => {
     if (!visibleDays.length) return;
@@ -2349,6 +2375,7 @@ export default function WeekPage() {
     const narrow = window.matchMedia("(max-width: 767px)").matches;
     pendingJumpToCurrentRef.current = !narrow && next === getMondayISO();
     if (narrow) {
+      cancelDayTapMotion();
       const cached = queryClient.getQueryData(planningQuery(next, user).queryKey);
       const nextPlan = cached?.plan || null;
       const nextDays = (nextPlan?.days || []).filter(day => dayMealType(day) === selectedMealType);
@@ -2406,6 +2433,7 @@ export default function WeekPage() {
     };
     const startGesture = event => {
       if (event.touches.length !== 1) return;
+      cancelDayTapMotion();
       returnAnimation?.cancel();
       resetElastic();
       const touch = event.touches[0];
@@ -2598,16 +2626,55 @@ export default function WeekPage() {
       closeDayAssignmentState(assigningDayKey);
     }
     const targetIndex = dayKeys.indexOf(dayKey);
-    if (narrowHeader && targetIndex >= 0 && dayKey !== selectedDay) {
-      const tap = { week: weekStart, key: dayKey };
-      pendingMobileDayTap.current = tap;
-      mobileWeekAnchor.current = tap;
-      selectedDayRef.current = dayKey;
-      setSelectedDay(dayKey);
-      setActiveIndex(targetIndex);
-      if (!keepTabFocus) dayRefs.current.get(dayKey)?.focus?.({ preventScroll: true });
+    if (narrowHeader && targetIndex >= 0) {
+      const currentCard = dayRefs.current.get(selectedDay);
+      const carousel = carouselRef.current;
+      const currentTab = weekControlsRef.current?.querySelector(".kitchen-weekday-tab.is-active");
+      const cardStyle = carousel ? getComputedStyle(carousel) : null;
+      const tabStyle = currentTab ? getComputedStyle(currentTab) : null;
+      const cardStart = cardStyle ? { transform: cardStyle.transform, opacity: cardStyle.opacity } : null;
+      const tabStart = tabStyle ? { transform: tabStyle.transform, opacity: tabStyle.opacity } : null;
+      cancelDayTapMotion();
+      const previousTap = pendingMobileDayTap.current;
+      pendingMobileDayTap.current = null;
+      if (mobileWeekAnchor.current === previousTap) mobileWeekAnchor.current = null;
+      if (dayKey === selectedDay) {
+        selectedDayRef.current = dayKey;
+        setSelectedDay(dayKey);
+        setActiveIndex(targetIndex);
+        scrollCarouselToDay(dayKey, "instant");
+        if (!keepTabFocus) dayRefs.current.get(dayKey)?.focus?.({ preventScroll: true });
+        return;
+      }
+      const commitTap = motion => {
+        if (weekStartRef.current !== weekStart || (motion && dayTapMotionRef.current !== motion)) return;
+        const tap = { week: weekStart, key: dayKey, motion };
+        pendingMobileDayTap.current = tap;
+        mobileWeekAnchor.current = tap;
+        selectedDayRef.current = dayKey;
+        setSelectedDay(dayKey);
+        setActiveIndex(targetIndex);
+        if (!keepTabFocus) dayRefs.current.get(dayKey)?.focus?.({ preventScroll: true });
+      };
+      if (!currentCard || !carousel || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        commitTap(null);
+      } else {
+        const direction = targetIndex > dayKeys.indexOf(selectedDay) ? 1 : -1;
+        const motion = { direction, animations: [], timer: null };
+        dayTapMotionRef.current = motion;
+        motion.animations.push(carousel.animate([
+          cardStart,
+          { transform: `translateX(${-direction * 36}px) scale(.98)`, opacity: .55 }
+        ], { duration: 100, easing: "ease-in", fill: "forwards" }));
+        if (currentTab) motion.animations.push(currentTab.animate([
+          tabStart,
+          { transform: `translateX(${-direction * 5}px)`, opacity: .75 }
+        ], { duration: 100, easing: "ease-in", fill: "forwards" }));
+        motion.timer = setTimeout(() => commitTap(motion), 100);
+      }
       return;
     }
+    if (narrowHeader) cancelDayTapMotion();
     setSelectedDay(dayKey);
     if (targetIndex >= 0) {
       setActiveIndex(targetIndex);
