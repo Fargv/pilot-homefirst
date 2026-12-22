@@ -1,5 +1,5 @@
+import { useDetailMotion } from "../hooks/useDetailMotion.js";
 import { useRememberedView } from "../weekContext.jsx";
-import Delayed from "../components/Delayed.jsx";
 import { localDay, mondayOf } from "../utils/calendar.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -176,6 +176,7 @@ export default function DishesPage() {
   const [deleteDishModal, setDeleteDishModal] = useState({ open: false, dish: null, deleting: false });
   const [revertDishModal, setRevertDishModal] = useState({ open: false, dish: null, reverting: false });
   const [dishInfoOpenId, setDishInfoOpenId] = useState(null);
+  const { openDetail, closeDetail } = useDetailMotion();
   const [recipeModalDish, setRecipeModalDish] = useState(null);
   const [flippedDishId, setFlippedDishId] = useState(null);
   const [flipHint] = useState(() => { try { return !localStorage.getItem("lf-recipe-flip-hint"); } catch { return false; } });
@@ -1109,7 +1110,7 @@ export default function DishesPage() {
   if (loading && !isIngredientsTab) {
     return (
       <KitchenLayout>
-        <Delayed><DishesPageSkeleton /></Delayed>
+        <DishesPageSkeleton />
       </KitchenLayout>
     );
   }
@@ -1450,7 +1451,7 @@ export default function DishesPage() {
                       type="button"
                       className="dfc-btn dfc-btn--cook"
                       data-tour-id="dish-cook"
-                      onClick={() => setRecipeModalDish(dish)}
+                      onClick={event => openDetail(event.currentTarget.closest(".dfc-card"), () => setRecipeModalDish(dish))}
                       aria-label={`Cocinar ${dish.name} ahora`}
                     >
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
@@ -1515,7 +1516,7 @@ export default function DishesPage() {
                       </section>
                       <div className="dfc-back-actions">
                         <button type="button" data-flip-return className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</button>
-                        {hasRecipe ? <button type="button" className="kitchen-button" onClick={() => setRecipeModalDish(dish)}>Ver receta</button> : null}
+                        {hasRecipe ? <button type="button" className="kitchen-button" onClick={event => openDetail(event.currentTarget.closest(".dfc-card"), () => setRecipeModalDish(dish))}>Ver receta</button> : null}
                       </div>
                     </div>
                   </div>
@@ -1533,7 +1534,7 @@ export default function DishesPage() {
 
 
       {recipeModalDish ? (
-        <RecipeModal dish={recipeModalDish} onClose={() => setRecipeModalDish(null)} />
+        <RecipeModal dish={recipeModalDish} onClose={() => closeDetail(() => setRecipeModalDish(null))} />
       ) : null}
       <DishModal
         isOpen={isModalOpen}

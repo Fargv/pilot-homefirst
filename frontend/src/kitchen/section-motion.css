@@ -1,0 +1,36 @@
+/* Keep the route frame live while only its content changes. */
+.kitchen-container.lf-section-frame { animation:none; }
+.lf-detail-motion { view-transition-name:none; }
+.lf-detail-motion::view-transition { pointer-events:none; }
+.lf-detail-motion::view-transition-group(detail-art),
+.lf-detail-motion::view-transition-group(detail-title) {
+  transform-origin:0 0;
+  animation-duration:300ms; animation-timing-function:cubic-bezier(.22,.74,.24,1);
+}
+.lf-detail-motion::view-transition-group(detail-art) { animation-name:lf-travel-art; }
+.lf-detail-motion::view-transition-group(detail-title) { animation-name:lf-travel-title; }
+@keyframes lf-travel-art { from { transform:var(--detail-art-from); } to { transform:var(--detail-art-to); } }
+@keyframes lf-travel-title { from { transform:var(--detail-title-from); } to { transform:var(--detail-title-to); } }
+.lf-detail-motion::view-transition-old(detail-title) { animation:none; opacity:0; }
+.lf-detail-motion::view-transition-new(detail-title) { animation:none; }
+:is(.rc-shade,.rc-dialog,.pk2-modal-overlay,.pk2-modal) { animation:none!important; }
+.rc-title-row > .category-thumbnail { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:12px; overflow:hidden; background:var(--surface-muted); color:var(--text-muted); }
+.rc-title-row > .category-thumbnail img { width:100%; height:100%; object-fit:cover; }
+.rc-title-row > div { flex:1; }
+.lf-focus-layer { display:contents; }
+.lf-focus-layer :is(.plan-shade,.kitchen-ui-sheet-backdrop) {
+  backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px);
+  animation:lf-focus-in 190ms ease-out both;
+}
+.lf-focus-layer :is(.plan-dialog,.kitchen-ui-sheet) { animation:lf-sheet-in 220ms cubic-bezier(.2,.8,.25,1) both; }
+.lf-focus-layer.leaving :is(.plan-shade,.kitchen-ui-sheet-backdrop) { animation:lf-focus-out 160ms ease-in both; }
+.lf-focus-layer.leaving :is(.plan-dialog,.kitchen-ui-sheet) { animation:lf-sheet-out 160ms ease-in both; }
+@keyframes lf-focus-in { from { opacity:0; } }
+@keyframes lf-focus-out { to { opacity:0; } }
+@keyframes lf-sheet-in { from { transform:translateY(14px); } }
+@keyframes lf-sheet-out { to { transform:translateY(12px); } }
+.plan-cal-layer .plan-cal-backdrop { backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+@media (prefers-reduced-motion:reduce) {
+  .lf-focus-layer :is(.plan-shade,.plan-dialog,.kitchen-ui-sheet,.kitchen-ui-sheet-backdrop),
+  .plan-cal-layer .plan-cal-backdrop,.plan-cal-layer .plan-cal { animation-duration:.001ms!important; }
+}

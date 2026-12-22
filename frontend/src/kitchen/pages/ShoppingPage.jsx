@@ -1,7 +1,6 @@
 import { useRememberedView } from "../weekContext.jsx";
 import { learnReceipt } from "../receiptLearning.js";
 import ReceiptReader from "../components/ReceiptReader.jsx";
-import Delayed from "../components/Delayed.jsx";
 import { deviceList, syncDeviceList } from "../offlineShopping.js";
 import { localDay, mondayOf as normalizeWeekStartInput } from "../utils/calendar.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1198,7 +1197,7 @@ function HouseholdShopping({ user }) {
   if (isInitialShoppingLoading) {
     return (
       <KitchenLayout>
-        <Delayed><ShoppingPageSkeleton /></Delayed>
+        <ShoppingPageSkeleton />
       </KitchenLayout>
     );
   }

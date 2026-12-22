@@ -1,3 +1,4 @@
+import CategoryThumbnail from "./CategoryThumbnail.jsx";
 import React, { useEffect, useState } from "react";
 import { ShoppingBasket as Basket, ChefHat, Clock, ListOrdered, Minus, Plus, X } from "lucide-react";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
@@ -23,7 +24,7 @@ export default function RecipeModal({ dish, targetServings = null, contextLabel 
   return <div className="kitchen-modal-backdrop rc-shade" onClick={onClose}>
     <section className="rc-dialog" ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Detalle de ${dish.name}`} onClick={e=>e.stopPropagation()}>
       <header className="rc-header">
-        <div className="rc-title-row"><div><h2>{dish.name}</h2><p>Elaboración del plato{contextLabel ? ` · ${contextLabel}` : ""}</p></div><button className="rc-icon" onClick={onClose} aria-label="Cerrar"><X/></button></div>
+        <div className="rc-title-row"><CategoryThumbnail category={dish.dishCategoryId} item={dish} /><div><h2>{dish.name}</h2><p>Elaboración del plato{contextLabel ? ` · ${contextLabel}` : ""}</p></div><button className="rc-icon" onClick={onClose} aria-label="Cerrar"><X/></button></div>
         <div className="rc-chips"><span><Basket/>{ingredients.length} ingredientes</span><span><ListOrdered/>{steps.length} pasos</span><span><Clock/>{sec>0 ? `Unos ${Math.ceil(sec/60)} min` : "Tiempo sin indicar"}</span></div>
       </header>
       <div className="rc-scroll">

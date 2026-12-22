@@ -1,3 +1,5 @@
+import FocusLayer from "../components/FocusLayer.jsx";
+import { useDetailMotion } from "../hooks/useDetailMotion.js";
 import Leftovers, { ContainerIcon, LeftoverBody, snapshot } from "../components/Leftovers.jsx";
 import { useRememberedView } from "../weekContext.jsx";
 import HoldToConfirm from "../components/ui/HoldToConfirm.jsx";
@@ -410,6 +412,7 @@ export default function WeekPage() {
   const [weekDeleteStatus, setWeekDeleteStatus] = useState(null);
   const weekMutationLock = useRef(false);
   const deleteDialogRef = useDialogFocus(weekDeleteConfirmOpen, () => { if (!weekDeleteBusy) setWeekDeleteConfirmOpen(false); });
+  const { openDetail, closeDetail } = useDetailMotion();
   const [recipeModal, setRecipeModal] = useState(null);
   const [weekendBusy, setWeekendBusy] = useState(false);
   const [randomizeMenuOpen, setRandomizeMenuOpen] = useState(false);
@@ -2619,7 +2622,7 @@ export default function WeekPage() {
   if (loading) {
     return (
       <KitchenLayout containerClassName={`kitchen-week-canvas ${selectedMealType === "dinner" ? "kitchen-dinner-canvas" : ""}`}>
-        <Delayed><WeekPageSkeleton showTabs /></Delayed>
+        <WeekPageSkeleton showTabs />
       </KitchenLayout>
     );
   }
@@ -3064,7 +3067,7 @@ export default function WeekPage() {
               {loadError ? <div role="alert" className="kitchen-inline-error">{loadError} <button type="button" className="kitchen-button secondary" onClick={() => loadData()}>Reintentar</button></div> : null}
           </div>
 
-            {narrowHeader && <ModalSheet open={Boolean(weekendPanelOpen)}
+            <FocusLayer>{narrowHeader && weekendPanelOpen && <ModalSheet open
               title={weekendPanelOpen === "remove" ? "Quitar fin de semana" : "Añadir fin de semana"}
               onClose={() => setWeekendPanelOpen(false)}>
               <div className="weekend-sheet-options">
@@ -3078,7 +3081,7 @@ export default function WeekPage() {
                 </>}
                 <button type="button" className="kitchen-button secondary" onClick={() => setWeekendPanelOpen(false)}>Cancelar</button>
               </div>
-            </ModalSheet>}
+            </ModalSheet>}</FocusLayer>
           <div className="kitchen-week-carousel" data-swipe-zone="carousel">
             {narrowHeader && weekMotion?.week === weekStart && (
               <span key={`week-notice-${weekMotion.week}`} className="week-crossing-pill" aria-hidden="true">
@@ -3570,7 +3573,7 @@ export default function WeekPage() {
                       <button
                         type="button"
                         className="dc2-btn dc2-btn-recipe"
-                        onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null, contextLabel: `${dayTitlePrimary || formattedDayLabel}, ${dayMealType(day) === "dinner" ? "cena" : "comida"}` })}
+                        onClick={event => openDetail(event.currentTarget.closest(".kitchen-day-card"), () => setRecipeModal({ dish: mainDish, servings: attendeeCount || null, contextLabel: `${dayTitlePrimary || formattedDayLabel}, ${dayMealType(day) === "dinner" ? "cena" : "comida"}` }))}
                         aria-label="Ver receta e ingredientes"
                       >
                         <BookIcon /> <span>Ver receta</span>
@@ -3597,7 +3600,7 @@ export default function WeekPage() {
                         </li>) : <li className="dc2-back-empty">No hay ingredientes guardados para este plato.</li>}
                       </ul>
                       <div className="dc2-back-actions">
-                        <button type="button" className="dc2-back-recipe" onClick={() => setRecipeModal({ dish: mainDish, servings: attendeeCount || null, contextLabel: `${dayTitlePrimary || formattedDayLabel}, ${dayMealType(day) === "dinner" ? "cena" : "comida"}` })}><BookIcon /> Ver receta</button>
+                        <button type="button" className="dc2-back-recipe" onClick={event => openDetail(event.currentTarget.closest(".kitchen-day-card"), () => setRecipeModal({ dish: mainDish, servings: attendeeCount || null, contextLabel: `${dayTitlePrimary || formattedDayLabel}, ${dayMealType(day) === "dinner" ? "cena" : "comida"}` }))}><BookIcon /> Ver receta</button>
                         
                       </div>
                     </div>
@@ -4380,7 +4383,7 @@ export default function WeekPage() {
         save={saveIngredientPolicy} resolve={resolveIngredientChoice} close={closeIngredientChoiceDialog} />}
       {leftoverDay && selectedMealType==="dinner" && <Leftovers week={weekStart} day={leftoverDay}
         close={()=>setLeftoverDay(null)} save={fields=>updateDay(leftoverDay,fields)} />}
-      {alternativeDay && (
+      <FocusLayer>{alternativeDay && (
         <DishAlternatives week={weekStart} day={alternativeDay} mealType={selectedMealType}
           leftovers={selectedMealType==="dinner" ? ()=>{setAlternativeDate(null);setPreviewDate(null);setLeftoverDay(alternativeDay);} : null}
           dishes={dishMap} close={() => setAlternativeDate(null)}
@@ -4391,7 +4394,7 @@ export default function WeekPage() {
             setPreviewDate(null);
             void applyMainDishSelection(alternativeDay, dish._id, dish.name, { closeOnSuccess: true });
           }} />
-      )}
+      )}</FocusLayer>
       {swapDialogDay ? (
         <div className="kitchen-modal-backdrop" role="presentation" onClick={closeSwapDialog}>
           <div
@@ -4488,7 +4491,7 @@ export default function WeekPage() {
           dish={recipeModal.dish}
           targetServings={recipeModal.servings}
           contextLabel={recipeModal.contextLabel}
-          onClose={() => setRecipeModal(null)}
+          onClose={() => closeDetail(() => setRecipeModal(null))}
         />
       ) : null}
     </KitchenLayout>

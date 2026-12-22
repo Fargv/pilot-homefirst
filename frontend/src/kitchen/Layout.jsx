@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Header from "./components/ui/Header";
 import BottomNav from "./components/ui/BottomNav";
 import { useAuth } from "./auth";
@@ -401,6 +401,8 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
     setUserMenuOpen(false);
   };
 
+  const { pathname } = useLocation();
+  const sectionFrame = navLinks.some(link => link.to === pathname);
   const onNavigate = () => {
     setUserMenuOpen(false);
   };
@@ -601,7 +603,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
       {betaProEvent && subscriptionsEnabled === true ? (
         <BetaProUnlockedModal onDismiss={dismissBetaProEvent} />
       ) : null}
-      <div className={`kitchen-container hf-page-enter ${containerClassName}`.trim()}>
+      <div className={`kitchen-container ${sectionFrame ? "lf-section-frame" : "hf-page-enter"} ${containerClassName}`.trim()}>
         {children}
       </div>
       <BottomNav links={bottomNavLinks} onNavigate={onNavigate} onPrefetch={prefetchRoute} />

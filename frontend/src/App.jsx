@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Route, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider, ClerkEnabledAuthProvider, isUserAuthenticated, useAuth } from "./kitchen/auth";
 import { buildReturnTo, storePostAuthRedirect } from "./kitchen/authRedirect.js";
 import { buildApiUrl } from "./kitchen/api.js";
@@ -10,7 +10,8 @@ import AdminLoginPage from "./kitchen/pages/AdminLoginPage.jsx";
 import BootstrapPage from "./kitchen/pages/BootstrapPage.jsx";
 import ClerkAuthPage from "./kitchen/pages/ClerkAuthPage.jsx";
 import ClerkOnboardingPage from "./kitchen/pages/ClerkOnboardingPage.jsx";
-import PageSkeleton from "./kitchen/components/PageSkeleton.jsx";
+import SectionRoutes from "./kitchen/components/SectionRoutes.jsx";
+import "./kitchen/section-motion.css";
 
 // Main screens are lazy chunks: faster first paint, browser caches each
 // route's code independently. Suspense shows PageSkeleton while loading.
@@ -136,8 +137,7 @@ function AppRoutes() {
       <ConsentGate>
       <PwaInstallPrompt />
       <BootstrapRedirect />
-      <React.Suspense fallback={<PageSkeleton />}>
-      <Routes>
+      <SectionRoutes>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/bootstrap" element={<BootstrapPage />} />
         <Route path="/sign-in/*" element={<ClerkAuthPage mode="sign-in" />} />
@@ -272,8 +272,7 @@ function AppRoutes() {
           )}
         />
         <Route path="*" element={<HomeRoute />} />
-      </Routes>
-      </React.Suspense>
+      </SectionRoutes>
       </ConsentGate>
       </GuidedTourProvider>
       </WeeklyChallengeProvider>

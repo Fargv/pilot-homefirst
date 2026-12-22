@@ -1,3 +1,4 @@
+import { useDetailMotion } from "../hooks/useDetailMotion.js";
 import { priceTable, publicPack } from "../utils/catalogDisplay.js";
 import { useNavigate } from "react-router-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -497,14 +498,14 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
   } else if (hasBitesPrice) {
     cta = { label: "Comprar Bites", className: "is-primary", onClick: () => onBuyBites(pack) };
   } else {
-    cta = { label: "Ver detalles", className: "is-owned", onClick: () => onOpenDetail(pack) };
+    cta = { label: "Ver detalles", className: "is-owned", onClick: event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card")) };
   }
 
   return (
     <article
       className="pk2-card hf-anim-rise"
       style={{ "--hf-anim-i": animIndex }}
-      onClick={() => onOpenDetail(pack)}
+      onClick={event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card"))}
     >
       <div
         className="pk2-cover"
@@ -539,7 +540,7 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
           </div>
         ) : null}
         <div className="pk2-cta-row" onClick={(event) => event.stopPropagation()}>
-          <button type="button" className="pk2-more" onClick={() => onOpenDetail(pack)} aria-label={`Ver platos de ${pack.title}`}>Ver platos</button>
+          <button type="button" className="pk2-more" onClick={event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card"))} aria-label={`Ver platos de ${pack.title}`}>Ver platos</button>
           <button
             type="button"
             className={`pk2-cta ${cta.className}`}
@@ -556,7 +557,7 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
 
 // ─── Pack detail modal ────────────────────────────────────────────────────────
 
-function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUninstall }) {
+function PackDetailModal({ pack, onClose, onAction, onBuyBites, onUninstall }) {
   const { entitlement } = pack;
   const [loading, setLoading] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
@@ -602,7 +603,7 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
 
   return (
     <div
-      className={`pk2-modal-overlay ${closing ? "is-closing" : ""}`}
+      className="pk2-modal-overlay"
       role="presentation"
       onClick={onClose}
     >
@@ -860,24 +861,13 @@ export default function CatalogPage() {
   const [bitesStoreOpen, setBitesStoreOpen] = useState(false);
   const [insufficientBitesPack, setInsufficientBitesPack] = useState(null);
   const [dietInstallModal, setDietInstallModal] = useState(null);
-  // Pack detail modal: presentation state only ({ packId, closing })
   const [packDetail, setPackDetail] = useState(null);
   // Robot selector: { pack, pendingPaymentMethod }
   const [robotSelector, setRobotSelector] = useState(null);
 
-  const openPackDetail = useCallback((pack) => {
-    setPackDetail({ packId: String(pack.id), closing: false });
-  }, []);
-
-  const closePackDetail = useCallback(() => {
-    setPackDetail((prev) => (prev && !prev.closing ? { ...prev, closing: true } : prev));
-  }, []);
-
-  useEffect(() => {
-    if (!packDetail?.closing) return undefined;
-    const timer = setTimeout(() => setPackDetail(null), 200);
-    return () => clearTimeout(timer);
-  }, [packDetail]);
+  const { openDetail, closeDetail } = useDetailMotion();
+  const openPackDetail = (pack, card) => openDetail(card, () => setPackDetail({ packId: String(pack.id) }));
+  const closePackDetail = () => closeDetail(() => setPackDetail(null));
   const [filterOpen, setFilterOpen] = useState(false);
   const [hideInstalled, setHideInstalled] = useState(false);
   const [priceFilter, setPriceFilter] = useState("all");
@@ -1278,7 +1268,6 @@ export default function CatalogPage() {
         return (
           <PackDetailModal
             pack={detailPack}
-            closing={packDetail.closing}
             onClose={closePackDetail}
             onAction={handlePackAction}
             onBuyBites={() => setBitesStoreOpen(true)}
