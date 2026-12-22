@@ -1,3 +1,4 @@
+import DayCardHeader from "../components/DayCardHeader.jsx";
 import FocusLayer from "../components/FocusLayer.jsx";
 import { useDetailMotion } from "../hooks/useDetailMotion.js";
 import Leftovers, { ContainerIcon, LeftoverBody, snapshot } from "../components/Leftovers.jsx";
@@ -3257,7 +3258,14 @@ export default function WeekPage() {
                   )
                   : false;
           const extrasOn = Boolean(extraIngredientsValue.length);
-          const cardHeader = (<div className="dc2-header">
+          const cardHeader = narrowHeader ? <DayCardHeader
+            label={formattedDayLabel} planned={isPlanned} cook={cookUser} members={users}
+            editable={canEdit || (!locked && isOwnerAdmin)} attendees={attendeeCount}
+            onCook={id => updateDay(day, { cookUserId: id }, { returnErrorObject: true })}
+            onAttendees={() => openAttendeeDialog(day, canManageAttendees)}
+            onMenu={event => openDayCardMenu(dayKey, event.currentTarget)}
+            menuOpen={dayCardMenu?.dayKey === dayKey}
+          /> : (<div className="dc2-header">
                 <div className="dc2-header-main">
                   <h3 className="dc2-day-name">
                     {!locked && isOwnerAdmin && isPlanned && !day.isLeftovers && !isEditing && (

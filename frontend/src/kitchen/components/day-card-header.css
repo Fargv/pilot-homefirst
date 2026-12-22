@@ -1,0 +1,23 @@
+@media(max-width:767px) {
+  .kitchen-week-days .dc2 .dc2-header.lf-day-header {
+    display:flex!important; flex-direction:column; justify-content:center;
+    padding:8px 16px!important; gap:0!important; min-height:82px; height:82px; box-sizing:border-box;
+  }
+  .lf-day-header-top { display:flex; align-items:center; gap:10px; width:100%; min-height:32px; }
+  .lf-day-header-top h3 { margin:0 auto 0 0; color:inherit; font:700 15px/1.3 system-ui; white-space:nowrap; }
+  .lf-day-seal { display:grid; place-items:center; flex:0 0 17px; height:17px; border:1px solid currentColor; border-radius:50%; opacity:.55; }
+  .lf-day-seal.planned { color:var(--hf-brand); opacity:1; }
+  .lf-day-header button { display:inline-flex; align-items:center; background:none!important; border:0!important; border-radius:0; padding:0; box-shadow:none!important; font:400 13px/1.3 system-ui; color:inherit; cursor:pointer; }
+  .lf-day-header .lf-day-menu { width:28px; height:32px; justify-content:flex-end; color:inherit; opacity:.65; }
+  .lf-day-header-values { display:flex; align-items:center; gap:10px; width:100%; min-height:32px; color:var(--text-secondary); }
+  .lf-day-header-values button { gap:4px; min-height:32px; color:inherit; }
+  .lf-day-header-values .lf-day-value { color:var(--text-primary); }
+  .lf-day-header-values button:disabled { cursor:default; opacity:1; }
+  .is-dinner-mode .lf-day-header-values { color:#b7c8e5; }
+  .is-dinner-mode .lf-day-header-values .lf-day-value { color:#edf2fc; }
+  .is-dinner-mode .lf-day-seal.planned { color:#b7ceff; }
+  .lf-day-cooks { display:grid; gap:4px; }
+  .lf-day-cooks button { text-align:left; padding:12px; background:var(--surface-muted); color:var(--text-primary); border:0; border-radius:10px; font:400 15px system-ui; }
+  .kitchen-modal-backdrop:has(.kitchen-attendee-modal) { align-items:flex-end; padding:0; backdrop-filter:blur(5px); }
+  .kitchen-attendee-modal { width:100%; max-height:80dvh; border-radius:22px 22px 0 0; margin:0; }
+}
