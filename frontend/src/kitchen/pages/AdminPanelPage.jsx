@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { apiRequest, buildApiUrl, getToken, getPlansAdminConfig, hasLegacyToken, savePlansAdminConfig } from "../api.js";
+import {
+  apiRequest,
+  getMonetizationAdminConfig,
+  getPlansAdminConfig,
+  hasLegacyToken,
+  saveMonetizationAdminConfig,
+  savePlansAdminConfig
+} from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { useTheme } from "../../context/ThemeContext.jsx";
+import { useMonetization } from "../monetization.jsx";
 import Card from "../components/ui/Card.jsx";
 import Button from "../components/ui/Button.jsx";
 import Input from "../components/ui/Input.jsx";
@@ -89,6 +97,23 @@ function formatDateTime(value) {
     return "-";
   }
 }
+
+// Guided tour status → Spanish label + pill tone (used across admin cards).
+const GUIDED_TOUR_STATUS_LABELS = {
+  none: "Sin tour",
+  pending: "Pendiente",
+  active: "En curso",
+  completed: "Completado",
+  skipped: "Saltado"
+};
+
+const GUIDED_TOUR_STATUS_TONES = {
+  none: "slate",
+  pending: "amber",
+  active: "indigo",
+  completed: "green",
+  skipped: "red"
+};
 
 function AdminPill({ children, tone = "slate" }) {
   const tones = {
@@ -504,6 +529,13 @@ function HouseholdControlCenter({ household, onClose, onNavigate, onRefresh }) {
         if (!window.confirm("Desactivar onboarding para este hogar?")) return;
         await apiRequest(`/api/kitchen/onboarding/admin/households/${household.id}/status`, { method: "POST", body: JSON.stringify({ status: "disabled" }) });
         setMsg("Onboarding desactivado.");
+      } else if (type === "resend-tour") {
+        const data = await apiRequest(`/api/kitchen/onboarding/admin/households/${household.id}/guided-tour/resend`, {
+          method: "POST"
+        });
+        setMsg(data.warning
+          ? `Tutorial reenviado. ${data.warning}`
+          : "Tutorial reenviado. Se mostrará en la próxima carga. No afecta a los Bites ni a los retos.");
       } else if (type === "reset-weekly") {
         if (!window.confirm("Resetear el progreso semanal actual?")) return;
         await apiRequest(`/api/kitchen/weekly/admin/households/${household.id}/reset`, { method: "POST" });
@@ -609,6 +641,42 @@ function HouseholdControlCenter({ household, onClose, onNavigate, onRefresh }) {
                   <button type="button" style={ABT.edit} disabled={saving} onClick={() => runAction("enable-onboarding")}>Activar</button>
                   <button type="button" style={ABT.del} disabled={saving} onClick={() => runAction("disable-onboarding")}>Desactivar</button>
                   <button type="button" style={ABT.edit} onClick={() => onNavigate("onboarding", h)}>Abrir tools</button>
+                </div>
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px dashed #e2e8f0" }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Tour guiado</div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+                    <AdminPill tone={GUIDED_TOUR_STATUS_TONES[detail?.onboarding?.guidedTour?.status] || "slate"}>
+                      {GUIDED_TOUR_STATUS_LABELS[detail?.onboarding?.guidedTour?.status] || "Sin tour"}
+                    </AdminPill>
+                    {detail?.onboarding?.guidedTour?.currentStepId ? (
+                      <AdminPill tone="indigo">paso: {detail.onboarding.guidedTour.currentStepId}</AdminPill>
+                    ) : null}
+                    {(detail?.onboarding?.guidedTour?.completedStepIds?.length || 0) > 0 ? (
+                      <AdminPill>{detail.onboarding.guidedTour.completedStepIds.length} pasos hechos</AdminPill>
+                    ) : null}
+                    {(detail?.onboarding?.guidedTour?.skippedStepIds?.length || 0) > 0 ? (
+                      <AdminPill tone="amber">{detail.onboarding.guidedTour.skippedStepIds.length} omitidos</AdminPill>
+                    ) : null}
+                    {detail?.onboarding?.guidedTour?.stalledStepId ? (
+                      <AdminPill tone="red">abandonó en: {detail.onboarding.guidedTour.stalledStepId}</AdminPill>
+                    ) : null}
+                  </div>
+                  {detail?.onboarding?.guidedTour?.lastMissingTarget ? (
+                    <div style={{ fontSize: 11, color: "#b45309", marginBottom: 8 }}>
+                      ⚠ Target/receta no encontrado: <code style={{ fontSize: 10 }}>{detail.onboarding.guidedTour.lastMissingTarget}</code>
+                    </div>
+                  ) : null}
+                  <div style={{ fontSize: 11, color: "#64748b", marginBottom: 8 }}>
+                    {detail?.onboarding?.guidedTour?.lastSentAt ? <>Enviado: {formatDateTime(detail.onboarding.guidedTour.lastSentAt)} · </> : null}
+                    {detail?.onboarding?.guidedTour?.completedAt ? <>Completado: {formatDateTime(detail.onboarding.guidedTour.completedAt)}</> : null}
+                    {detail?.onboarding?.guidedTour?.skippedAt ? <>Saltado: {formatDateTime(detail.onboarding.guidedTour.skippedAt)}</> : null}
+                  </div>
+                  <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+                    <button type="button" style={ABT.green} disabled={saving} onClick={() => runAction("resend-tour")}>Reenviar tutorial</button>
+                  </div>
+                  <p style={{ fontSize: 11, color: "#94a3b8", margin: "8px 0 0" }}>
+                    El tutorial solo enseña la app: no concede Bites. Los Bites viven en los retos del onboarding. Reenviarlo nunca toca recompensas.
+                  </p>
                 </div>
               </Card>
 
@@ -2288,14 +2356,10 @@ function PackForm({ item, onSave, onCancel, onPaymentSaved, onSaved, baseBitePri
     try {
       const fd = new FormData();
       fd.append("cover", file);
-      const token = getToken();
-      const resp = await fetch(buildApiUrl(`/api/kitchen/catalog/packs/${packId}/cover`), {
+      const data = await apiRequest(`/api/kitchen/catalog/packs/${packId}/cover`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: fd
       });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || "Error al subir imagen.");
       setForm((p) => ({ ...p, coverImage: data.coverImage }));
     } catch (err) {
       setCoverUploadError(err.message || "Error al subir imagen.");
@@ -4178,21 +4242,24 @@ function BitesEconomySection({ householdContext, onClearHouseholdContext }) {
     }
   };
 
+  const grantAttempt = useRef(null);
+  async function sendAdjustment(payload) {
+    const key = JSON.stringify(payload);
+    if (grantAttempt.current?.key !== key) grantAttempt.current = { key, requestId: crypto.randomUUID() };
+    const attempt = grantAttempt.current;
+    const data = await apiRequest("/api/kitchen/bites/admin/grant", {
+      method: "POST", body: JSON.stringify({ ...payload, requestId: attempt.requestId })
+    });
+    if (grantAttempt.current === attempt) grantAttempt.current = null;
+    return data;
+  }
   const submitGrant = async () => {
     setSavingGrant(true);
     setGrantMsg("");
     try {
-      const res = await apiRequest("/api/kitchen/bites/admin/grant", {
-        method: "POST",
-        body: JSON.stringify({
-          householdId: grantForm.householdId,
-          amount: Number(grantForm.amount),
-          bucket: grantForm.bucket,
-          reason: grantForm.reason
-        })
-      });
+      const res = await sendAdjustment({ ...grantForm, amount: Number(grantForm.amount) });
       const w = res.wallet;
-      setGrantMsg(`OK — gratuitos: ${w?.freeBitesBalance ?? "?"} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
+      setGrantMsg(`Ajuste aplicado: ${res.applied ?? grantForm.amount} Bites · gratuitos: ${w?.freeBitesBalance ?? "?"} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
       await load();
     } catch (err) {
       setGrantMsg(`Error: ${err.message}`);
@@ -4209,12 +4276,9 @@ function BitesEconomySection({ householdContext, onClearHouseholdContext }) {
     setResettingFree(true);
     setGrantMsg("");
     try {
-      const res = await apiRequest("/api/kitchen/bites/admin/grant", {
-        method: "POST",
-        body: JSON.stringify({ householdId, amount: -current, bucket: "free", reason: "Reset bites gratuitos (admin)" })
-      });
+      const res = await sendAdjustment({ householdId, amount: -current, bucket: "free", reason: "Reset bites gratuitos (admin)" });
       const w = res.wallet;
-      setGrantMsg(`Vaciado — gratuitos: ${w?.freeBitesBalance ?? 0} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
+      setGrantMsg(`Saldo actualizado · gratuitos: ${w?.freeBitesBalance ?? 0} | de compra: ${w?.purchasedBitesBalance ?? "?"}`);
       await load();
     } catch (err) {
       setGrantMsg(`Error: ${err.message}`);
@@ -4681,6 +4745,105 @@ function BitesEconomySection({ householdContext, onClearHouseholdContext }) {
 }
 
 // ─── PlansSection ─────────────────────────────────────────────────────────────
+
+function MonetizationSection() {
+  const { setSubscriptionsEnabled } = useMonetization();
+  const [config, setConfig] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await getMonetizationAdminConfig();
+      setConfig(data.config);
+    } catch (err) {
+      setError(err.message || "Error cargando la configuración de suscripciones.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleToggle = async () => {
+    const nextValue = !config.subscriptionsEnabled;
+    const action = nextValue ? "activar" : "desactivar";
+    const confirmed = window.confirm(
+      `¿Confirmas ${action} las capacidades de suscripción?\n\n` +
+      "No se cancelarán suscripciones activas ni se modificarán Stripe, Bites o compras de catálogo."
+    );
+    if (!confirmed) return;
+
+    setSaving(true);
+    setError("");
+    try {
+      const data = await saveMonetizationAdminConfig(nextValue);
+      setConfig(data.config);
+      setSubscriptionsEnabled(Boolean(data.config?.subscriptionsEnabled));
+    } catch (err) {
+      setError(err.message || "No se pudo actualizar la configuración de suscripciones.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div style={{ padding: 32, color: "#6366f1" }}>Cargando...</div>;
+  if (!config) return <div style={{ padding: 32, color: "#ef4444" }}>{error || "No se pudo cargar la configuración."}</div>;
+
+  const enabled = Boolean(config.subscriptionsEnabled);
+  return (
+    <div>
+      <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Interruptor de suscripciones</h2>
+      <p style={{ fontSize: 13, color: "#6b7280", marginBottom: 20, maxWidth: 760 }}>
+        Controla las capacidades funcionales de suscripción para nuevos usos del producto. El valor predeterminado es ON.
+        Este interruptor es independiente de <code>PAYMENTS_ENABLED</code>: Bites, pagos, Stripe y compras de catálogo siguen operativos.
+      </p>
+      <div style={{ background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", borderRadius: 8, padding: "10px 12px", fontSize: 12, marginBottom: 16, maxWidth: 760 }}>
+        Alcance MON-001E: poner OFF oculta suscripciones, upgrades y límites comerciales en la experiencia de usuario, y mantiene separados los pagos de packs y Bites. No cambia planes activos, Stripe, onboarding ni el currículo semanal; esos últimos ajustes quedan para MON-001F.
+      </div>
+
+      <Card style={{ maxWidth: 760, border: `1px solid ${enabled ? "#86efac" : "#fca5a5"}` }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 5 }}>Estado actual</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: enabled ? "#15803d" : "#b91c1c" }}>
+              {enabled ? "Suscripciones ON" : "Suscripciones OFF"}
+            </div>
+            <div style={{ fontSize: 13, color: "#4b5563", marginTop: 8 }}>
+              {enabled
+                ? "Se aplican las capacidades según el plan de cada hogar."
+                : "Las capacidades funcionales de suscripción quedan disponibles sin cancelar planes ni cobros."}
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            onClick={handleToggle}
+            disabled={saving}
+            style={{
+              ...ABT.save,
+              minWidth: 150,
+              background: enabled ? "#b42318" : "#15803d",
+              opacity: saving ? 0.65 : 1
+            }}
+          >
+            {saving ? "Guardando..." : enabled ? "Desactivar" : "Activar"}
+          </button>
+        </div>
+        <div style={{ marginTop: 18, paddingTop: 12, borderTop: "1px solid #e5e7eb", fontSize: 12, color: "#6b7280" }}>
+          Última actualización: {formatDateTime(config.updatedAt)}
+          {config.updatedBy ? ` · Admin ${config.updatedBy}` : " · Valor predeterminado, aún no persistido"}
+        </div>
+      </Card>
+
+      {error && <div style={{ color: "#b42318", fontSize: 13, marginTop: 12 }}>{error}</div>}
+    </div>
+  );
+}
 
 const PLAN_KEYS = ["basic", "pro", "premium"];
 const PLAN_DISPLAY = { basic: "Basic", pro: "Pro", premium: "Premium" };
@@ -5273,7 +5436,7 @@ function IngredientCategoriesSection() {
 
 // ─── Admin: Onboarding section ────────────────────────────────────────────────
 
-const ONBOARDING_ECONOMY_TARGET = 105; // welcome(20) + challenges(85) = 105
+
 
 function OnboardingSection({ householdContext, onClearHouseholdContext }) {
   const [challenges, setChallenges] = useState([]);
@@ -5289,25 +5452,58 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
   const [suggTab, setSuggTab] = useState("ingredient");
   const [newSuggText, setNewSuggText] = useState("");
   const [addingSugg, setAddingSugg] = useState(false);
+  const [tourConfig, setTourConfig] = useState(null);
+  const [tourConfigSaving, setTourConfigSaving] = useState(false);
+  const [tourMsg, setTourMsg] = useState("");
 
   const load = async () => {
     setLoading(true);
     try {
-      const [cData, hData, aData, sData] = await Promise.all([
+      const [cData, hData, aData, sData, tData] = await Promise.all([
         apiRequest("/api/kitchen/onboarding/admin/challenges"),
         apiRequest("/api/kitchen/onboarding/admin/households"),
         apiRequest("/api/kitchen/onboarding/admin/analytics"),
-        apiRequest("/api/kitchen/onboarding/admin/suggestions")
+        apiRequest("/api/kitchen/onboarding/admin/suggestions"),
+        apiRequest("/api/kitchen/onboarding/admin/guided-tour/config")
       ]);
       setChallenges(cData.challenges || []);
       setHouseholds(hData.records || []);
       setAnalytics(aData.analytics || null);
       setSuggestions(sData.suggestions || []);
+      setTourConfig(tData.config || null);
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const toggleTourEnabled = async () => {
+    if (!tourConfig || tourConfigSaving) return;
+    setTourConfigSaving(true);
+    setTourMsg("");
+    try {
+      const data = await apiRequest("/api/kitchen/onboarding/admin/guided-tour/config", {
+        method: "PUT",
+        body: JSON.stringify({ enabled: !tourConfig.enabled })
+      });
+      setTourConfig(data.config);
+      setTourMsg(data.config.enabled
+        ? "Tour guiado activado: los nuevos hogares lo verán automáticamente."
+        : "Tour guiado desactivado globalmente: no se lanzará para ningún usuario.");
+    } catch (e) { setError(e.message); }
+    finally { setTourConfigSaving(false); }
+  };
+
+  const resendTour = async (householdId) => {
+    setTourMsg("");
+    try {
+      const data = await apiRequest(`/api/kitchen/onboarding/admin/households/${householdId}/guided-tour/resend`, {
+        method: "POST"
+      });
+      setTourMsg(data.warning ? `Tutorial reenviado. ${data.warning}` : "Tutorial reenviado.");
+      await load();
+    } catch (e) { setError(e.message); }
   };
 
   useEffect(() => { load(); }, []);
@@ -5397,7 +5593,7 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
   const totalChallengeBites = activeChallenges.reduce((s, c) => s + (c.rewardBites || 0), 0);
   const welcomeBites = analytics?.welcomeBites ?? 20;
   const grandTotal = totalChallengeBites + welcomeBites;
-  const economyOk = grandTotal === ONBOARDING_ECONOMY_TARGET;
+  const defaultTotal = analytics?.defaultBitesAvailable;
 
   const filteredSuggestions = suggestions.filter((s) => s.type === suggTab);
 
@@ -5415,19 +5611,51 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
             <span style={{ fontSize: 12, color: "#6b7280" }}>Retos: <strong>+{totalChallengeBites}</strong></span>
             <span style={{
               display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700,
-              background: economyOk ? "#dcfce7" : "#fee2e2",
-              color: economyOk ? "#15803d" : "#b42318"
+              background: "var(--hf-surface-soft)",
+              color: "var(--text-primary)"
             }}>
-              {economyOk ? "✓" : "⚠"} Total: {grandTotal} / {ONBOARDING_ECONOMY_TARGET} bites
+              Total activo · {grandTotal} Bites
             </span>
           </div>
         </div>
-        {!economyOk && (
-          <div style={{ marginTop: 10, padding: "8px 12px", background: "#fef9c3", borderRadius: 7, fontSize: 12, color: "#713f12" }}>
-            El total de bites ({grandTotal}) no coincide con el objetivo ({ONBOARDING_ECONOMY_TARGET}).
-            El pack de bienvenida cuesta 80 bites → usuario debe quedar con 25 bites al finalizar.
+        {Number.isFinite(defaultTotal) && defaultTotal !== grandTotal && (
+          <p className="kitchen-muted">
+            La configuración inicial suma {defaultTotal} Bites. Los retos activos y sus recompensas actuales suman {grandTotal} Bites con la bienvenida.
+          </p>
+        )}
+      </Card>
+
+      {/* Guided tour global config */}
+      <Card style={{ marginBottom: 20, padding: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <div>
+            <h4 style={{ margin: "0 0 4px", fontSize: 14, fontWeight: 700, color: "#1e293b" }}>Tour guiado</h4>
+            <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>
+              Tour interactivo de bienvenida para usuarios nuevos. Si se desactiva, no se lanza para nadie (ni nuevos hogares).
+            </p>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <AdminPill tone={tourConfig?.enabled ? "green" : "red"}>
+              {tourConfig?.enabled ? "Activado" : "Desactivado"}
+            </AdminPill>
+            <button
+              type="button"
+              style={tourConfig?.enabled ? ABT.del : ABT.green}
+              disabled={tourConfigSaving || !tourConfig}
+              onClick={toggleTourEnabled}
+            >
+              {tourConfigSaving ? "..." : tourConfig?.enabled ? "Desactivar para todos" : "Activar para todos"}
+            </button>
+          </div>
+        </div>
+        {tourMsg && (
+          <div style={{ marginTop: 10, padding: "8px 12px", background: "#eef2ff", borderRadius: 7, fontSize: 12, color: "#4338ca" }}>
+            {tourMsg}
           </div>
         )}
+        <p style={{ margin: "10px 0 0", fontSize: 11, color: "#94a3b8" }}>
+          El tutorial solo enseña la app y NO concede Bites — los Bites viven en los retos del onboarding. Reenvío por hogar: columna «Tour» abajo, o desde el control center del hogar.
+        </p>
       </Card>
 
       {/* Analytics */}
@@ -5583,7 +5811,7 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
-                {["Household ID", "Estado", "Completados", "Bites", "Iniciado", "Acciones"].map((h) => <th key={h} style={th}>{h}</th>)}
+                {["Household ID", "Estado", "Tour", "Completados", "Bites", "Iniciado", "Acciones"].map((h) => <th key={h} style={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -5599,6 +5827,12 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
                       {h.status}
                     </span>
                   </td>
+                  <td style={td}>
+                    <AdminPill tone={GUIDED_TOUR_STATUS_TONES[h.guidedTour?.status || "none"]}>
+                      {GUIDED_TOUR_STATUS_LABELS[h.guidedTour?.status || "none"]}
+                    </AdminPill>
+                    {h.guidedTour?.testMode ? <span style={{ marginLeft: 4, fontSize: 10, color: "#92400e" }}>test</span> : null}
+                  </td>
                   <td style={td}>{(h.completedChallenges || []).length}</td>
                   <td style={td}>{h.totalBitesEarned || 0}</td>
                   <td style={td}>{h.startedAt ? new Date(h.startedAt).toLocaleDateString("es-ES") : "—"}</td>
@@ -5609,12 +5843,13 @@ function OnboardingSection({ householdContext, onClearHouseholdContext }) {
                       {h.status !== "completed" && <button type="button" style={ABT.green} onClick={() => householdAction(h.householdId, "complete")}>Completar</button>}
                       {h.status !== "active" && <button type="button" style={ABT.edit} onClick={() => householdAction(h.householdId, "enable")}>Activar</button>}
                       {h.status !== "disabled" && <button type="button" style={ABT.del} onClick={() => householdAction(h.householdId, "disable")}>Desactivar</button>}
+                      <button type="button" style={ABT.green} title="Reenviar tutorial guiado (no toca Bites ni retos)" onClick={() => resendTour(h.householdId)}>Tutorial</button>
                     </div>
                   </td>
                 </tr>
               ))}
               {filteredHouseholds.length === 0 && (
-                <tr><td colSpan={6} style={{ ...td, color: "#9ca3af", textAlign: "center", padding: "20px 0" }}>Sin registros.</td></tr>
+                <tr><td colSpan={7} style={{ ...td, color: "#9ca3af", textAlign: "center", padding: "20px 0" }}>Sin registros.</td></tr>
               )}
             </tbody>
           </table>
@@ -6970,16 +7205,11 @@ function AdminAccountSecurityPanel() {
     setRecMsg(null);
     setRecSaving(true);
     try {
-      const res = await fetch(buildApiUrl("/api/kitchen/admin/account/recovery-email"), {
+      const data = await apiRequest("/api/kitchen/admin/account/recovery-email", {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`
-        },
         body: JSON.stringify({ currentPassword: recCurrentPw, recoveryEmail: recEmail.trim() })
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
+      if (!data.ok) {
         setRecMsg({ ok: false, text: data.error || "Error al actualizar el email de recuperación." });
         return;
       }
@@ -7007,16 +7237,11 @@ function AdminAccountSecurityPanel() {
     }
     setPwSaving(true);
     try {
-      const res = await fetch(buildApiUrl("/api/kitchen/admin/account/password"), {
+      const data = await apiRequest("/api/kitchen/admin/account/password", {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`
-        },
         body: JSON.stringify({ currentPassword: pwCurrent, newPassword: pwNew })
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
+      if (!data.ok) {
         setPwMsg({ ok: false, text: data.error || "Error al cambiar la contraseña." });
         return;
       }
@@ -7280,11 +7505,11 @@ export default function AdminPanelPage() {
         <Card style={{ maxWidth: 440, textAlign: "center" }}>
           <h1 style={{ margin: "0 0 8px", fontSize: 20 }}>Acceso admin no autorizado</h1>
           <p className="kitchen-muted" style={{ marginBottom: 18 }}>
-            Esta sesion no tiene permisos DIOD/admin para abrir el panel.
+            Esta cuenta no tiene permisos de administración global.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" style={ABT.edit} onClick={() => navigate("/admin/login", { replace: true })}>Ir al login admin</button>
-            <button type="button" style={ABT.cancel} onClick={onLogout}>Cerrar sesion</button>
+            <button type="button" style={ABT.edit} onClick={() => navigate("/admin/login", { replace: true })}>Acceder con otra cuenta</button>
+            <button type="button" style={ABT.cancel} onClick={onLogout}>Cerrar sesión</button>
           </div>
         </Card>
       </div>
@@ -7300,6 +7525,10 @@ export default function AdminPanelPage() {
 
   const handleTabChange = (nextTab) => {
     setTab(nextTab);
+    if (nextTab === "interface_map") {
+      if (location.pathname !== "/admin/interface-map") navigate("/admin/interface-map");
+      return;
+    }
     if (nextTab === "arquitectura") {
       if (location.pathname !== "/admin/architecture") navigate("/admin/architecture");
       return;
@@ -7361,6 +7590,7 @@ export default function AdminPanelPage() {
             { key: "master",       label: "Master" },
             { key: "catalog_packs",label: "Catálogo" },
             { key: "bites_economy",label: "Bites" },
+            { key: "monetization", label: "Suscripciones" },
             { key: "plans",        label: "Planes" },
             { key: "categories",   label: "Categorías" },
             { key: "onboarding",   label: "Onboarding" },
@@ -7368,6 +7598,7 @@ export default function AdminPanelPage() {
             { key: "beta",         label: "Beta Invites" },
             { key: "insights",     label: "Beta Insights" },
             { key: "cuenta_admin", label: "🔐 Cuenta" },
+            { key: "interface_map", label: "Interface Map" },
             { key: "arquitectura",  label: "🗺 Arquitectura" }
           ];
           return (
@@ -7432,6 +7663,8 @@ export default function AdminPanelPage() {
           <CatalogPacksSection householdContext={householdContext} onClearHouseholdContext={clearHouseholdContext} />
         ) : tab === "bites_economy" ? (
           <BitesEconomySection householdContext={householdContext} onClearHouseholdContext={clearHouseholdContext} />
+        ) : tab === "monetization" ? (
+          <MonetizationSection />
         ) : tab === "plans" ? (
           <PlansSection />
         ) : tab === "categories" ? (

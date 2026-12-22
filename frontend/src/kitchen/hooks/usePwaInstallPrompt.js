@@ -93,7 +93,7 @@ export function usePwaInstallPrompt({ ignoreDismissed = false } = {}) {
   const mobile = isMobileDevice();
   const standalone = isStandaloneMode();
   const ios = isIosSafari();
-  const installed = wasAlreadyInstalled();
+  const installed = !deferredPrompt && !ignoreDismissed && wasAlreadyInstalled();
   const dismissedRecently = !ignoreDismissed && wasDismissedRecently();
 
   const shouldShow = mobile && !standalone && !installed && !dismissedRecently;
@@ -105,7 +105,7 @@ export function usePwaInstallPrompt({ ignoreDismissed = false } = {}) {
       const { outcome } = await _deferredPrompt.userChoice;
       if (outcome === "accepted") {
         try {
-          localStorage.setItem(INSTALLED_KEY, "1");
+          localStorage.setItem(DISMISSED_KEY, String(Date.now()));
         } catch {}
       }
     } catch {}

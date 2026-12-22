@@ -1,14 +1,17 @@
 import React, { useEffect } from "react";
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Route, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider, ClerkEnabledAuthProvider, isUserAuthenticated, useAuth } from "./kitchen/auth";
+import { buildReturnTo, storePostAuthRedirect } from "./kitchen/authRedirect.js";
 import { buildApiUrl } from "./kitchen/api.js";
 import KitchenLayout from "./kitchen/Layout.jsx";
 import RequireAuth from "./kitchen/RequireAuth.jsx";
+import { isPublicRoutePath } from "./kitchen/publicRoutes.js";
 import AdminLoginPage from "./kitchen/pages/AdminLoginPage.jsx";
 import BootstrapPage from "./kitchen/pages/BootstrapPage.jsx";
 import ClerkAuthPage from "./kitchen/pages/ClerkAuthPage.jsx";
 import ClerkOnboardingPage from "./kitchen/pages/ClerkOnboardingPage.jsx";
-import PageSkeleton from "./kitchen/components/PageSkeleton.jsx";
+import SectionRoutes from "./kitchen/components/SectionRoutes.jsx";
+import "./kitchen/section-motion.css";
 
 // Main screens are lazy chunks: faster first paint, browser caches each
 // route's code independently. Suspense shows PageSkeleton while loading.
@@ -25,11 +28,12 @@ const PaymentSuccessPage = React.lazy(() => import("./kitchen/pages/PaymentSucce
 const PaymentCancelledPage = React.lazy(() => import("./kitchen/pages/PaymentCancelledPage.jsx"));
 const AdminUsersPage = React.lazy(() => import("./kitchen/pages/AdminUsersPage.jsx"));
 const AdminPanelPage = React.lazy(() => import("./kitchen/pages/AdminPanelPage.jsx"));
+const InterfaceMapPage = React.lazy(() => import("./kitchen/pages/InterfaceMapPage.jsx"));
 const AdminForgotPasswordPage = React.lazy(() => import("./kitchen/pages/AdminForgotPasswordPage.jsx"));
 const AdminResetPasswordPage = React.lazy(() => import("./kitchen/pages/AdminResetPasswordPage.jsx"));
 const TermsPage = React.lazy(() => import("./kitchen/pages/LegalPage.jsx").then((m) => ({ default: m.TermsPage })));
 const PrivacyPage = React.lazy(() => import("./kitchen/pages/LegalPage.jsx").then((m) => ({ default: m.PrivacyPage })));
-import DevEnvironmentBanner from "./components/DevEnvironmentBanner.jsx";
+const LandingPage = React.lazy(() => import("./kitchen/pages/LandingPage.jsx"));
 import AppErrorBoundary from "./components/AppErrorBoundary.jsx";
 import PwaInstallPrompt from "./kitchen/components/PwaInstallPrompt.jsx";
 import { AppLoadingScreen } from "./kitchen/components/WeekPageSkeleton.jsx";
@@ -39,27 +43,53 @@ import { queryClient } from "./kitchen/queryClient.js";
 import { ActiveWeekProvider } from "./kitchen/weekContext.jsx";
 import { OnboardingProvider } from "./kitchen/contexts/OnboardingContext.jsx";
 import { WeeklyChallengeProvider } from "./kitchen/contexts/WeeklyChallengeContext.jsx";
+import { GuidedTourProvider } from "./kitchen/components/tour/GuidedTourProvider.jsx";
 import ConsentGate from "./kitchen/components/ConsentGate.jsx";
+import { MonetizationProvider } from "./kitchen/monetization.jsx";
 
 const isDevelopmentEnvironment = import.meta.env.VITE_APP_ENV === "development";
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
-function HomeRedirect() {
-  const { user, loading, onboardingRequired } = useAuth();
+function HomeRoute() {
+  const { user, loading, onboardingRequired, clerkSignedIn } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
+  const isAuthenticated = isUserAuthenticated(user);
+  const needsOnboarding = Boolean(onboardingRequired || user?.onboardingRequired);
 
   useEffect(() => {
     if (loading) return;
-    const destination = onboardingRequired ? "/onboarding/clerk" : isUserAuthenticated(user) ? "/kitchen/semana" : "/login";
-    navigate(destination, { replace: true });
-  }, [loading, navigate, onboardingRequired, user]);
+    if ((clerkSignedIn || isAuthenticated) && needsOnboarding) {
+      navigate("/onboarding/clerk", { replace: true });
+      return;
+    }
+    if (isAuthenticated) {
+      navigate("/kitchen/semana", { replace: true });
+      return;
+    }
+    if (!isPublicRoutePath(location.pathname)) {
+      const next = buildReturnTo(location);
+      storePostAuthRedirect(next);
+      navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true });
+    }
+    // Signed-out visitors stay on public routes. Unknown/protected paths go to login.
+  }, [clerkSignedIn, isAuthenticated, loading, location, navigate, needsOnboarding]);
 
-  return (
-    <AppLoadingScreen
-      title="Cargando Lunchfy"
-      subtitle="Estamos preparando tu acceso y recuperando tu programacion."
-    />
-  );
+  if (
+    loading
+    || isAuthenticated
+    || ((clerkSignedIn || isAuthenticated) && needsOnboarding)
+    || !isPublicRoutePath(location.pathname)
+  ) {
+    return (
+      <AppLoadingScreen
+        title="Cargando Lunchfy"
+        subtitle="Estamos preparando tu acceso y recuperando tu planificación."
+      />
+    );
+  }
+
+  return <LandingPage />;
 }
 
 function BootstrapRedirect() {
@@ -93,30 +123,46 @@ function BootstrapRedirect() {
 }
 
 function AppRoutes() {
+  const { user } = useAuth();
+  const scope = [user?.id, user?.householdId, user?.activeHouseholdId].join("/");
+  React.useLayoutEffect(() => {
+    queryClient.clear();
+  }, [scope]);
   return (
     <QueryClientProvider client={queryClient}>
-    <ActiveWeekProvider>
+    <ActiveWeekProvider key={scope}>
       <OnboardingProvider>
       <WeeklyChallengeProvider>
+      <GuidedTourProvider>
       <ConsentGate>
-      <DevEnvironmentBanner />
       <PwaInstallPrompt />
       <BootstrapRedirect />
-      <React.Suspense fallback={<PageSkeleton />}>
-      <Routes>
-        <Route path="/" element={<HomeRedirect />} />
+      <SectionRoutes>
+        <Route path="/" element={<HomeRoute />} />
         <Route path="/bootstrap" element={<BootstrapPage />} />
         <Route path="/sign-in/*" element={<ClerkAuthPage mode="sign-in" />} />
+        <Route path="/signin/*" element={<ClerkAuthPage mode="sign-in" />} />
+        <Route path="/kitchen/login" element={<ClerkAuthPage mode="sign-in" />} />
         <Route path="/login/*" element={<ClerkAuthPage mode="sign-in" />} />
         <Route path="/signup/*" element={<ClerkAuthPage mode="sign-up" />} />
+        <Route path="/sign-up/*" element={<ClerkAuthPage mode="sign-up" />} />
         <Route path="/auth/clerk" element={<ClerkAuthPage mode="choice" />} />
         <Route path="/auth/clerk/sign-in/*" element={<ClerkAuthPage mode="sign-in" />} />
         <Route path="/auth/clerk/sign-up/*" element={<ClerkAuthPage mode="sign-up" />} />
         <Route path="/auth/clerk/reset-password/*" element={<ClerkAuthPage mode="reset-password" />} />
         <Route path="/auth/clerk/complete" element={<ClerkAuthPage mode="complete" />} />
-        <Route path="/onboarding/clerk" element={<ClerkOnboardingPage />} />
+        <Route
+          path="/onboarding/clerk"
+          element={(
+            <RequireAuth allowOnboarding onboardingOnly loginReturnTo="/kitchen/semana">
+              <ClerkOnboardingPage />
+            </RequireAuth>
+          )}
+        />
         <Route path="/terminos" element={<TermsPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacidad" element={<PrivacyPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/invite/:token" element={<InviteLandingPage />} />
         <Route
           path="/kitchen/semana"
@@ -209,6 +255,10 @@ function AppRoutes() {
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin/forgot-password" element={<AdminForgotPasswordPage />} />
         <Route path="/admin/reset-password" element={<AdminResetPasswordPage />} />
+        <Route
+          path="/admin/interface-map"
+          element={<InterfaceMapPage />}
+        />
         <Route path="/admin" element={<AdminPanelPage />} />
         <Route path="/admin/architecture" element={<AdminPanelPage />} />
         <Route
@@ -216,15 +266,15 @@ function AppRoutes() {
           element={(
             <RequireAuth>
               <KitchenLayout>
-                <div className="kitchen-card">Selecciona una seccion.</div>
+                <div className="kitchen-card">Selecciona una sección.</div>
               </KitchenLayout>
             </RequireAuth>
           )}
         />
-        <Route path="*" element={<HomeRedirect />} />
-      </Routes>
-      </React.Suspense>
+        <Route path="*" element={<HomeRoute />} />
+      </SectionRoutes>
       </ConsentGate>
+      </GuidedTourProvider>
       </WeeklyChallengeProvider>
       </OnboardingProvider>
     </ActiveWeekProvider>
@@ -236,14 +286,18 @@ function AuthBoundary() {
   if (clerkPublishableKey) {
     return (
       <ClerkEnabledAuthProvider>
-        <AppRoutes />
+        <MonetizationProvider>
+          <AppRoutes />
+        </MonetizationProvider>
       </ClerkEnabledAuthProvider>
     );
   }
 
   return (
     <AuthProvider>
-      <AppRoutes />
+      <MonetizationProvider>
+        <AppRoutes />
+      </MonetizationProvider>
     </AuthProvider>
   );
 }

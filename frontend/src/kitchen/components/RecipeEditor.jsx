@@ -1,3 +1,4 @@
+import { stepText } from "../utils/recipeScaling.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { detectStepIngredients } from "../utils/detectStepIngredients.js";
 import { useEditor, EditorContent } from "@tiptap/react";
@@ -34,7 +35,6 @@ const TIPTAP_EXTENSIONS = [
 const APP_COLORS = [
   { label: "Índigo", value: "#4338ca" },
   { label: "Rojo", value: "#ef4444" },
-  { label: "Naranja", value: "#f97316" },
   { label: "Amarillo", value: "#eab308" },
   { label: "Verde", value: "#22c55e" },
   { label: "Cyan", value: "#06b6d4" },
@@ -61,20 +61,30 @@ function RecipeIngredientInput({ item, index, onUpdateFields }) {
   const [isLinked, setIsLinked] = useState(Boolean(item.ingredientId));
   const containerRef = useRef(null);
   const timeoutRef = useRef(null);
+  const request = useRef(null);
+  const cancelSearch = () => {
+    clearTimeout(timeoutRef.current);
+    request.current?.abort();
+  };
+  useEffect(() => cancelSearch, []);
 
   useEffect(() => {
-    if (item.name !== query && !isLinked) setQuery(item.name || "");
-  }, [item.name]);
+    setQuery(item.name || "");
+    setIsLinked(Boolean(item.ingredientId));
+  }, [item.name, item.ingredientId]);
 
   const search = (q) => {
-    clearTimeout(timeoutRef.current);
+    cancelSearch();
     if (!q || q.length < 2) { setSuggestions([]); setShowDropdown(false); return; }
+    const controller = new AbortController();
+    request.current = controller;
     timeoutRef.current = setTimeout(async () => {
       try {
-        const data = await apiRequest(`/api/kitchenIngredients?q=${encodeURIComponent(q)}`);
+        const data = await apiRequest(`/api/kitchenIngredients?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         setSuggestions(data.ingredients || []);
         setShowDropdown(true);
-      } catch { setSuggestions([]); }
+      } catch { if (!controller.signal.aborted) setSuggestions([]); }
     }, 250);
   };
 
@@ -87,6 +97,7 @@ function RecipeIngredientInput({ item, index, onUpdateFields }) {
   };
 
   const handleSelect = (ingredient) => {
+    cancelSearch();
     const name = ingredient.displayName || ingredient.canonicalName;
     setQuery(name);
     setIsLinked(true);
@@ -110,7 +121,7 @@ function RecipeIngredientInput({ item, index, onUpdateFields }) {
         value={query}
         onChange={handleChange}
         onFocus={() => query.length >= 2 && suggestions.length > 0 && setShowDropdown(true)}
-        placeholder="Ingrediente"
+        aria-label="Nombre del ingrediente" placeholder="Ingrediente"
       />
       {isLinked && <span className="recipe-ingredient-linked-dot" title="Vinculado al catálogo" />}
       {showDropdown && suggestions.length > 0 && (
@@ -153,7 +164,7 @@ function QuantityEditor({ qty, onChange }) {
       {!hideAmount && (
         <input
           type="number"
-          className="recipe-qty-amount"
+          aria-label="Cantidad" className="recipe-qty-amount"
           placeholder="—"
           value={s.amount ?? ""}
           min="0"
@@ -162,7 +173,7 @@ function QuantityEditor({ qty, onChange }) {
         />
       )}
       <select
-        className="recipe-qty-unit"
+        aria-label="Unidad" className="recipe-qty-unit"
         value={s.unit || ""}
         onChange={handleUnitChange}
       >
@@ -182,7 +193,8 @@ function ToolbarButton({ onClick, isActive, title, children }) {
     <button
       type="button"
       className={`recipe-toolbar-btn${isActive ? " is-active" : ""}`}
-      onMouseDown={(e) => { e.preventDefault(); onClick(); }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
       title={title}
       aria-label={title}
     >
@@ -758,6 +770,7 @@ export default function RecipeEditor({
   actionAfterIngredients = null,
   dishIngredientNames = [],
   dishIngredients = [],
+  onPurchaseToggle,
   onAddIngredientToDish,
   onChange,
   readOnly = false
@@ -791,7 +804,7 @@ export default function RecipeEditor({
     if (!onChange) return;
     onChange((prev) => ({
       ...prev,
-      ingredients: [...(prev.ingredients || []), { name: "", quantity: { amount: null, unit: "", scalable: true } }]
+      ingredients: [...(prev.ingredients || []), { name: "", buy: false, quantity: { amount: null, unit: "", scalable: true } }]
     }));
   };
 
@@ -879,7 +892,7 @@ export default function RecipeEditor({
                   {step.title && (
                     <p className="recipe-structured-step-title">{step.title}</p>
                   )}
-                  <p className="recipe-structured-step-text">{step.text}</p>
+                  <p className="recipe-structured-step-text">{stepText(step, recipeIngredients || [], baseServings, displayServings)}</p>
                   {step.hasTimer && step.durationSeconds > 0 && (
                     <span className="recipe-structured-step-timer">
                       ⏱ {step.timerLabel ?? `${Math.round(step.durationSeconds / 60)} min`}
@@ -931,57 +944,57 @@ export default function RecipeEditor({
   return (
     <div className="recipe-editor-section">
       {/* Servings + timing row */}
-      <div className="recipe-servings-row" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <label className="recipe-section-title" htmlFor="recipe-servings">Para</label>
-        <input
-          id="recipe-servings"
-          type="number"
-          min="1"
-          max="99"
-          className="recipe-servings-input"
-          placeholder="—"
-          value={recipeServings ?? ""}
-          onChange={(e) => {
-            if (!onChange) return;
-            const val = e.target.value === "" ? null : Number(e.target.value);
-            onChange((prev) => ({ ...prev, servings: val }));
-          }}
-        />
-        <span className="recipe-section-title">personas</span>
-        <span className="recipe-section-title" style={{ marginLeft: 8 }}>Prep.</span>
-        <input
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          className="recipe-servings-input"
-          placeholder="—"
-          value={prepMin}
-          onChange={(e) => { if (/^\d*$/.test(e.target.value)) setPrepMin(e.target.value); }}
-          onBlur={() => {
-            if (!onChange) return;
-            const n = prepMin === "" ? null : parseInt(prepMin, 10);
-            onChange((prev) => ({ ...prev, prepMinutes: Number.isFinite(n) ? n : null }));
-          }}
-          title="Minutos de preparación"
-        />
-        <span className="recipe-section-title">min</span>
-        <span className="recipe-section-title" style={{ marginLeft: 4 }}>Cocción</span>
-        <input
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          className="recipe-servings-input"
-          placeholder="—"
-          value={cookMin}
-          onChange={(e) => { if (/^\d*$/.test(e.target.value)) setCookMin(e.target.value); }}
-          onBlur={() => {
-            if (!onChange) return;
-            const n = cookMin === "" ? null : parseInt(cookMin, 10);
-            onChange((prev) => ({ ...prev, cookMinutes: Number.isFinite(n) ? n : null }));
-          }}
-          title="Minutos de cocción"
-        />
-        <span className="recipe-section-title">min</span>
+      <div className="recipe-timing">
+        <label>Raciones
+          <input
+            id="recipe-servings"
+            type="number"
+            min="1"
+            max="99"
+            className="recipe-servings-input"
+            placeholder="—"
+            value={recipeServings ?? ""}
+            onChange={(e) => {
+              if (!onChange) return;
+              const val = e.target.value === "" ? null : Number(e.target.value);
+              onChange((prev) => ({ ...prev, servings: val }));
+            }}
+          />
+        </label>
+        <label>Prep. (min)
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            className="recipe-servings-input"
+            placeholder="—"
+            value={prepMin}
+            onChange={(e) => { if (/^\d*$/.test(e.target.value)) setPrepMin(e.target.value); }}
+            onBlur={() => {
+              if (!onChange) return;
+              const n = prepMin === "" ? null : parseInt(prepMin, 10);
+              onChange((prev) => ({ ...prev, prepMinutes: Number.isFinite(n) ? n : null }));
+            }}
+            aria-label="Minutos de preparación"
+          />
+        </label>
+        <label>Cocción (min)
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            className="recipe-servings-input"
+            placeholder="—"
+            value={cookMin}
+            onChange={(e) => { if (/^\d*$/.test(e.target.value)) setCookMin(e.target.value); }}
+            onBlur={() => {
+              if (!onChange) return;
+              const n = cookMin === "" ? null : parseInt(cookMin, 10);
+              onChange((prev) => ({ ...prev, cookMinutes: Number.isFinite(n) ? n : null }));
+            }}
+            aria-label="Minutos de cocción"
+          />
+        </label>
       </div>
 
       <div>
@@ -990,51 +1003,21 @@ export default function RecipeEditor({
           {(recipeIngredients || []).map((item, idx) => {
             const linked = isLinkedToDish(item);
 
-            if (linked) {
-              return (
-                <div key={idx} className="recipe-ingredient-row recipe-ingredient-row--pill">
+            return (
+              <div key={idx} className="recipe-ingredient-row" role="group" aria-label={item.name || `Ingrediente ${idx + 1}`}>
+                {linked ? (
                   <span className="recipe-ingredient-pill">
                     <span className="recipe-ingredient-pill-dot" />
                     <span className="recipe-ingredient-pill-name">{item.name}</span>
                   </span>
-                  <QuantityEditor
-                    qty={getStructuredQty(item.quantity)}
-                    onChange={(newQty) => updateIngredient(idx, "quantity", newQty)}
-                  />
-                  <button
-                    type="button"
-                    className="recipe-remove-btn"
-                    onClick={() => removeIngredient(idx)}
-                    aria-label="Eliminar ingrediente"
-                    title="Eliminar"
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            }
-
-            return (
-              <div key={idx} className="recipe-ingredient-row">
-                <RecipeIngredientInput
-                  item={item}
-                  index={idx}
-                  onUpdateFields={updateIngredient}
-                />
+                ) : (
+                  <RecipeIngredientInput item={item} index={idx} onUpdateFields={updateIngredient} />
+                )}
                 <QuantityEditor
                   qty={getStructuredQty(item.quantity)}
                   onChange={(newQty) => updateIngredient(idx, "quantity", newQty)}
                 />
-                {item.ingredientId && isNewIngredient(item.name) && onAddIngredientToDish ? (
-                  <button
-                    type="button"
-                    className="recipe-add-to-dish-btn"
-                    title="Añadir este ingrediente al plato (lista de la compra)"
-                    onClick={() => onAddIngredientToDish(item.name)}
-                  >
-                    + Al plato
-                  </button>
-                ) : null}
+                <label className="recipe-buy-control"><input type="checkbox" checked={item.buy === true} onChange={(e) => onPurchaseToggle?.(idx, e.target.checked)} /> Comprar</label>
                 <button
                   type="button"
                   className="recipe-remove-btn"

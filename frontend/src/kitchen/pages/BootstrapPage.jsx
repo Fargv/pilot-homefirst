@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api.js";
@@ -133,9 +134,9 @@ export default function BootstrapPage() {
             </label>
             {error ? <div className="kitchen-alert error">{error}</div> : null}
             {success ? <div className="kitchen-alert success">{success}</div> : null}
-            <button className="kitchen-button" type="submit" disabled={loading}>
+            <ActionButton keepLayout variant="primary" loading={loading} className="kitchen-button" type="submit" disabled={loading}>
               {loading ? "Creando..." : "Crear usuario admin"}
-            </button>
+            </ActionButton>
           </form>
         </div>
       </div>

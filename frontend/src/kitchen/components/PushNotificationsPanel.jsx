@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useEffect, useState } from "react";
 import { disablePushNotifications, enablePushNotifications, getPushNotificationStatus, sendPushNotificationTest } from "../push.js";
 
@@ -92,30 +93,30 @@ export default function PushNotificationsPanel({ refreshKey = "" }) {
           </p>
         </div>
         <div className="settings-notification-actions">
-          <button
+          <ActionButton keepLayout variant="primary"
             type="button"
             className="kitchen-button"
             onClick={() => runAction("enable", enablePushNotifications, "Notificaciones activadas.")}
             disabled={loading || busyAction === "disable" || !canEnable}
           >
             {busyAction === "enable" ? "Activando..." : "Activar"}
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary"
             onClick={() => runAction("disable", disablePushNotifications, "Notificaciones desactivadas para este navegador.")}
             disabled={loading || busyAction === "enable" || !canDisable}
           >
             {busyAction === "disable" ? "Desactivando..." : "Desactivar"}
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary"
             onClick={() => runAction("test", sendPushNotificationTest, "Notificacion de prueba enviada a tu usuario.")}
             disabled={loading || busyAction === "enable" || busyAction === "disable" || !canSendTest}
           >
             {busyAction === "test" ? "Enviando..." : "Enviar prueba"}
-          </button>
+          </ActionButton>
         </div>
       </div>
       {message ? <p className="kitchen-muted">{message}</p> : null}

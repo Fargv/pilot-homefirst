@@ -77,3 +77,15 @@ test("derives base and initial servings consistently", () => {
   assert.equal(getInitialServings({ recipe: smokeRecipe, plannedMeal: { servings: 5 }, context: "week" }), 5);
   assert.equal(getInitialServings({ recipe: smokeRecipe, context: "catalog" }), 4);
 });
+
+test("a legacy dish keeps its explicit base even when a separate recipe is passed",()=>{
+  assert.equal(getInitialServings({dish:{baseServings:2},recipe:{ingredients:[]}}),2);
+});
+
+
+test("formats small spoon measures, legacy fractions and concordance consistently", () => {
+  assert.equal(displayIngredientQuantity({name:"Pimienta",quantity:{amount:0.125,unit:"cdta"}},1,1),"una pizca");
+  assert.equal(displayIngredientQuantity({name:"Huevos",quantity:{amount:2,unit:"huevo"}},4,3),"1 1/2 huevos");
+  assert.equal(displayIngredientQuantity({name:"Pollo",quantity:"1 pechuga"},1,2),"2 pechugas");
+  assert.equal(displayIngredientQuantity({name:"Harina",quantity:"37.5 g"},1,1),"38 g");
+});

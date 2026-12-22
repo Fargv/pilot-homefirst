@@ -3,24 +3,28 @@ import { OnboardingChallenge } from "./models/OnboardingChallenge.js";
 import { OnboardingSuggestion } from "./models/OnboardingSuggestion.js";
 import { Household } from "./models/Household.js";
 import { BitesTransaction } from "./models/BitesTransaction.js";
+import { grantRewardBites } from "./rewardBitesService.js";
 import { KitchenWeekPlan } from "./models/KitchenWeekPlan.js";
 import { normalizeSubscriptionPlan } from "./subscriptionService.js";
+import { getSubscriptionsEnabled } from "./monetizationConfigService.js";
+// Circular-safe: guidedTourService only calls back into grantOnboardingBites at
+// runtime (hoisted function declaration), never during module init.
+import { getGuidedTourConfig, isGuidedTourEnabled, normalizeGuidedTour } from "./guidedTourService.js";
 
-const WELCOME_BITES = 20;
+export const WELCOME_BITES = 20;
 
 // Screens required for explore_app challenge (in trigger-event format)
-const EXPLORE_REQUIRED = ["visit_week", "visit_dishes", "visit_shopping", "visit_catalog", "visit_settings"];
+const EXPLORE_REQUIRED = ["visit_week", "visit_shopping", "visit_dishes", "visit_catalog", "visit_settings"];
 
 // ─── Default challenge definitions ───────────────────────────────────────────
-// Total challenge reward: 85 bites. Welcome: +20. Grand total: 105.
-// Onboarding pack costs 80 bites → user ends with 25 bites remaining.
+// Seed rewards are defaults. Administrators may adjust or disable challenges.
 
 const DEFAULT_CHALLENGES = [
   {
     key: "explore_app",
     title: "Explora Lunchfy",
     description: "Antes de empezar a crear y planificar, dedica un minuto a conocer la app. Visita las 5 secciones principales desde la barra de navegación inferior.",
-    howTo: "Visita: Planificación · Cocina (y la pestaña Productos) · Lista de la compra · Catálogo · Ajustes.",
+    howTo: "Visita: Planificación · Lista · Mi Cocina (y la pestaña Productos) · Catálogo · Ajustes.",
     rewardBites: 5, order: 1, phase: 1, phaseLabel: "Conoce la app",
     triggerType: "explore_app", triggerCount: 5
   },
@@ -28,7 +32,7 @@ const DEFAULT_CHALLENGES = [
     key: "create_ingredient",
     title: "Crea tu primer producto",
     description: "Los productos son la base de todo. Cuando los añadas a un plato, Lunchfy los incluirá automáticamente en tu lista de la compra. Sin escribir nada a mano.",
-    howTo: "Ve a Cocina → pestaña Productos → toca + → escribe el nombre de un producto que usas habitualmente → guarda.",
+    howTo: "Ve a Mi Cocina → pestaña Productos → toca + → escribe el nombre de un producto que usas habitualmente → guarda.",
     rewardBites: 10, order: 2, phase: 2, phaseLabel: "Productos",
     triggerType: "create_ingredient", triggerCount: 1
   },
@@ -36,7 +40,7 @@ const DEFAULT_CHALLENGES = [
     key: "create_second_ingredient",
     title: "Añade un segundo producto",
     description: "Cuantos más productos tengas, más completa y útil será tu lista de la compra. Añade al menos un producto más para empezar a construir tu despensa.",
-    howTo: "Ve a Cocina → pestaña Productos → toca + → crea otro producto diferente.",
+    howTo: "Ve a Mi Cocina → pestaña Productos → toca + → crea otro producto diferente.",
     rewardBites: 5, order: 3, phase: 2, phaseLabel: "Productos",
     triggerType: "create_ingredient", triggerCount: 2
   },
@@ -44,7 +48,7 @@ const DEFAULT_CHALLENGES = [
     key: "create_dish",
     title: "Crea tu primer plato",
     description: "Un plato es una receta que asignarás a los días de tu semana. Los platos con ingredientes generan automáticamente tu lista de la compra.",
-    howTo: "Ve a Cocina → toca + → escribe el nombre de un plato que cocinas habitualmente → guarda.",
+    howTo: "Ve a Mi Cocina → toca + → escribe el nombre de un plato que cocinas habitualmente → guarda.",
     rewardBites: 10, order: 4, phase: 3, phaseLabel: "Platos",
     triggerType: "create_dish", triggerCount: 1
   },
@@ -60,7 +64,7 @@ const DEFAULT_CHALLENGES = [
     key: "customize_randomization",
     title: "Personaliza tu randomización",
     description: "Marca y desmarca algunos platos para indicar cuáles quieres que Lunchfy use al randomizar tu planificación. Así el plan automático siempre propone platos que te gustan.",
-    howTo: "En Cocina → Platos, activa el checkbox '☑ Incluir en randomización' en los platos que quieres que entren en la planificación automática.",
+    howTo: "En Mi Cocina → Platos, activa el checkbox '☑ Incluir en randomización' en los platos que quieres que entren en la planificación automática.",
     rewardBites: 5, order: 6, phase: 3, phaseLabel: "Platos",
     triggerType: "randomization_customized", triggerCount: 1
   },
@@ -113,6 +117,18 @@ const DEFAULT_CHALLENGES = [
     triggerType: "install_pack", triggerCount: 1
   }
 ];
+
+export function onboardingTotals(challenges = DEFAULT_CHALLENGES, completedKeys = new Set()) {
+  const active = challenges.filter(challenge => challenge.active !== false);
+  const completedCount = active.filter(challenge => completedKeys.has(challenge.key)).length;
+  const totalRewardBites = active.reduce((sum, challenge) => sum + (challenge.rewardBites || 0), 0);
+  return {
+    completedCount,
+    progressPercent: active.length ? Math.round(completedCount * 100 / active.length) : 0,
+    totalRewardBites,
+    totalBitesAvailable: WELCOME_BITES + totalRewardBites
+  };
+}
 
 const DEFAULT_INGREDIENT_SUGGESTIONS = [
   "Burrata", "Kimchi", "Tahini", "Halloumi", "Panko", "Edamame",
@@ -190,43 +206,120 @@ export async function seedOnboardingSuggestions() {
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
+// Exported for guidedTourService — tour rewards must go through the exact same
+// balance/transaction path as challenge rewards.
+export async function grantOnboardingBites(householdId, amount, reason, metadata = { source: "onboarding" }) {
+  return _grantBites(householdId, amount, reason, metadata);
+}
+
 async function _grantBites(householdId, amount, reason, metadata = { source: "onboarding" }) {
-  const household = await Household.findById(householdId).lean();
-  if (!household) return;
-
-  const newFree = Math.min(
-    (household.freeBitesBalance ?? 0) + amount,
-    500 // basic carry-over cap
-  );
-
-  await Household.updateOne({ _id: household._id }, { $set: { freeBitesBalance: newFree } });
-
-  await BitesTransaction.create({
-    householdId: household._id,
-    type: "admin_grant",
+  const rewardKey = metadata.idempotencyKey
+    || `onboarding:${householdId}:${metadata.challengeKey || metadata.stepId || reason}`;
+  return grantRewardBites({
+    householdId,
     amount,
-    balanceAfterFree: newFree,
-    balanceAfterPurchased: household.purchasedBitesBalance ?? 0,
+    type: "admin_grant",
     reason,
+    idempotencyKey: rewardKey,
     metadata
   });
+}
+
+async function ensureWelcomeBites(householdId, onboarding) {
+  if (onboarding?.welcomeBitesGranted === true) return onboarding;
+  const legacyWelcome = await BitesTransaction.findOne({
+    householdId,
+    type: "admin_grant",
+    "metadata.source": "welcome_bonus"
+  }).lean();
+  if (legacyWelcome) {
+    await HouseholdOnboarding.updateOne(
+      { _id: onboarding._id, welcomeBitesGranted: { $ne: true } },
+      { $set: { welcomeBitesGranted: true } }
+    );
+    return { ...onboarding, welcomeBitesGranted: true };
+  }
+  const reward = await _grantBites(
+    String(householdId),
+    WELCOME_BITES,
+    "Bienvenida a Lunchfy",
+    { source: "welcome_bonus", idempotencyKey: `onboarding:${householdId}:welcome` }
+  );
+  if (!reward?.transactionId) {
+    throw new Error(`No se pudo registrar la recompensa de bienvenida de ${householdId}.`);
+  }
+  await HouseholdOnboarding.updateOne(
+    { _id: onboarding._id, welcomeBitesGranted: { $ne: true } },
+    { $set: { welcomeBitesGranted: true } }
+  );
+  return { ...onboarding, welcomeBitesGranted: true };
+}
+
+async function recoverPendingOnboardingRewards(householdId, onboarding) {
+  const pendingRewards = (onboarding?.completedChallenges || [])
+    .filter((entry) => entry.rewardGranted !== true && entry.rewardIdempotencyKey);
+
+  for (const entry of pendingRewards) {
+    if (Number(entry.rewardBites || 0) > 0) {
+      const reward = await _grantBites(
+        String(householdId),
+        entry.rewardBites,
+        `Reto completado: ${entry.challengeKey}`,
+        {
+          source: "onboarding_challenge",
+          challengeKey: entry.challengeKey,
+          idempotencyKey: entry.rewardIdempotencyKey
+        }
+      );
+      if (!reward?.transactionId) {
+        throw new Error(`No se pudo registrar la recompensa de onboarding ${entry.challengeKey}.`);
+      }
+    }
+    await HouseholdOnboarding.updateOne(
+      {
+        _id: onboarding._id,
+        completedChallenges: {
+          $elemMatch: { challengeKey: entry.challengeKey, rewardGranted: { $ne: true } }
+        }
+      },
+      { $set: { "completedChallenges.$.rewardGranted": true } }
+    );
+  }
 }
 
 // ─── Init ────────────────────────────────────────────────────────────────────
 
 export async function initOnboarding(householdId) {
   const existing = await HouseholdOnboarding.findOne({ householdId });
-  if (existing) return existing;
+  if (existing) {
+    try {
+      await ensureWelcomeBites(householdId, existing);
+    } catch (err) {
+      console.error("[onboarding] Failed to recover welcome bites:", err.message);
+    }
+    return existing;
+  }
+
+  // New households get the guided tour queued only while the global switch is on.
+  let guidedTour = null;
+  try {
+    const tourConfig = await getGuidedTourConfig();
+    if (tourConfig.enabled) {
+      guidedTour = { status: "pending", version: tourConfig.version, lastSentAt: new Date() };
+    }
+  } catch (err) {
+    console.error("[onboarding] Failed to read guided tour config:", err.message);
+  }
 
   const onboarding = await HouseholdOnboarding.create({
     householdId,
     status: "active",
-    startedAt: new Date()
+    startedAt: new Date(),
+    ...(guidedTour ? { guidedTour } : {})
   });
 
   try {
-    await _grantBites(String(householdId), WELCOME_BITES, "Bienvenida a Lunchfy", { source: "welcome_bonus" });
-    await HouseholdOnboarding.updateOne({ _id: onboarding._id }, { $set: { welcomeBitesGranted: true } });
+    await ensureWelcomeBites(householdId, onboarding);
     console.log(`[onboarding] Welcome bites granted (+${WELCOME_BITES}) household=${householdId}`);
   } catch (err) {
     console.error("[onboarding] Failed to grant welcome bites:", err.message);
@@ -240,14 +333,29 @@ export async function initOnboarding(householdId) {
 export async function getOnboardingState(householdId) {
   let onboarding = await HouseholdOnboarding.findOne({ householdId }).lean();
   if (!onboarding) {
-    // Auto-init only for plan-eligible users; admin-assigned users already have a record
+    // In the free launch every household gets the same onboarding entry point.
+    // The switch only changes access resolution; it never changes the household plan.
+    const subscriptionsEnabled = await getSubscriptionsEnabled();
     const household = await Household.findById(householdId).select("subscriptionPlan").lean();
     const plan = normalizeSubscriptionPlan(household?.subscriptionPlan);
-    if (["basic", "free"].includes(plan)) {
+    if (!subscriptionsEnabled || ["basic", "free"].includes(plan)) {
       await initOnboarding(householdId);
       onboarding = await HouseholdOnboarding.findOne({ householdId }).lean();
     }
     if (!onboarding) return null;
+  } else if (onboarding.welcomeBitesGranted !== true) {
+    try {
+      onboarding = await ensureWelcomeBites(householdId, onboarding);
+    } catch (err) {
+      console.error("[onboarding] Failed to recover welcome bites:", err.message);
+    }
+  }
+
+  try {
+    await recoverPendingOnboardingRewards(householdId, onboarding);
+    onboarding = await HouseholdOnboarding.findById(onboarding._id).lean();
+  } catch (err) {
+    console.error("[onboarding] Failed to recover challenge reward:", err.message);
   }
 
   const challenges = await OnboardingChallenge.find({ active: true }).sort({ order: 1 }).lean();
@@ -265,8 +373,7 @@ export async function getOnboardingState(householdId) {
     };
   });
 
-  const totalBitesAvailable = WELCOME_BITES + challenges.reduce((s, c) => s + (c.rewardBites || 0), 0);
-  const progressPercent = challenges.length > 0 ? Math.round((completedKeys.size / challenges.length) * 100) : 0;
+  const { completedCount, totalBitesAvailable, progressPercent } = onboardingTotals(challenges, completedKeys);
   const nextChallenge = enriched.find((c) => !c.completed) ?? null;
 
   const screensVisited = onboarding.screensVisited || [];
@@ -278,9 +385,11 @@ export async function getOnboardingState(householdId) {
   };
 
   return {
+    subscriptionsEnabled: await getSubscriptionsEnabled(),
     status: onboarding.status,
     welcomeBitesGranted: onboarding.welcomeBitesGranted,
-    completedCount: completedKeys.size,
+    welcomeBites: WELCOME_BITES,
+    completedCount,
     totalCount: challenges.length,
     progressPercent,
     totalBitesEarned: onboarding.totalBitesEarned ?? 0,
@@ -292,7 +401,9 @@ export async function getOnboardingState(householdId) {
     challenges: enriched,
     nextChallenge,
     startedAt: onboarding.startedAt,
-    completedAt: onboarding.completedAt
+    completedAt: onboarding.completedAt,
+    guidedTour: normalizeGuidedTour(onboarding.guidedTour),
+    guidedTourEnabled: await isGuidedTourEnabled()
   };
 }
 
@@ -303,16 +414,24 @@ export async function triggerOnboarding(householdId, triggerType, _context = {})
     let onboarding = await HouseholdOnboarding.findOne({ householdId });
 
     if (!onboarding) {
-      // Auto-init only for plan-eligible users; others only get onboarding via admin assign
+      // In OFF mode all households can enter onboarding, including existing Pro/Premium.
+      const subscriptionsEnabled = await getSubscriptionsEnabled();
       const household = await Household.findById(householdId).select("subscriptionPlan").lean();
       if (!household) return null;
       const plan = normalizeSubscriptionPlan(household.subscriptionPlan);
-      if (!["basic", "free"].includes(plan)) return null;
+      if (subscriptionsEnabled && !["basic", "free"].includes(plan)) return null;
       await initOnboarding(householdId);
       onboarding = await HouseholdOnboarding.findOne({ householdId });
     }
 
-    if (!onboarding || ["completed", "disabled"].includes(onboarding.status)) return null;
+    if (!onboarding || onboarding.status === "disabled") return null;
+
+    if (onboarding.welcomeBitesGranted !== true) {
+      onboarding = await ensureWelcomeBites(householdId, onboarding);
+    }
+    await recoverPendingOnboardingRewards(householdId, onboarding);
+    onboarding = await HouseholdOnboarding.findById(onboarding._id).lean();
+    if (onboarding.status === "completed") return null;
 
     const challenges = await OnboardingChallenge.find({ active: true }).sort({ order: 1 }).lean();
     const completedKeys = new Set((onboarding.completedChallenges || []).map((c) => c.challengeKey));
@@ -377,32 +496,54 @@ export async function triggerOnboarding(householdId, triggerType, _context = {})
       challengeId: nextChallenge._id,
       challengeKey: nextChallenge.key,
       completedAt: now,
-      rewardBites: nextChallenge.rewardBites
+      rewardBites: nextChallenge.rewardBites,
+      rewardGranted: false,
+      rewardIdempotencyKey: `onboarding:${householdId}:challenge:${nextChallenge.key}`
     };
 
-    const newTotal = (onboarding.totalBitesEarned || 0) + nextChallenge.rewardBites;
     const newCompletedKeys = new Set([...completedKeys, nextChallenge.key]);
     const allDone = challenges.every((c) => newCompletedKeys.has(c.key));
 
-    await HouseholdOnboarding.updateOne(
-      { _id: onboarding._id },
-      {
-        $push: { completedChallenges: completedEntry },
-        $set: {
-          totalBitesEarned: newTotal,
-          ...(allDone ? { status: "completed", completedAt: now } : {})
-        }
-      }
+    const completionUpdate = {
+      $push: { completedChallenges: completedEntry },
+      $inc: { totalBitesEarned: nextChallenge.rewardBites }
+    };
+    if (allDone) completionUpdate.$set = { status: "completed", completedAt: now };
+
+    const completionResult = await HouseholdOnboarding.updateOne(
+      { _id: onboarding._id, "completedChallenges.challengeKey": { $ne: nextChallenge.key } },
+      completionUpdate
     );
 
+    // The challenge key is the idempotency key. A concurrent replay may have
+    // read the same incomplete state, but only one update is allowed to win.
+    // Re-read the guard in the update filter so the reward is conceded once.
+    if (completionResult.modifiedCount !== 1) return null;
+
     if (nextChallenge.rewardBites > 0) {
-      await _grantBites(
+      const reward = await _grantBites(
         String(householdId),
         nextChallenge.rewardBites,
         `Reto completado: ${nextChallenge.title}`,
-        { source: "onboarding_challenge", challengeKey: nextChallenge.key }
+        {
+          source: "onboarding_challenge",
+          challengeKey: nextChallenge.key,
+          idempotencyKey: completedEntry.rewardIdempotencyKey
+        }
       );
+      if (!reward?.transactionId) {
+        throw new Error(`No se pudo registrar la recompensa de onboarding ${nextChallenge.key}.`);
+      }
     }
+    await HouseholdOnboarding.updateOne(
+      {
+        _id: onboarding._id,
+        completedChallenges: {
+          $elemMatch: { challengeKey: nextChallenge.key, rewardGranted: { $ne: true } }
+        }
+      },
+      { $set: { "completedChallenges.$.rewardGranted": true } }
+    );
 
     console.log(`[onboarding] ✓ ${nextChallenge.key} (+${nextChallenge.rewardBites} bites) household=${householdId}${allDone ? " — COMPLETE" : ""}`);
 

@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
@@ -10,6 +11,8 @@ import {
   undoCancelSubscription
 } from "../api.js";
 import { getPlanLimits, isUnlimitedLicenseLimit } from "../subscription.js";
+import { useSubscriptionsEnabled } from "../monetization.jsx";
+import { AppLoadingScreen } from "../components/WeekPageSkeleton.jsx";
 
 const STRIPE_ENABLED = import.meta.env.VITE_STRIPE_ENABLED === "true";
 const PAYMENTS_MODE = import.meta.env.VITE_PAYMENTS_MODE || "disabled";
@@ -111,6 +114,7 @@ function CrossIcon() {
 
 export default function UpgradeToProPage() {
   const navigate = useNavigate();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
   const [searchParams] = useSearchParams();
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [loadingPlanId, setLoadingPlanId] = useState("");
@@ -137,12 +141,19 @@ export default function UpgradeToProPage() {
   const from = searchParams.get("from") || "";
   const backPath = from || "/kitchen/configuracion";
 
+  useEffect(() => {
+    if (subscriptionsEnabled === false) {
+      navigate("/kitchen/semana", { replace: true });
+    }
+  }, [navigate, subscriptionsEnabled]);
+
   const selectedPlan = useMemo(
     () => PLANS.find((plan) => plan.id === requestedPlan) || null,
     [requestedPlan]
   );
 
   useEffect(() => {
+    if (subscriptionsEnabled !== true) return undefined;
     let active = true;
     const loadSummary = async () => {
       setSummaryLoading(true);
@@ -166,7 +177,13 @@ export default function UpgradeToProPage() {
     };
     void loadSummary();
     return () => { active = false; };
-  }, []);
+  }, [subscriptionsEnabled]);
+
+  useEffect(() => {
+    if (!summaryLoading && !subscriptionsEnabled) {
+      navigate(backPath, { replace: true });
+    }
+  }, [backPath, navigate, subscriptionsEnabled, summaryLoading]);
 
   const handlePlanAction = async (planId) => {
     if (planId === "basic") return;
@@ -295,6 +312,15 @@ export default function UpgradeToProPage() {
   const isOnPaidActivePlan = ["pro", "premium"].includes(subscriptionPlan) && subscriptionStatus === "active";
   const featuresToLose = FEATURES_BY_PLAN[subscriptionPlan] || [];
 
+  if (subscriptionsEnabled !== true) {
+    return (
+      <AppLoadingScreen
+        title="Cargando Lunchfy"
+        subtitle="Estamos comprobando las opciones disponibles para tu hogar."
+      />
+    );
+  }
+
   return (
     <KitchenLayout>
       <div className="upgrade-page">
@@ -306,13 +332,13 @@ export default function UpgradeToProPage() {
         )}
 
         <div className="upgrade-hero">
-          <button
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary"
             onClick={() => navigate(backPath)}
           >
             ← Volver
-          </button>
+          </ActionButton>
           <div className="upgrade-hero-copy">
             <span className="upgrade-eyebrow">Planes</span>
             <h1>{subscriptionPlan === "premium" ? "Cambiar suscripción" : "Desbloquea todo"}</h1>
@@ -353,7 +379,7 @@ export default function UpgradeToProPage() {
                   Perderás: {featuresToLose.join(", ").toLowerCase()}
                 </p>
               )}
-              <button
+              <ActionButton keepLayout variant="secondary" loading={undoLoading}
                 type="button"
                 className="kitchen-button secondary"
                 style={{ fontSize: "0.82rem", padding: "5px 12px" }}
@@ -361,7 +387,7 @@ export default function UpgradeToProPage() {
                 disabled={undoLoading}
               >
                 {undoLoading ? "Reactivando..." : "Reactivar suscripción →"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         )}
@@ -375,14 +401,14 @@ export default function UpgradeToProPage() {
             <p className="kitchen-muted" style={{ marginBottom: 8 }}>
               Tienes una suscripción activa gestionada por Stripe.
             </p>
-            <button
+            <ActionButton keepLayout variant="secondary" loading={portalLoading}
               type="button"
               className="kitchen-button secondary"
               onClick={handleOpenPortal}
               disabled={portalLoading}
             >
               {portalLoading ? "Abriendo portal..." : "Gestionar suscripción"}
-            </button>
+            </ActionButton>
           </div>
         )}
 
@@ -423,14 +449,14 @@ export default function UpgradeToProPage() {
                   </li>
                 </ul>
 
-                <button
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className={`kitchen-button ${plan.recommended ? "" : "secondary"} ${hasStripePrice && !isCurrent ? "payment-checkout-btn" : ""}`}
                   onClick={() => isCurrent || plan.id === "basic" ? null : handlePlanAction(plan.id)}
                   disabled={Boolean(loadingPlanId) || isCurrent || plan.id === "basic"}
                 >
                   {getButtonLabel(plan)}
-                </button>
+                </ActionButton>
 
                 {hasStripePrice && !isCurrent && IS_TEST_MODE && (
                   <p className="kitchen-muted" style={{ fontSize: "0.72rem", marginTop: 6, textAlign: "center" }}>
@@ -474,13 +500,13 @@ export default function UpgradeToProPage() {
         )}
 
         <div style={{ textAlign: "center", marginTop: 16 }}>
-          <button
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary"
             onClick={() => navigate(backPath)}
           >
             ← Volver
-          </button>
+          </ActionButton>
         </div>
 
         {IS_TEST_MODE && !summaryLoading && (
@@ -629,7 +655,7 @@ export default function UpgradeToProPage() {
               </div>
 
               <div className="kitchen-modal-actions" style={{ flexDirection: "column-reverse", gap: 8 }}>
-                <button
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className="kitchen-button secondary"
                   onClick={() => setShowCancelModal(false)}
@@ -637,8 +663,8 @@ export default function UpgradeToProPage() {
                   style={{ width: "100%", justifyContent: "center" }}
                 >
                   Mejor me quedo — seguir con {subscriptionPlan === "premium" ? "Premium" : "Pro"}
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton keepLayout variant="primary" loading={cancelLoading}
                   type="button"
                   className="kitchen-button"
                   onClick={handleCancelSubscription}
@@ -653,7 +679,7 @@ export default function UpgradeToProPage() {
                   }}
                 >
                   {cancelLoading ? "Cancelando..." : "Sí, cancelar al final del período"}
-                </button>
+                </ActionButton>
               </div>
             </div>
           </div>

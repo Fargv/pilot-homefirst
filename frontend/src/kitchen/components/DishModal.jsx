@@ -1,3 +1,5 @@
+import ActionButton from "./ui/Button.jsx";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api.js";
@@ -7,7 +9,9 @@ import SearchableSelect from "./ui/SearchableSelect.jsx";
 import { ProBadge } from "./ui/ProBadge.jsx";
 import { normalizeIngredientName } from "../utils/normalize.js";
 import { useAuth } from "../auth.jsx";
+import { emitOnboardingEvent, ONBOARDING_EVENTS } from "./tour/guidedOnboardingEvents.js";
 import { canRandomizeFullWeek, canUseDinnersFeature } from "../subscription.js";
+import { useSubscriptionsEnabled } from "../monetization.jsx";
 
 const EMPTY_FORM = {
   name: "",
@@ -20,6 +24,26 @@ const EMPTY_FORM = {
   isArchived: false
 };
 
+function hasRecipeContent(recipe = {}) {
+  const hasSteps = Boolean(recipe?.steps);
+  const hasIngredients = (recipe?.ingredients || []).some((item) => (
+    String(item?.name || "").trim() || item?.quantity
+  ));
+  return hasSteps || hasIngredients || recipe?.servings != null || recipe?.prepMinutes != null || recipe?.cookMinutes != null;
+}
+
+function recipeIngredientKey(item) {
+  return item?.ingredientId ? `id:${item.ingredientId}` : `name:${normalizeIngredientName(item?.name || item?.displayName || "")}`;
+}
+
+function recipeIngredientsWithPurchaseState(recipeIngredients = [], dishIngredients = []) {
+  const purchaseKeys = new Set((dishIngredients || []).flatMap((item) => [
+    item?.ingredientId ? `id:${item.ingredientId}` : null,
+    `name:${normalizeIngredientName(item?.displayName || item?.canonicalName || item?.name || "")}`
+  ].filter(Boolean)));
+  return recipeIngredients.map((item) => ({ ...item, buy: purchaseKeys.has(recipeIngredientKey(item)) }));
+}
+
 export default function DishModal({
   isOpen,
   onClose,
@@ -28,6 +52,7 @@ export default function DishModal({
   categories = [],
   dishCategories = [],
   onCategoryCreated,
+  onIngredientCreated,
   initialDish = null,
   initialName = "",
   initialIsDinner = false,
@@ -36,9 +61,11 @@ export default function DishModal({
   onRevertOriginal = undefined
 }) {
   const { user } = useAuth();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
   const navigate = useNavigate();
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
+  const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [isCreatingIngredient, setIsCreatingIngredient] = useState(false);
@@ -48,15 +75,19 @@ export default function DishModal({
   const [recipeError, setRecipeError] = useState("");
   const [recipeSaved, setRecipeSaved] = useState(false);
   const [recipeEditing, setRecipeEditing] = useState(false);
+  const [recipeDirty, setRecipeDirty] = useState(false);
+  const [persistedRecipeHasContent, setPersistedRecipeHasContent] = useState(false);
+  const recipePrefilledRef = useRef(false);
+  const recipePurchaseTogglesRef = useRef(new Map());
   const ingredientCache = useRef(new Map());
 
   const isDiod = user?.globalRole === "diod";
-  const isPro = isDiod || canRandomizeFullWeek(user);
-  const canDinnerDishes = isDiod || canUseDinnersFeature(user);
+  const subscriptionAccess = { ...user, subscriptionsEnabled: subscriptionsEnabled === true };
+  const isPro = isDiod || canRandomizeFullWeek(subscriptionAccess);
+  const canDinnerDishes = isDiod || canUseDinnersFeature(subscriptionAccess);
 
-  const hasExistingRecipe = Boolean(
-    recipe.steps || (recipe.ingredients || []).some((i) => i.name || i.quantity)
-  );
+  const hasExistingRecipe = hasRecipeContent(recipe);
+  const shouldEditRecipe = isPro && (recipeEditing || !persistedRecipeHasContent);
 
   const dishIngredientNames = useMemo(
     () => (form.ingredients || []).map((ing) => (ing.displayName || ing.canonicalName || "").toLowerCase().trim()),
@@ -109,8 +140,11 @@ export default function DishModal({
     setError("");
     setRecipeError("");
     setRecipeSaved(false);
-    setActiveTab("datos");
+    setActiveTab(initialDish?._id ? "receta" : "datos");
     setRecipeEditing(false);
+    setRecipeDirty(false);
+    recipePrefilledRef.current = false;
+    recipePurchaseTogglesRef.current = new Map();
     const setup = async () => {
       if (initialDish?._id) {
         const ingredients = await resolveIngredients(initialDish.ingredients || []);
@@ -126,20 +160,21 @@ export default function DishModal({
           isArchived: Boolean(initialDish.isArchived)
         });
         setEditingId(initialDish._id);
-        const existingRecipeIngredients = initialDish.recipe?.ingredients || [];
-        const recipeIngredients = existingRecipeIngredients.length > 0
-          ? existingRecipeIngredients
-          : (initialDish.ingredients || []).map((ing) => ({
-              name: ing.displayName || ing.canonicalName || "",
-              quantity: "",
-              ingredientId: ing.ingredientId || null
-            })).filter((ing) => ing.name);
+        const initialRecipe = initialDish.recipe || {};
+        const initialRecipeHasContent = hasRecipeContent(initialRecipe);
+        const existingRecipeIngredients = initialRecipe.ingredients?.length
+          ? initialRecipe.ingredients
+          : ingredients.map((item) => ({ name: item.displayName, quantity: "", ingredientId: item.ingredientId || null, buy: true }));
         setRecipe({
-          ingredients: recipeIngredients,
-          steps: initialDish.recipe?.steps || null,
-          baseServings: initialDish.recipe?.baseServings || initialDish.recipe?.servings || null,
-          servings: initialDish.recipe?.baseServings || initialDish.recipe?.servings || null
+          ingredients: recipeIngredientsWithPurchaseState(existingRecipeIngredients, ingredients),
+          steps: initialRecipe.steps || null,
+          baseServings: initialRecipe.baseServings || initialRecipe.servings || null,
+          servings: initialRecipe.baseServings || initialRecipe.servings || null,
+          prepMinutes: initialRecipe.prepMinutes || null,
+          cookMinutes: initialRecipe.cookMinutes || null
         });
+        setPersistedRecipeHasContent(initialRecipeHasContent);
+        setRecipeEditing(!initialRecipeHasContent);
       } else {
         setForm({
           name: initialName || "",
@@ -153,11 +188,30 @@ export default function DishModal({
         });
         setEditingId(null);
         setRecipe({ ingredients: [], steps: null, baseServings: null, servings: null });
+        setPersistedRecipeHasContent(false);
+        setRecipeEditing(true);
       }
     };
     setup();
     return () => { active = false; };
   }, [initialDish, initialName, initialIsDinner, isOpen, resolveIngredients]);
+
+  useEffect(() => {
+    if (!isOpen || editingId || activeTab !== "receta" || recipePrefilledRef.current || form.ingredients.length === 0) return;
+    setRecipe((prev) => {
+      if (prev.ingredients.length > 0) return prev;
+      recipePrefilledRef.current = true;
+      return {
+        ...prev,
+        ingredients: form.ingredients.map((item) => ({
+          name: item.displayName,
+          quantity: "",
+          ingredientId: item.ingredientId || null,
+          buy: true
+        }))
+      };
+    });
+  }, [activeTab, editingId, form.ingredients, isOpen]);
 
   const pendingCount = useMemo(
     () => (form.ingredients || []).filter((item) => item.status === "pending").length,
@@ -174,44 +228,143 @@ export default function DishModal({
     setRecipe({ ingredients: [], steps: null, baseServings: null, servings: null });
     setIsCreatingIngredient(false);
     setRecipeEditing(false);
+    setRecipeDirty(false);
+    setPersistedRecipeHasContent(false);
     onClose?.();
+  };
+
+  const updateRecipe = useCallback((updater) => {
+    setRecipe((prev) => (typeof updater === "function" ? updater(prev) : updater));
+    setRecipeDirty(true);
+  }, []);
+
+  const handleRecipePurchaseToggle = useCallback((index, checked) => {
+    setRecipe((prev) => {
+      const nextIngredients = [...(prev.ingredients || [])];
+      nextIngredients[index] = { ...nextIngredients[index], buy: checked };
+      const item = nextIngredients[index];
+      const key = recipeIngredientKey(item);
+      recipePurchaseTogglesRef.current.set(key, { ingredientId: item.ingredientId || null, name: item.name, buy: checked });
+      setForm((current) => {
+        const existingIndex = (current.ingredients || []).findIndex((candidate) => recipeIngredientKey(candidate) === key);
+        if (checked && existingIndex === -1) {
+          return { ...current, ingredients: [...(current.ingredients || []), { ingredientId: item.ingredientId, displayName: item.name, canonicalName: normalizeIngredientName(item.name), status: item.ingredientId ? "resolved" : "pending" }] };
+        }
+        if (!checked && existingIndex !== -1) {
+          return { ...current, ingredients: current.ingredients.filter((_, candidateIndex) => candidateIndex !== existingIndex) };
+        }
+        return current;
+      });
+      return { ...prev, ingredients: nextIngredients };
+    });
+    setRecipeDirty(true);
+  }, []);
+
+  const buildDishPayload = () => ({
+    name: form.name,
+    scope: scope || initialDish?.scope || "household",
+    active: Boolean(form.active),
+    isArchived: Boolean(form.isArchived),
+    dishCategoryId: form.dishCategoryId || null,
+    isDinner: form.isDinner,
+    special: form.special,
+    allowRandom: form.allowRandom,
+    ingredients: (form.ingredients || []).map((item) => ({
+      ingredientId: item.ingredientId,
+      displayName: item.displayName,
+      canonicalName: item.canonicalName || normalizeIngredientName(item.displayName)
+    }))
+  });
+
+  const saveDishOnly = async () => {
+    const payload = buildDishPayload();
+    let dish = null;
+    const isCreate = !editingId;
+    if (editingId) {
+      const data = await apiRequest(`/api/kitchen/dishes/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
+      dish = data.dish;
+    } else {
+      const data = await apiRequest("/api/kitchen/dishes", { method: "POST", body: JSON.stringify(payload) });
+      dish = data.dish;
+    }
+    if (dish?._id) {
+      setEditingId(String(dish._id));
+      if (isCreate) {
+        emitOnboardingEvent(ONBOARDING_EVENTS.DISH_CREATED, {
+          dishId: String(dish._id),
+          dishName: dish.name || ""
+        });
+      }
+      await onSaved?.(dish);
+    }
+    return dish;
+  };
+
+  const saveRecipeForDish = async (dishId, baseDish = null) => {
+    const result = await apiRequest(`/api/kitchen/dishes/${dishId}/recipe`, {
+      method: "PUT",
+      body: JSON.stringify({
+        ingredients: recipe.ingredients || [],
+        steps: recipe.steps || null,
+        baseServings: recipe.servings || recipe.baseServings || null,
+        servings: recipe.servings || null,
+        purchaseToggles: Array.from(recipePurchaseTogglesRef.current.values()),
+        prepMinutes: recipe.prepMinutes || null,
+        cookMinutes: recipe.cookMinutes || null
+      })
+    });
+    const resultDish = result.dish || {};
+    const nextId = resultDish._id || resultDish.id || baseDish?._id || dishId;
+    const mergedDish = {
+      ...(initialDish || {}),
+      ...(baseDish || {}),
+      _id: String(nextId),
+      recipe: resultDish.recipe || recipe
+    };
+    if (result.overridden && nextId) setEditingId(String(nextId));
+    setRecipe(mergedDish.recipe || recipe);
+    recipePurchaseTogglesRef.current = new Map();
+    setPersistedRecipeHasContent(hasRecipeContent(mergedDish.recipe || recipe));
+    setRecipeDirty(false);
+    setRecipeEditing(false);
+    await onRecipeSaved?.(mergedDish);
+    return mergedDish;
+  };
+
+  const saveDishAndRecipe = async ({ closeAfterSave = false, requireRecipeSave = false } = {}) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setError("");
+    setRecipeError("");
+    setRecipeSaved(false);
+    setSaving(true);
+    setRecipeSaving(true);
+    try {
+      if (!String(form.name || "").trim()) {
+        throw new Error("El nombre del plato es obligatorio.");
+      }
+      const dish = await saveDishOnly();
+      const dishId = dish?._id || editingId;
+      if (isPro && dishId && (requireRecipeSave || recipeDirty)) {
+        await saveRecipeForDish(String(dishId), dish);
+        setRecipeSaved(true);
+        setTimeout(() => setRecipeSaved(false), 2500);
+      }
+      if (closeAfterSave) resetAndClose();
+    } catch (err) {
+      const message = err.message || "No se pudo guardar el plato.";
+      setError(message);
+      setRecipeError(message);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+      setRecipeSaving(false);
+    }
   };
 
   const onSave = async (event) => {
     event.preventDefault();
-    setError("");
-    setSaving(true);
-    try {
-      const payload = {
-        name: form.name,
-        scope: scope || initialDish?.scope || "household",
-        active: Boolean(form.active),
-        isArchived: Boolean(form.isArchived),
-        dishCategoryId: form.dishCategoryId || null,
-        isDinner: form.isDinner,
-        special: form.special,
-        allowRandom: form.allowRandom,
-        ingredients: (form.ingredients || []).map((item) => ({
-          ingredientId: item.ingredientId,
-          displayName: item.displayName,
-          canonicalName: item.canonicalName || normalizeIngredientName(item.displayName)
-        }))
-      };
-      let dish = null;
-      if (editingId) {
-        const data = await apiRequest(`/api/kitchen/dishes/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
-        dish = data.dish;
-      } else {
-        const data = await apiRequest("/api/kitchen/dishes", { method: "POST", body: JSON.stringify(payload) });
-        dish = data.dish;
-      }
-      if (dish) await onSaved?.(dish);
-      resetAndClose();
-    } catch (err) {
-      setError(err.message || "No se pudo guardar el plato.");
-    } finally {
-      setSaving(false);
-    }
+    await saveDishAndRecipe({ closeAfterSave: true });
   };
 
   const handleAddIngredientToDish = async (ingredientName) => {
@@ -242,38 +395,18 @@ export default function DishModal({
   };
 
   const saveRecipe = async () => {
-    if (!editingId) return;
-    setRecipeError("");
-    setRecipeSaved(false);
-    setRecipeSaving(true);
-    try {
-      const result = await apiRequest(`/api/kitchen/dishes/${editingId}/recipe`, {
-        method: "PUT",
-        body: JSON.stringify({
-          ingredients: recipe.ingredients || [],
-          steps: recipe.steps || null,
-          baseServings: recipe.servings || recipe.baseServings || null,
-          servings: recipe.servings || null
-        })
-      });
-      if (result.overridden && result.dish?.id) setEditingId(result.dish.id);
-      setRecipeSaved(true);
-      setRecipeEditing(false);
-      setTimeout(() => setRecipeSaved(false), 2500);
-      await onRecipeSaved?.();
-    } catch (err) {
-      setRecipeError(err.message || "No se pudo guardar la receta.");
-    } finally {
-      setRecipeSaving(false);
-    }
+    await saveDishAndRecipe({ requireRecipeSave: true });
   };
 
+  const dialogRef = useDialogFocus(isOpen, saving ? null : resetAndClose);
   if (!isOpen) return null;
 
   return (
     <div className="kitchen-modal-backdrop" role="presentation">
       <div
         className="kitchen-modal"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={editingId ? "Editar plato" : "Crear plato"}
@@ -287,7 +420,7 @@ export default function DishModal({
               {editingId ? "Modifica los datos, ingredientes o receta." : "Añade nombre, categoría e ingredientes."}
             </p>
           </div>
-          <button className="kitchen-icon-button" type="button" onClick={resetAndClose} aria-label="Cerrar">
+          <button className="kitchen-icon-button" type="button" disabled={saving} onClick={resetAndClose} aria-label="Cerrar">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 6l12 12M18 6l-12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
@@ -296,12 +429,12 @@ export default function DishModal({
 
         {/* Tabs */}
         <div className="recipe-tabs">
-          <button type="button" className={activeTab === "datos" ? "is-active" : ""} onClick={() => setActiveTab("datos")}>
-            Datos
-          </button>
           <button type="button" className={activeTab === "receta" ? "is-active" : ""} onClick={() => setActiveTab("receta")}>
             Elaboración
             {hasExistingRecipe ? <span className="dish-modal-recipe-dot" aria-label="Tiene elaboración" /> : null}
+          </button>
+          <button type="button" className={activeTab === "datos" ? "is-active" : ""} onClick={() => setActiveTab("datos")}>
+            Datos e ingredientes
           </button>
         </div>
 
@@ -319,7 +452,7 @@ export default function DishModal({
           <div className="recipe-tab-content">
             {hasExistingRecipe ? (
               <>
-                {recipeEditing && isPro ? (
+                {shouldEditRecipe ? (
                   /* Pro — editing mode */
                   <>
                     <RecipeEditor
@@ -327,26 +460,26 @@ export default function DishModal({
                       recipeSteps={recipe.steps}
                       recipeServings={recipe.servings}
                       recipeBaseServings={recipe.baseServings}
+                      recipePrepMinutes={recipe.prepMinutes}
+                      recipeCookMinutes={recipe.cookMinutes}
                       dishIngredientNames={dishIngredientNames}
+                      dishIngredients={form.ingredients}
+                      onPurchaseToggle={handleRecipePurchaseToggle}
                       onAddIngredientToDish={editingId ? handleAddIngredientToDish : undefined}
-                      onChange={setRecipe}
+                      onChange={updateRecipe}
                       readOnly={false}
                     />
                     {recipeError ? <div className="kitchen-alert error" style={{ marginTop: 8 }}>{recipeError}</div> : null}
                     {recipeSaved ? <div className="kitchen-alert success" style={{ marginTop: 8 }}>Elaboración guardada.</div> : null}
                     <div className="recipe-save-bar">
-                      {editingId ? (
-                        <div style={{ display: "flex", gap: 8 }}>
-                          <button type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving}>
-                            {recipeSaving ? "Guardando..." : "Guardar elaboración"}
-                          </button>
-                          <button type="button" className="kitchen-button ghost" onClick={() => setRecipeEditing(false)}>
+                      <div style={{ display: "flex", gap: 8 }}>
+                          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving || saving}>
+                            {recipeSaving || saving ? "Guardando..." : editingId ? "Guardar elaboración" : "Guardar plato y elaboración"}
+                          </ActionButton>
+                          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button ghost" onClick={() => setRecipeEditing(false)} disabled={!persistedRecipeHasContent}>
                             Cancelar
-                          </button>
+                          </ActionButton>
                         </div>
-                      ) : (
-                        <p className="kitchen-muted">Guarda el plato primero para poder añadir su elaboración.</p>
-                      )}
                     </div>
                   </>
                 ) : (
@@ -357,28 +490,31 @@ export default function DishModal({
                       recipeSteps={recipe.steps}
                       recipeServings={recipe.servings}
                       recipeBaseServings={recipe.baseServings}
+                      recipePrepMinutes={recipe.prepMinutes}
+                      recipeCookMinutes={recipe.cookMinutes}
                       dishIngredientNames={dishIngredientNames}
-                      onChange={setRecipe}
+                      dishIngredients={form.ingredients}
+                      onPurchaseToggle={handleRecipePurchaseToggle}
                       readOnly
                     />
                     {recipeSaved ? <div className="kitchen-alert success" style={{ marginTop: 8 }}>Elaboración guardada.</div> : null}
                     <div className="recipe-save-bar">
                       {isPro ? (
-                        <button type="button" className="kitchen-button secondary" onClick={() => setRecipeEditing(true)}>
+                        <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setRecipeEditing(true)}>
                           Editar elaboración
-                        </button>
+                        </ActionButton>
                       ) : (
                         <div className="dish-recipe-lock-bar">
                           <ProBadge />
                           <span>Edición disponible en Pro y Premium</span>
-                          <button
+                          <ActionButton keepLayout variant="secondary"
                             type="button"
                             className="kitchen-button ghost"
                             style={{ marginLeft: "auto", fontSize: "0.79rem" }}
                             onClick={() => navigate(`/kitchen/upgrade?from=recipe`)}
                           >
                             Mejorar plan
-                          </button>
+                          </ActionButton>
                         </div>
                       )}
                     </div>
@@ -393,21 +529,21 @@ export default function DishModal({
                   recipeSteps={recipe.steps}
                   recipeServings={recipe.servings}
                   recipeBaseServings={recipe.baseServings}
+                  recipePrepMinutes={recipe.prepMinutes}
+                  recipeCookMinutes={recipe.cookMinutes}
                   dishIngredientNames={dishIngredientNames}
+                  dishIngredients={form.ingredients}
+                  onPurchaseToggle={handleRecipePurchaseToggle}
                   onAddIngredientToDish={editingId ? handleAddIngredientToDish : undefined}
-                  onChange={setRecipe}
+                  onChange={updateRecipe}
                   readOnly={false}
                 />
                 {recipeError ? <div className="kitchen-alert error" style={{ marginTop: 8 }}>{recipeError}</div> : null}
                 {recipeSaved ? <div className="kitchen-alert success" style={{ marginTop: 8 }}>Elaboración guardada.</div> : null}
                 <div className="recipe-save-bar">
-                  {editingId ? (
-                    <button type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving}>
-                      {recipeSaving ? "Guardando..." : "Guardar elaboración"}
-                    </button>
-                  ) : (
-                    <p className="kitchen-muted">Guarda el plato primero para poder añadir su elaboración.</p>
-                  )}
+                    <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={saveRecipe} disabled={recipeSaving || saving}>
+                      {recipeSaving || saving ? "Guardando..." : editingId ? "Guardar elaboración" : "Guardar plato y elaboración"}
+                    </ActionButton>
                 </div>
               </>
             ) : (
@@ -434,10 +570,18 @@ export default function DishModal({
             <span className="kitchen-label">Nombre del plato</span>
             <input
               className="kitchen-input"
+              data-tour-id="dish-name-input"
               value={form.name}
-              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+              onChange={(event) => {
+                const value = event.target.value;
+                setForm((prev) => ({ ...prev, name: value }));
+                // Tutorial gate: a meaningful name (create mode only).
+                if (!editingId && value.trim().length >= 3) {
+                  emitOnboardingEvent(ONBOARDING_EVENTS.DISH_NAME_ENTERED);
+                }
+              }}
               required
-              placeholder="Ej. Pollo al horno"
+              placeholder="Ej. Plato de prueba"
             />
           </label>
 
@@ -454,13 +598,21 @@ export default function DishModal({
           </div>
 
           {/* 3. Ingredients */}
-          <div className="kitchen-field kitchen-dish-ingredients">
-            <span className="kitchen-label">Ingredientes</span>
+          <div className="kitchen-field kitchen-dish-ingredients" data-tour-id="dish-add-ingredient">
+            <span className="kitchen-label">Ingredientes para comprar</span>
+            <p className="kitchen-muted">Estos ingredientes se añadirán a tu lista de compra. Después podrás completar la receta</p>
             <IngredientPicker
               value={form.ingredients}
-              onChange={(ingredients) => setForm((prev) => ({ ...prev, ingredients }))}
+              onChange={(ingredients) => {
+                // Tutorial gate: an ingredient was actually added (create mode).
+                if (!editingId && (ingredients?.length || 0) > (form.ingredients?.length || 0)) {
+                  emitOnboardingEvent(ONBOARDING_EVENTS.DISH_INGREDIENT_ADDED);
+                }
+                setForm((prev) => ({ ...prev, ingredients }));
+              }}
               categories={categories}
               onCategoryCreated={onCategoryCreated}
+              onIngredientCreated={onIngredientCreated}
               onCreateStateChange={setIsCreatingIngredient}
               mode="recipe"
             />
@@ -526,8 +678,8 @@ export default function DishModal({
             {/* allowRandom */}
             <div className="dish-modal-flag-row">
               <div className="dish-modal-flag-main">
-                <span className="dish-modal-flag-title">Incluir en randomización</span>
-                <span className="dish-modal-flag-hint">Si lo desactivas, este plato no entrará en randomización</span>
+                <span className="dish-modal-flag-title">Incluir en sugerencias</span>
+                <span className="dish-modal-flag-hint">Permite que Lunchfy proponga este plato al elegir al azar</span>
               </div>
               <label className="kitchen-toggle" htmlFor="dish-randomswitch">
                 <input
@@ -548,11 +700,11 @@ export default function DishModal({
             {isCreatingIngredient ? (
               <div className="kitchen-inline-warning">Termina de crear el ingrediente para guardar el plato.</div>
             ) : (
-              <button className="kitchen-button" type="submit" disabled={saving}>
+              <ActionButton keepLayout variant="primary" loading={saving} className="kitchen-button" type="submit" data-tour-id="dish-save" disabled={saving}>
                 {saving ? "Guardando..." : "Guardar"}
-              </button>
+              </ActionButton>
             )}
-            <button className="kitchen-button ghost" type="button" onClick={resetAndClose}>Cancelar</button>
+            <ActionButton keepLayout variant="secondary" className="kitchen-button ghost" type="button" disabled={saving} onClick={resetAndClose}>Cancelar</ActionButton>
           </div>
         </form>
       </div>

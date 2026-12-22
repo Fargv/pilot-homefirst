@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 /**
  * BasicsPopup — "Básicos de compra" popup/modal
  *
@@ -10,6 +11,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { apiRequest } from "../api.js";
 import { canUseBasicsFeature } from "../subscription.js";
+import { useSubscriptionsEnabled } from "../monetization.jsx";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 
@@ -270,14 +272,14 @@ export function IngredientSearchAdd({
             >
               Cancelar
             </button>
-            <button
+            <ActionButton keepLayout variant="primary" loading={saving}
               type="button"
               className="kitchen-button basics-create-confirm"
               onClick={handleCreateIngredientAndBasic}
               disabled={!createName.trim() || !createCategoryId || saving}
             >
               {saving ? <SpinnerIcon /> : "Crear y añadir"}
-            </button>
+            </ActionButton>
           </div>
           {localError && <p className="basics-search-error">{localError}</p>}
         </div>
@@ -352,6 +354,7 @@ export default function BasicsPopup({
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
   const [basics, setBasics] = useState([]);
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState(false);
@@ -360,7 +363,7 @@ export default function BasicsPopup({
   const [selected, setSelected] = useState(new Set());
   const backdropRef = useRef(null);
 
-  const basicsEnabled = canUseBasicsFeature(plan);
+  const basicsEnabled = canUseBasicsFeature({ ...plan, subscriptionsEnabled: subscriptionsEnabled === true });
   const householdId = user?.activeHouseholdId || user?.householdId || "";
 
   const loadBasics = useCallback(async () => {

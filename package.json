@@ -3,9 +3,14 @@
   "private": true,
   "scripts": {
     "dev": "cd backend && npm run dev",
-    "dev:frontend": "cd frontend && npm run dev"
+    "dev:frontend": "cd frontend && npm run dev",
+    "lint": "eslint frontend/src backend/src --no-inline-config --quiet"
   },
   "dependencies": {
     "mongodb": "^7.0.0"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
   }
 }

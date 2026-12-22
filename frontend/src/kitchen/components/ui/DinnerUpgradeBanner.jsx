@@ -1,8 +1,12 @@
+import ActionButton from "./Button.jsx";
 import React from "react";
 import { useNavigate } from "react-router-dom";
+import { useSubscriptionsEnabled } from "../../monetization.jsx";
 
 export default function DinnerUpgradeBanner({ onClose, className = "" }) {
   const navigate = useNavigate();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
+  if (subscriptionsEnabled !== true) return null;
 
   return (
     <div className={`dinner-upgrade-banner ${className}`.trim()} role="region" aria-label="Función Pro">
@@ -18,13 +22,13 @@ export default function DinnerUpgradeBanner({ onClose, className = "" }) {
         <p className="dinner-upgrade-banner-desc">Desbloquea planificación completa semanal con comidas y cenas.</p>
       </div>
       <div className="dinner-upgrade-banner-actions">
-        <button
+        <ActionButton keepLayout variant="primary"
           type="button"
           className="kitchen-button dinner-upgrade-banner-cta"
           onClick={() => navigate(`/kitchen/upgrade?from=${encodeURIComponent(window.location.pathname)}`)}
         >
           Upgrade License
-        </button>
+        </ActionButton>
         {onClose ? (
           <button
             type="button"

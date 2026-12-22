@@ -89,6 +89,6 @@ export async function atomicClaimInvitation(invitationId, userId) {
       expiresAt: { $gt: now }
     },
     { $set: { status: "used", usedAt: now, usedByUserId: userId } },
-    { new: true }
+    { returnDocument: "after" }
   );
 }

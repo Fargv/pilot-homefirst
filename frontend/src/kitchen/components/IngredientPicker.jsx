@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api.js";
 import CategoryChip from "./CategoryChip.jsx";
@@ -10,6 +11,7 @@ export default function IngredientPicker({
   onChange,
   categories = [],
   onCategoryCreated,
+  onIngredientCreated,
   onCreateStateChange,
   mode = "all",
   showChipList = true
@@ -187,6 +189,7 @@ export default function IngredientPicker({
       });
       const ingredient = data.ingredient;
       addIngredient(ingredient, createName.trim(), replaceItem);
+      onIngredientCreated?.(ingredient);
       setLastUsedCategory(selectedCategory);
       setQuery("");
       closeCreateFlow();
@@ -252,9 +255,9 @@ export default function IngredientPicker({
           <div className="kitchen-suggestion-list">
             {searching ? <div className="kitchen-muted">Buscando...</div> : null}
             {!searching && visibleSuggestions.length === 0 ? (
-              <button className="kitchen-button ghost" type="button" onClick={() => openCreateFlow(query)}>
+              <ActionButton keepLayout variant="secondary" className="kitchen-button ghost" type="button" onClick={() => openCreateFlow(query)}>
                 Crear "{query}"
-              </button>
+              </ActionButton>
             ) : (
               visibleSuggestions.map((item) => (
                 <button
@@ -366,12 +369,12 @@ export default function IngredientPicker({
               {createError ? <div className="kitchen-inline-error">{createError}</div> : null}
             </div>
             <div className="kitchen-context-modal-actions">
-              <button className="kitchen-button" type="button" onClick={handleCreateIngredient} disabled={saving}>
+              <ActionButton keepLayout variant="primary" loading={saving} className="kitchen-button" type="button" onClick={handleCreateIngredient} disabled={saving}>
                 {saving ? "Guardando..." : "Crear ingrediente"}
-              </button>
-              <button className="kitchen-button secondary" type="button" onClick={closeCreateFlow}>
+              </ActionButton>
+              <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={closeCreateFlow}>
                 Cancelar
-              </button>
+              </ActionButton>
             </div>
           </div>
           {showCategoryModal ? (
@@ -454,21 +457,21 @@ export default function IngredientPicker({
                   {createError ? <div className="kitchen-inline-error">{createError}</div> : null}
                 </div>
                 <div className="kitchen-context-modal-actions">
-                  <button
+                  <ActionButton keepLayout variant="primary"
                     className="kitchen-button"
                     type="button"
                     onClick={handleCreateCategory}
                     disabled={creatingCategory}
                   >
                     {creatingCategory ? "Guardando..." : "Guardar sección"}
-                  </button>
-                  <button
+                  </ActionButton>
+                  <ActionButton keepLayout variant="secondary"
                     className="kitchen-button secondary"
                     type="button"
                     onClick={() => setShowCategoryModal(false)}
                   >
                     Cancelar
-                  </button>
+                  </ActionButton>
                 </div>
               </div>
             </div>

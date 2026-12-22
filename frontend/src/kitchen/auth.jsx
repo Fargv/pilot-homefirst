@@ -1,9 +1,10 @@
+import { clearForeignShopping } from "./offlineShopping.js";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth as useClerkAuth, useClerk } from "@clerk/react";
 import { apiRequest, getToken, hasLegacyToken, registerClerkTokenGetter, setToken } from "./api.js";
 
 const AuthContext = createContext(null);
-let globalClerkBootstrapInFlight = null;
+
 
 export function isUserAuthenticated(user) {
   return Boolean(user);
@@ -16,8 +17,14 @@ export function AuthProvider({ children, clerk = null }) {
   const [lastAuthError, setLastAuthError] = useState(null);
   const localFetchInFlightRef = useRef(null);
 
+  const cancelBootstrap = useCallback(() => {
+    localFetchInFlightRef.current?.controller.abort();
+    localFetchInFlightRef.current = null;
+  }, []);
+  useEffect(() => cancelBootstrap, [cancelBootstrap]);
+
   const fetchMe = useCallback(async ({ authMode = "auto" } = {}) => {
-    const inFlightKey = authMode;
+    const inFlightKey = authMode === "clerk" ? "clerk/" + clerk?.sessionId : authMode;
     const existingLocalRequest = localFetchInFlightRef.current;
     if (existingLocalRequest?.key === inFlightKey) {
       if (authMode === "clerk" && import.meta.env.DEV) {
@@ -26,13 +33,25 @@ export function AuthProvider({ children, clerk = null }) {
       return existingLocalRequest.promise;
     }
 
+    cancelBootstrap();
+    const controller = new AbortController();
+    const { signal } = controller;
     const runFetch = async () => {
       try {
         setLoading(true);
         if (authMode === "clerk" && import.meta.env.DEV) {
           console.info("[clerk][dev] Starting Clerk /me bootstrap");
         }
-        const data = await apiRequest("/api/kitchen/auth/me", { authMode });
+        const readSession = () => apiRequest("/api/kitchen/auth/me", { authMode, signal });
+        const data = await readSession().catch(async error => {
+          // A device may signal "online" slightly before its network is ready.
+          if (signal.aborted || !navigator.onLine || !(error.body?.code === "NETWORK_ERROR" ||
+              error.body?.code === "INVALID_RESPONSE" || [502,503,504].includes(error.status))) throw error;
+          await new Promise(resolve => setTimeout(resolve, 750));
+          if (signal.aborted) throw error;
+          return readSession();
+        });
+        if (signal.aborted) return null;
         if (authMode === "clerk") {
           setToken(null);
         }
@@ -42,15 +61,15 @@ export function AuthProvider({ children, clerk = null }) {
         if (authMode === "clerk" && import.meta.env.DEV) {
           console.info("[clerk][dev] Clerk /me bootstrap resolved", {
             userId: data.user?.id,
-            email: data.user?.email,
             onboardingRequired: Boolean(data.user?.onboardingRequired)
           });
         }
         return data.user;
       } catch (error) {
+        if (signal.aborted) return null;
         const errorCode = error?.body?.code || "AUTH_ERROR";
         const nextAuthError = {
-          message: error?.message || "No se pudo validar la sesion.",
+          message: error?.message || "No se pudo validar la sesión.",
           status: error?.status || 0,
           code: errorCode,
           body: error?.body || {}
@@ -85,76 +104,38 @@ export function AuthProvider({ children, clerk = null }) {
         setUser(null);
         setOnboardingRequired(false);
         setLastAuthError(nextAuthError);
-        if (authMode !== "clerk") {
+        if (authMode !== "clerk" && error.status === 401) {
           setToken(null);
         }
         return authMode === "clerk" ? { authProvider: "clerk", error: nextAuthError } : null;
       } finally {
-        setLoading(false);
-        if (localFetchInFlightRef.current?.key === inFlightKey) {
+        if (!signal.aborted) {
+          setLoading(false);
           localFetchInFlightRef.current = null;
-        }
-        if (authMode === "clerk" && globalClerkBootstrapInFlight === requestPromise) {
-          globalClerkBootstrapInFlight = null;
         }
       }
     };
-
-    if (authMode === "clerk" && globalClerkBootstrapInFlight) {
-      if (import.meta.env.DEV) {
-        console.info("[clerk][dev] Reusing global in-flight Clerk /me bootstrap");
-      }
-      const reusedPromise = globalClerkBootstrapInFlight.then((result) => {
-        if (result?.onboardingRequired) {
-          setUser(null);
-          setOnboardingRequired(true);
-          setLastAuthError(result.error || null);
-          return result;
-        }
-        if (result?.id) {
-          setToken(null);
-          setUser(result);
-          setOnboardingRequired(Boolean(result.onboardingRequired));
-          setLastAuthError(null);
-          return result;
-        }
-        if (result?.error) {
-          setUser(null);
-          setOnboardingRequired(false);
-          setLastAuthError(result.error);
-        }
-        return result;
-      }).finally(() => {
-        setLoading(false);
-        if (localFetchInFlightRef.current?.key === inFlightKey) {
-          localFetchInFlightRef.current = null;
-        }
-      });
-      localFetchInFlightRef.current = { key: inFlightKey, promise: reusedPromise };
-      return reusedPromise;
-    }
-
-    const requestPromise = runFetch();
-    localFetchInFlightRef.current = { key: inFlightKey, promise: requestPromise };
-    if (authMode === "clerk") {
-      globalClerkBootstrapInFlight = requestPromise;
-    }
-    return requestPromise;
-  }, []);
+    const promise = runFetch();
+    localFetchInFlightRef.current = { key: inFlightKey, promise, controller };
+    return promise;
+  }, [cancelBootstrap, clerk?.sessionId]);
 
   useEffect(() => {
     if (!clerk) {
-      registerClerkTokenGetter(null);
+      registerClerkTokenGetter(null, { isLoaded: false, isSignedIn: false });
       return undefined;
     }
 
     registerClerkTokenGetter(async () => {
       if (!clerk.isLoaded || !clerk.isSignedIn) return null;
       return clerk.getToken();
+    }, {
+      isLoaded: clerk.isLoaded,
+      isSignedIn: clerk.isSignedIn
     });
 
     return () => {
-      registerClerkTokenGetter(null);
+      registerClerkTokenGetter(null, { isLoaded: false, isSignedIn: false });
     };
   }, [clerk]);
 
@@ -180,16 +161,18 @@ export function AuthProvider({ children, clerk = null }) {
       return;
     }
 
+    cancelBootstrap();
     setUser(null);
     setOnboardingRequired(false);
     setLoading(false);
-  }, [clerk, fetchMe]);
+  }, [clerk, fetchMe, cancelBootstrap]);
 
   const login = async (email, password) => {
     const data = await apiRequest("/api/kitchen/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password })
     });
+    cancelBootstrap();
     setToken(data.token);
     setUser(data.user);
     setOnboardingRequired(false);
@@ -197,20 +180,27 @@ export function AuthProvider({ children, clerk = null }) {
   };
 
   const establishSession = useCallback((token, nextUser) => {
+    cancelBootstrap();
     setToken(token ?? null);
     setUser(nextUser ?? null);
     setOnboardingRequired(Boolean(nextUser?.onboardingRequired));
     setLastAuthError(null);
     setLoading(false);
-  }, []);
+  }, [cancelBootstrap]);
+
+  useEffect(() => {
+    if (!loading && (user || !lastAuthError || [401,403].includes(lastAuthError.status))) clearForeignShopping(user);
+  }, [loading, user, lastAuthError]);
 
   const clearSession = useCallback(() => {
+    clearForeignShopping(null);
+    cancelBootstrap();
     setToken(null);
     setUser(null);
     setOnboardingRequired(false);
     setLastAuthError(null);
     setLoading(false);
-  }, []);
+  }, [cancelBootstrap]);
 
   const logout = useCallback(() => {
     const token = getToken();
@@ -278,7 +268,7 @@ function ClerkErrorScreen() {
         margin: 0, fontSize: "15px", lineHeight: "1.6",
         color: "var(--hf-text-muted, #64748b)", maxWidth: 340
       }}>
-        No se ha podido cargar la sesión. Revisa la configuración de Clerk o vuelve a intentarlo.
+        No hemos podido abrir tu sesión. Comprueba la conexión e inténtalo de nuevo.
       </p>
       <button
         type="button"
@@ -298,7 +288,7 @@ function ClerkErrorScreen() {
 const CLERK_INIT_TIMEOUT_MS = 10000;
 
 export function ClerkEnabledAuthProvider({ children }) {
-  const { getToken, isLoaded, isSignedIn } = useClerkAuth();
+  const { getToken, isLoaded, isSignedIn, sessionId } = useClerkAuth();
   const clerk = useClerk();
   const [clerkLoadError, setClerkLoadError] = useState(false);
 
@@ -307,9 +297,10 @@ export function ClerkEnabledAuthProvider({ children }) {
       getToken,
       isLoaded,
       isSignedIn,
+      sessionId,
       signOut: (...args) => clerk.signOut(...args)
     }),
-    [clerk, getToken, isLoaded, isSignedIn]
+    [clerk, getToken, isLoaded, isSignedIn, sessionId]
   );
 
   // If Clerk never signals isLoaded=true the app stays stuck in skeleton forever.
@@ -329,7 +320,7 @@ export function ClerkEnabledAuthProvider({ children }) {
     return () => clearTimeout(timer);
   }, [isLoaded]);
 
-  if (clerkLoadError) {
+  if (clerkLoadError && !isLoaded) {
     return <ClerkErrorScreen />;
   }
 

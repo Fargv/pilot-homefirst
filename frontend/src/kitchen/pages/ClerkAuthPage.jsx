@@ -1,7 +1,9 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SignIn, SignUp, useAuth as useClerkAuth, useClerk } from "@clerk/react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { fetchInviteDetails } from "../api.js";
+import { apiRequest, fetchInviteDetails } from "../api.js";
+import { resolvePostAuthRedirect } from "../authRedirect.js";
 import { CLERK_AFTER_SIGN_UP_PATH, CLERK_STORAGE_BETA_INVITE_KEY, CLERK_STORAGE_INVITE_CODE_KEY, CLERK_STORAGE_INVITE_TOKEN_KEY } from "../clerk-shared.js";
 import { useAuth } from "../auth";
 import { AppLoadingScreen } from "../components/WeekPageSkeleton.jsx";
@@ -52,11 +54,11 @@ export default function ClerkAuthPage({ mode = "sign-in" }) {
     return (
       <AuthShell
         kicker="Acceso"
-        title="Acceso no configurado"
-        subtitle="No pudimos abrir Clerk en este entorno."
+        title="Acceso temporalmente no disponible"
+        subtitle="No hemos podido abrir el inicio de sesión."
       >
         <div className="kitchen-alert error">
-          Falta configurar `VITE_CLERK_PUBLISHABLE_KEY`.
+          {import.meta.env.DEV ? "Falta configurar VITE_CLERK_PUBLISHABLE_KEY." : "Inténtalo más tarde. Si el problema continúa, contacta con soporte."}
         </div>
         {fallbackUrl ? (
           <div className="kitchen-actions">
@@ -103,6 +105,8 @@ function ClerkAuthContent({ mode }) {
     || window.sessionStorage.getItem(CLERK_STORAGE_BETA_INVITE_KEY)
     || ""
   ).trim();
+  const [inviteFailure,setInviteFailure] = useState("");
+  const [typedCode,setTypedCode] = useState(()=>sessionStorage.getItem(CLERK_STORAGE_INVITE_CODE_KEY) || "");
   const [betaInviteEmail, setBetaInviteEmail] = useState("");
   const inviteSearch = useMemo(
     () => ({
@@ -121,20 +125,20 @@ function ClerkAuthContent({ mode }) {
       return {
         kicker: "Registro",
         title: "Crea tu cuenta",
-        subtitle: "Completa tu alta segura y continuaremos con la configuracion del hogar."
+        subtitle: "Completa tu alta segura y continuaremos con la configuración del hogar."
       };
     }
     if (mode === "complete") {
       return {
         kicker: "Preparando tu cocina",
         title: "Terminando el acceso",
-        subtitle: "Estamos conectando tu sesion segura con tu perfil de Lunchfy."
+        subtitle: "Estamos conectando tu sesión segura con tu perfil de Lunchfy."
       };
     }
     return {
       kicker: "Acceso",
       title: "Entra a tu cocina",
-      subtitle: "Inicia sesion con tu cuenta segura de Lunchfy."
+      subtitle: "Inicia sesión con tu cuenta segura de Lunchfy."
     };
   }, [mode]);
 
@@ -145,9 +149,19 @@ function ClerkAuthContent({ mode }) {
   }, [loginRoute, mode, navigate]);
 
   useEffect(() => {
-    if (location.pathname === "/sign-in" || location.pathname.startsWith("/auth/clerk/sign-in")) {
+    if (
+      location.pathname === "/sign-in"
+      || location.pathname.startsWith("/sign-in/")
+      || location.pathname === "/signin"
+      || location.pathname.startsWith("/signin/")
+      || location.pathname.startsWith("/auth/clerk/sign-in")
+    ) {
       navigate(loginRoute, { replace: true });
-    } else if (location.pathname.startsWith("/auth/clerk/sign-up")) {
+    } else if (
+      location.pathname === "/sign-up"
+      || location.pathname.startsWith("/sign-up/")
+      || location.pathname.startsWith("/auth/clerk/sign-up")
+    ) {
       navigate(signUpRoute, { replace: true });
     }
   }, [location.pathname, loginRoute, navigate, signUpRoute]);
@@ -165,10 +179,13 @@ function ClerkAuthContent({ mode }) {
   useEffect(() => {
     if (!betaInviteToken) return;
     window.sessionStorage.setItem(CLERK_STORAGE_BETA_INVITE_KEY, betaInviteToken);
-    fetch(`/api/kitchen/beta/validate?token=${encodeURIComponent(betaInviteToken)}`)
-      .then((r) => r.json())
-      .then((data) => { if (data.valid && data.email) setBetaInviteEmail(data.email); })
-      .catch(() => {});
+    const controller = new AbortController();
+    setBetaInviteEmail("");
+    setInviteFailure("");
+    apiRequest(`/api/kitchen/beta/validate?token=${encodeURIComponent(betaInviteToken)}`, { authMode: "none", signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) data.valid ? setBetaInviteEmail(data.email) : setInviteFailure("Este enlace no es válido o ha caducado. Abre el último correo de invitación."); })
+      .catch(() => { if (!controller.signal.aborted) setInviteFailure("No hemos podido comprobar el enlace. Vuelve a intentarlo al crear el hogar."); });
+    return () => controller.abort();
   }, [betaInviteToken]);
 
   useEffect(() => {
@@ -200,9 +217,9 @@ function ClerkAuthContent({ mode }) {
 
     if (user?.id) {
       setFinalBootstrapError("");
-      navigate(clerkPostAuthPath, { replace: true });
+      navigate(resolvePostAuthRedirect(searchParams, clerkPostAuthPath), { replace: true });
     }
-  }, [isLoaded, isSignedIn, navigate, onboardingRequired, onboardingRoute, user]);
+  }, [isLoaded, isSignedIn, navigate, onboardingRequired, onboardingRoute, searchParams, user]);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn || loading || user?.id || onboardingRequired || !lastAuthError) return;
@@ -211,7 +228,7 @@ function ClerkAuthContent({ mode }) {
     }
     finalBootstrapErrorTimerRef.current = window.setTimeout(() => {
       const msg = lastAuthError?.code === "CLERK_API_UNAVAILABLE"
-        ? "El proveedor de autenticacion esta temporalmente fuera de servicio. Tu sesion es valida — intentalo de nuevo en unos segundos."
+        ? "El proveedor de autenticación está temporalmente fuera de servicio. Tu sesión es válida — inténtalo de nuevo en unos segundos."
         : "No se pudo completar el acceso. Intentalo de nuevo.";
       setFinalBootstrapError(msg);
     }, 1200);
@@ -259,7 +276,7 @@ function ClerkAuthContent({ mode }) {
     return (
       <AppLoadingScreen
         title="Preparando Lunchfy"
-        subtitle="Estamos abriendo tu cocina con tu sesion segura."
+        subtitle="Estamos abriendo tu cocina con tu sesión segura."
       />
     );
   }
@@ -276,7 +293,7 @@ function ClerkAuthContent({ mode }) {
   if (shouldWaitForInviteContext) {
     return (
       <AppLoadingScreen
-        title="Preparando invitacion"
+        title="Preparando invitación"
         subtitle="Estamos cargando el contexto de tu hogar."
       />
     );
@@ -291,15 +308,15 @@ function ClerkAuthContent({ mode }) {
       >
         <div className="kitchen-alert error">{finalBootstrapError}</div>
         <div className="kitchen-alert info">
-          Tu sesion segura esta activa, pero Lunchfy todavia no pudo terminar el acceso.
+          Tu sesión segura está activa, pero Lunchfy todavía no pudo terminar el acceso.
         </div>
         <div className="kitchen-actions" style={{ alignItems: "center" }}>
-          <button type="button" className="kitchen-button" disabled={retryLoading || signingOut} onClick={retryBootstrap}>
+          <ActionButton keepLayout variant="primary" loading={retryLoading} type="button" className="kitchen-button" disabled={retryLoading || signingOut} onClick={retryBootstrap}>
             {retryLoading ? "Reintentando..." : "Reintentar"}
-          </button>
-          <button type="button" className="kitchen-button secondary" disabled={retryLoading || signingOut} onClick={signOut}>
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" disabled={retryLoading || signingOut} onClick={signOut}>
             {signingOut ? "Saliendo..." : "Cambiar cuenta"}
-          </button>
+          </ActionButton>
         </div>
       </AuthShell>
     );
@@ -313,15 +330,15 @@ function ClerkAuthContent({ mode }) {
         subtitle={pageCopy.subtitle}
       >
         <div className="kitchen-alert info">
-          Si acabas de crear la cuenta, revisa tu email y completa la verificacion. Cuando la sesion quede activa, Lunchfy continuara automaticamente.
+          Si acabas de crear la cuenta, revisa tu email y completa la verificación. Cuando la sesión quede activa, Lunchfy continuará automáticamente.
         </div>
         <div className="kitchen-actions">
-          <button type="button" className="kitchen-button" onClick={() => navigate(loginRoute)}>
-            Iniciar sesion
-          </button>
-          <button type="button" className="kitchen-button secondary" onClick={() => navigate(signUpRoute)}>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => navigate(loginRoute)}>
+            Iniciar sesión
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate(signUpRoute)}>
             Crear cuenta
-          </button>
+          </ActionButton>
         </div>
       </AuthShell>
     );
@@ -332,23 +349,35 @@ function ClerkAuthContent({ mode }) {
       title={pageCopy.title}
       subtitle={pageCopy.subtitle}
     >
+      {searchParams.get("deleted")==="1" && <p role="status">{searchParams.has("warning") ? "Perfil eliminado. Queda pendiente cerrar la cuenta de acceso. Contacta con soporte." : "Tu perfil se ha eliminado."}</p>}
       {inviteToken || inviteCode ? (
         <div className="kitchen-alert info">
           {inviteDetails?.householdName
             ? `Te han invitado a unirte a ${inviteDetails.householdName}.`
-            : "Este acceso esta vinculado a una invitacion de hogar."}{" "}
+            : "Este acceso está vinculado a una invitación de hogar."}{" "}
           {inviteDetails?.recipientEmail ? `Usa el email ${inviteDetails.recipientEmail} para continuar.` : ""}
         </div>
       ) : null}
 
       {betaInviteToken && mode === "sign-up" ? (
-        <div className="kitchen-alert success" style={{ marginBottom: 8 }}>
-          {betaInviteEmail
+        <div role="status" className={inviteFailure ? "kitchen-alert" : "kitchen-alert success"}>
+          {inviteFailure || (betaInviteEmail
             ? `Invitación confirmada. Crea tu cuenta con ${betaInviteEmail}.`
-            : "Tienes una invitación para la beta privada. Crea tu cuenta para continuar."}
+            : "Usa el correo al que llegó tu invitación. La comprobaremos al crear el hogar.")}
         </div>
       ) : null}
 
+      {mode === "sign-up" && !inviteToken && !inviteCode && !betaInviteToken && (
+        <label className="kitchen-ui-input-group">Código de hogar (opcional)
+          <input className="kitchen-ui-input" inputMode="numeric" value={typedCode} onChange={e=>{
+            const code=e.target.value.replace(/[^0-9]/g,"").slice(0,6);
+            setTypedCode(code);
+            if(code.length===6) sessionStorage.setItem(CLERK_STORAGE_INVITE_CODE_KEY,code);
+            else sessionStorage.removeItem(CLERK_STORAGE_INVITE_CODE_KEY);
+          }}/>
+          <small>{typedCode && typedCode.length!==6 ? "El código debe tener seis cifras." : "Comprobaremos el código después del registro. Para la beta, abre el enlace del correo."}</small>
+        </label>
+      )}
       <ClerkWidgetMount>
         {mode === "sign-up" ? (
           <SignUp

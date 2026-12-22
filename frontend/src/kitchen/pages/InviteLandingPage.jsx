@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
@@ -138,22 +139,22 @@ export default function InviteLandingPage() {
                 <p className="kitchen-muted" style={{ marginBottom: 0 }}>{statusCopy.body}</p>
               </div>
               {inviteStatus === "valid" ? (
-                <button type="button" className="kitchen-button" disabled={submitting} onClick={() => void acceptInvite()}>
+                <ActionButton keepLayout variant="primary" loading={submitting} type="button" className="kitchen-button" disabled={submitting} onClick={() => void acceptInvite()}>
                   {submitting ? "Uniendo al hogar..." : "Unirme al hogar"}
-                </button>
+                </ActionButton>
               ) : null}
               {inviteStatus === "joined" || isAlreadyMember ? (
-                <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/semana", { replace: true })}>
+                <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/semana", { replace: true })}>
                   Ir a mi semana
-                </button>
+                </ActionButton>
               ) : null}
             </div>
           ) : null}
 
           {!loadingInvite && error ? (
-            <button type="button" className="kitchen-button secondary" onClick={() => window.location.reload()}>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => window.location.reload()}>
               Reintentar validacion
-            </button>
+            </ActionButton>
           ) : null}
         </div>
       </div>

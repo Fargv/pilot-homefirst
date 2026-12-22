@@ -1,5 +1,9 @@
+import { useDialogFocus } from "../../hooks/useDialogFocus.js";
+import { localDay } from "../../utils/calendar.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+
+import PlanningCalendar from "./PlanningCalendar.jsx";
 
 /* ─── helpers ─────────────────────────────────────────────────── */
 
@@ -27,16 +31,17 @@ function getCurrentWeekMonday() {
 }
 
 function getTodayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return localDay();
 }
 
-function formatWeekRange(iso) {
+export function formatWeekRange(iso) {
   if (!iso) return "";
   const start = isoToUTCDate(iso);
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 6);
   const fmt = (d) =>
     d.toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: "UTC" });
+  if (start.getUTCMonth() === end.getUTCMonth()) return `${start.getUTCDate()}–${fmt(end)}`;
   return `${fmt(start)} – ${fmt(end)}`;
 }
 
@@ -80,8 +85,9 @@ const DAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"];
 
 /* ─── component ───────────────────────────────────────────────── */
 
-export default function WeekDatePicker({ selectedWeek, onWeekChange, className = "" }) {
+export default function WeekDatePicker({ selectedWeek, onWeekChange, className = "", weekCaption, planningUser, onCalendarSelect }) {
   const [open, setOpen] = useState(false);
+  const rangeRef = useRef(null);
   const containerRef = useRef(null);
 
   const seedDate = selectedWeek ? isoToUTCDate(selectedWeek) : new Date();
@@ -98,7 +104,7 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
 
   // Close on outside click/touch
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || onCalendarSelect) return undefined;
     const handler = (e) => {
       if (containerRef.current?.contains(e.target)) return;
       setOpen(false);
@@ -109,7 +115,7 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
       document.removeEventListener("mousedown", handler);
       document.removeEventListener("touchstart", handler);
     };
-  }, [open]);
+  }, [open, onCalendarSelect]);
 
   const currentWeekMonday = getCurrentWeekMonday();
   const isCurrentWeek = selectedWeek === currentWeekMonday;
@@ -144,6 +150,7 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
     else setCalMonth((m) => m + 1);
   };
 
+  const dialogRef = useDialogFocus(open && !onCalendarSelect, () => setOpen(false));
   const grid = buildMonthGrid(calYear, calMonth);
 
   return (
@@ -161,14 +168,16 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
 
         <button
           type="button"
+          ref={rangeRef}
           className={`wdp-date-btn${open ? " is-open" : ""}`}
           onClick={() => setOpen((v) => !v)}
           aria-label="Seleccionar semana"
           aria-expanded={open}
           aria-haspopup="dialog"
         >
-          <Calendar size={13} aria-hidden="true" />
-          <span className="wdp-date-label">{formatWeekRange(selectedWeek)}</span>
+          {!onCalendarSelect && <Calendar size={13} aria-hidden="true" />}
+          {weekCaption && <span hidden className="week-caption">{weekCaption}</span>}
+          <span className="wdp-date-label">{formatWeekRange(selectedWeek)}{onCalendarSelect && <ChevronDown className="plan-cal-chevron" aria-hidden="true" />}</span>
         </button>
 
         <button
@@ -193,8 +202,10 @@ export default function WeekDatePicker({ selectedWeek, onWeekChange, className =
       </div>
 
       {/* ── Calendar dropdown ── */}
-      {open ? (
-        <div className="wdp-dropdown" role="dialog" aria-label="Seleccionar semana" aria-modal="true">
+      {open && onCalendarSelect ? (
+        <PlanningCalendar anchor={rangeRef} selectedWeek={selectedWeek} user={planningUser} onSelect={onCalendarSelect} onClose={() => setOpen(false)} />
+      ) : open ? (
+        <div ref={dialogRef} tabIndex={-1} className="wdp-dropdown" role="dialog" aria-label="Seleccionar semana" aria-modal="true">
           {/* Month navigation */}
           <div className="wdp-month-header">
             <button

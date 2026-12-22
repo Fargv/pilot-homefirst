@@ -1,4 +1,49 @@
-import React from "react";
+import React, { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { MoreHorizontal } from "lucide-react";
+
+const narrow = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)");
+function subscribe(callback) {
+  narrow.addEventListener("change", callback);
+  return () => narrow.removeEventListener("change", callback);
+}
+
+export function useNarrowHeader() {
+  return useSyncExternalStore(subscribe, () => narrow.matches, () => false);
+}
+
+export function HeaderMore({ children }) {
+  const compact = useNarrowHeader();
+  if (!compact) return children;
+  return <details className="header-more" onBlur={event => {
+    const menu = event.currentTarget;
+    if (!menu.contains(event.relatedTarget)) {
+      requestAnimationFrame(() => { if (!menu.contains(document.activeElement)) menu.open = false; });
+    }
+  }}>
+    <summary aria-label="Más opciones"><MoreHorizontal size={20} /></summary>
+    <div className="header-options" onClick={event => {
+      if (event.target.closest("button")) event.currentTarget.parentElement.open = false;
+    }}>{children}</div>
+  </details>;
+}
+
+export function FixedMobileHeader({ children, planning = false }) {
+  const compact = useNarrowHeader();
+  const spacer = useRef(null);
+  useLayoutEffect(() => {
+    if (!compact || !spacer.current) return;
+    const wrapper = spacer.current;
+    const header = wrapper.firstElementChild;
+    if (!header) return;
+    const measure = () => wrapper.style.setProperty("--fixed-header-height", `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [compact]);
+  if (!compact) return children;
+  return <div ref={spacer} className={`fixed-mobile-header-space${planning ? " is-planning" : ""}`}>{children}</div>;
+}
 
 export default function PageHeader({
   title,
@@ -18,7 +63,7 @@ export default function PageHeader({
     ? className || ""
     : `page-header${className ? ` ${className}` : ""}`;
 
-  return (
+  const header = (
     <div className={outerClass}>
       <div className="page-header-top" ref={topRef}>
         {leading ? <div className="page-header-leading">{leading}</div> : null}
@@ -44,4 +89,7 @@ export default function PageHeader({
       {children}
     </div>
   );
+  return /(?:^|\s)(?:dishes-explorer-panel|catalog-header|shopping-header-card)(?:\s|$)/.test(className)
+    ? <FixedMobileHeader>{header}</FixedMobileHeader>
+    : header;
 }

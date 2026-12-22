@@ -38,7 +38,11 @@ import {
   daysUntilNextGrant,
   spendBites
 } from "../bitesService.js";
+import { unlockPackWithBites } from "../bitesPackUnlockCore.js";
 import { syncPackToStripe, isStripeSyncAvailable } from "../stripeSync.js";
+import { assertValidPersonalization } from "../personalizationContract.js";
+import { recipeMeasures, catalogMetadataHash, copyPersonalizationFromTemplate } from "../catalogMetadata.js";
+import { propagatePublishedCatalogTemplates } from "../catalogSync.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -128,14 +132,16 @@ function normalizeDishTemplateForHash(template = {}) {
 }
 
 function catalogContentHash(template) {
-  return crypto
-    .createHash("sha256")
-    .update(JSON.stringify(normalizeDishTemplateForHash(template)))
-    .digest("hex");
+  return catalogMetadataHash(template, normalizeDishTemplateForHash);
 }
 
-function dishFieldsFromTemplate(template) {
-  return {
+function dishFieldsFromTemplate(template, robotType = null) {
+  // For robot packs: use robot-specific steps if available, fall back to generic
+  let steps = template.recipe?.steps ?? null;
+  if (robotType && template.recipe?.robotSteps?.[robotType]) {
+    steps = template.recipe.robotSteps[robotType];
+  }
+  return copyPersonalizationFromTemplate(template, {
     name: template.name,
     isDinner: Boolean(template.isDinner),
     special: Boolean(template.special),
@@ -148,10 +154,16 @@ function dishFieldsFromTemplate(template) {
     })),
     recipe: {
       ingredients: Array.isArray(template.recipe?.ingredients) ? template.recipe.ingredients : [],
-      steps: template.recipe?.steps ?? null,
-      servings: template.recipe?.servings || null
+      steps,
+      ...recipeMeasures(template.recipe)
     }
-  };
+  });
+}
+
+function validatePackPersonalization(dishes = []) {
+  dishes.forEach((dish, index) => {
+    if (dish?.personalization !== undefined) assertValidPersonalization(dish.personalization, `dishes[${index}].personalization`);
+  });
 }
 
 function assertPublishedPackComposition(currentDishes = [], incomingDishes = []) {
@@ -172,76 +184,19 @@ function assertPublishedPackComposition(currentDishes = [], incomingDishes = [])
 }
 
 async function propagatePublishedPackUpdates(pack, previousDishes = []) {
-  const summary = { synced: 0, skippedCustomized: 0, skippedAmbiguous: 0, skippedMissingIdentity: 0 };
-  const now = new Date();
-  const previousById = new Map((previousDishes || []).map((dish) => [normalizeTemplateId(dish.dishTemplateId), dish]));
-
-  for (const template of pack.dishes || []) {
-    const templateId = normalizeTemplateId(template.dishTemplateId);
-    if (!templateId) {
-      summary.skippedMissingIdentity += 1;
-      continue;
+  return propagatePublishedCatalogTemplates({
+    pack,
+    previousDishes,
+    hashTemplate: catalogContentHash,
+    mapTemplateFields: (template) => dishFieldsFromTemplate(template),
+    normalizeName: normalizeIngredientName,
+    repository: {
+      countCustomized: (filter) => KitchenDish.countDocuments(filter),
+      findUnmodifiedByTemplate: (filter) => KitchenDish.find(filter),
+      findLegacyUnmodified: (filter) => KitchenDish.find(filter),
+      save: (dish) => dish.save()
     }
-    const nextHash = catalogContentHash(template);
-    const previousHash = catalogContentHash(previousById.get(templateId) || {});
-    if (nextHash === previousHash) continue;
-
-    const baseFilter = {
-      source: "catalog",
-      sourcePackId: pack._id,
-      isArchived: { $ne: true },
-      deletedAt: null,
-      active: { $ne: false }
-    };
-    const customizedCount = await KitchenDish.countDocuments({
-      ...baseFilter,
-      sourceDishTemplateId: templateId,
-      userModified: true
-    });
-    summary.skippedCustomized += customizedCount;
-
-    const existingWithTemplate = await KitchenDish.find({
-      ...baseFilter,
-      sourceDishTemplateId: templateId,
-      userModified: { $ne: true }
-    });
-
-    const legacyMatched = [];
-    if (!existingWithTemplate.length) {
-      const previousName = previousById.get(templateId)?.name || template.name;
-      const previousNameKey = normalizeIngredientName(previousName);
-      const legacyCandidates = (await KitchenDish.find({
-        ...baseFilter,
-        sourceDishTemplateId: { $in: [null, ""] },
-        userModified: { $ne: true }
-      })).filter((dish) => normalizeIngredientName(dish.name || "") === previousNameKey);
-      const byHousehold = new Map();
-      legacyCandidates.forEach((dish) => {
-        const key = String(dish.householdId || "");
-        byHousehold.set(key, [...(byHousehold.get(key) || []), dish]);
-      });
-      for (const list of byHousehold.values()) {
-        if (list.length === 1) legacyMatched.push(list[0]);
-        else summary.skippedAmbiguous += list.length;
-      }
-    }
-
-    const targets = [...existingWithTemplate, ...legacyMatched];
-    for (const dish of targets) {
-      Object.assign(dish, dishFieldsFromTemplate(template), {
-        sourcePackSlug: pack.slug,
-        sourcePackTitle: pack.title,
-        sourcePackColor: pack.color || null,
-        sourceDishTemplateId: templateId,
-        catalogSyncedAt: now,
-        catalogContentHash: nextHash
-      });
-      await dish.save();
-      summary.synced += 1;
-    }
-  }
-
-  return summary;
+  });
 }
 
 function serializeAdminPack(p, ownedByCount = 0, installedCount = 0, lastAcquiredAt = null) {
@@ -290,7 +245,9 @@ function serializeAdminPack(p, ownedByCount = 0, installedCount = 0, lastAcquire
     stripePriceId: p.stripePriceId || null,
     paymentMode: p.paymentMode || "none",
     purchasedCount: p.purchasedCount || 0,
-    lastPurchasedAt: p.lastPurchasedAt || null
+    lastPurchasedAt: p.lastPurchasedAt || null,
+    isRobotPack: Boolean(p.isRobotPack),
+    supportedRobots: p.supportedRobots || []
   };
 }
 
@@ -496,6 +453,8 @@ router.get("/packs", requireAuth, async (req, res) => {
         freeUntil: pack.freeUntil,
         isDietPack: Boolean(pack.isDietPack),
         dietLabel: pack.dietLabel || "",
+        isRobotPack: Boolean(pack.isRobotPack),
+        supportedRobots: pack.supportedRobots || [],
         entitlement: {
           owned,
           installed,
@@ -583,7 +542,9 @@ router.get("/packs/:packId", requireAuth, async (req, res) => {
         color: pack.color,
         freeUntil: pack.freeUntil,
         isDietPack: Boolean(pack.isDietPack),
-        dietLabel: pack.dietLabel || ""
+        dietLabel: pack.dietLabel || "",
+        isRobotPack: Boolean(pack.isRobotPack),
+        supportedRobots: pack.supportedRobots || []
       },
       entitlement
     });
@@ -685,21 +646,25 @@ router.post("/packs/:packId/unlock", requireAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Este pack no requiere Bites para desbloquearse." });
     }
 
-    const { wallet } = await spendBites(
+    const { ownership, wallet } = await unlockPackWithBites({
       householdId,
-      bitesCost,
-      `Desbloquear pack: ${pack.title}`,
-      { packId: String(pack._id), packTitle: pack.title }
-    );
-
-    const ownership = await HouseholdCatalogPack.create({
-      householdId,
-      packId: pack._id,
-      acquiredVia: "purchase",
-      acquiredAt: new Date(),
-      status: "owned",
-      paymentStatus: "paid",
-      pricePaid: bitesCost
+      pack: { _id: pack._id, title: pack.title, bitesCost },
+      spendBites,
+      upsertOwnership: () => HouseholdCatalogPack.findOneAndUpdate(
+        { householdId, packId: pack._id },
+        {
+          $setOnInsert: {
+            householdId,
+            packId: pack._id,
+            acquiredVia: "purchase",
+            acquiredAt: new Date(),
+            status: "owned",
+            paymentStatus: "paid",
+            pricePaid: bitesCost
+          }
+        },
+        { upsert: true, returnDocument: "after" }
+      )
     });
 
     return res.json({
@@ -716,10 +681,13 @@ router.post("/packs/:packId/unlock", requireAuth, async (req, res) => {
   }
 });
 
+const VALID_ROBOT_TYPES = ["thermomix", "monsieur", "mambo", "moulinex", "taurus"];
+
 router.post("/packs/:packId/install", requireAuth, async (req, res) => {
   try {
     const householdId = getEffectiveHouseholdId(req.user);
     const userId = req.user.id;
+    const robotType = req.body?.robotType ? String(req.body.robotType).toLowerCase().trim() : null;
     const household = await Household.findById(householdId).select("subscriptionPlan").lean();
     const subscriptionPlan = normalizeSubscriptionPlan(household?.subscriptionPlan);
 
@@ -740,6 +708,25 @@ router.post("/packs/:packId/install", requireAuth, async (req, res) => {
         alreadyInstalled: true,
         message: "Este pack ya está instalado en tu hogar."
       });
+    }
+
+    // Robot pack validation: must provide a valid robot type before installing
+    if (pack.isRobotPack) {
+      if (!robotType) {
+        return res.status(400).json({
+          ok: false,
+          code: "ROBOT_TYPE_REQUIRED",
+          error: "Selecciona tu robot de cocina antes de instalar este pack.",
+          supportedRobots: pack.supportedRobots || VALID_ROBOT_TYPES
+        });
+      }
+      if (!VALID_ROBOT_TYPES.includes(robotType)) {
+        return res.status(400).json({
+          ok: false,
+          code: "INVALID_ROBOT_TYPE",
+          error: `Robot no reconocido: ${robotType}. Opciones válidas: ${VALID_ROBOT_TYPES.join(", ")}.`
+        });
+      }
     }
 
     const isFree = isPackCurrentlyFree(pack);
@@ -814,7 +801,7 @@ router.post("/packs/:packId/install", requireAuth, async (req, res) => {
       const dishDoc = {
         scope: "household",
         householdId,
-        ...dishFieldsFromTemplate(templateWithResolvedIngredients),
+        ...dishFieldsFromTemplate(templateWithResolvedIngredients, robotType),
         active: true,
         createdBy: userId,
         source: "catalog",
@@ -838,6 +825,7 @@ router.post("/packs/:packId/install", requireAuth, async (req, res) => {
     ownership.status = "installed";
     ownership.installedAt = now;
     ownership.installedBy = userId;
+    if (robotType) ownership.robotType = robotType;
     await ownership.save();
 
     return res.json({
@@ -846,7 +834,9 @@ router.post("/packs/:packId/install", requireAuth, async (req, res) => {
       dishesCreated: createdDishes.length,
       dishes: createdDishes,
       isDietPack: Boolean(pack.isDietPack),
-      dietLabel: pack.dietLabel || ""
+      dietLabel: pack.dietLabel || "",
+      isRobotPack: Boolean(pack.isRobotPack),
+      robotType: robotType || null
     });
   } catch (error) {
     if (handleHouseholdError(res, error)) return;
@@ -1074,6 +1064,7 @@ router.post("/packs", requireAuth, requireDiod, async (req, res) => {
     if (!slug || !title) {
       return res.status(400).json({ ok: false, error: "slug y title son obligatorios." });
     }
+    validatePackPersonalization(dishes || []);
 
     const pack = new CatalogPack({
       slug, title, subtitle, description, coverImage, tags, cuisineType,
@@ -1099,7 +1090,7 @@ router.post("/packs", requireAuth, requireDiod, async (req, res) => {
     if (error.code === 11000) {
       return res.status(409).json({ ok: false, error: "Ya existe un pack con ese slug." });
     }
-    return res.status(500).json({ ok: false, error: error.message || "Error al crear el pack." });
+    return res.status(error.statusCode || 500).json({ ok: false, error: error.message || "Error al crear el pack." });
   }
 });
 
@@ -1114,7 +1105,7 @@ router.put("/packs/:packId", requireAuth, requireDiod, async (req, res) => {
       "active", "featured", "priceBasic", "includedPlans", "monthlyCreditCost",
       "dishes", "releaseDate", "freeUntil", "activeFrom", "activeUntil",
       "color", "defaultSpecial", "defaultAllowRandom", "sortOrder",
-      "isDietPack", "dietLabel"
+      "isDietPack", "dietLabel", "isRobotPack", "supportedRobots"
     ];
 
     const packDoc = await CatalogPack.findById(req.params.packId);
@@ -1128,6 +1119,7 @@ router.put("/packs/:packId", requireAuth, requireDiod, async (req, res) => {
       if (!Array.isArray(req.body.dishes)) {
         return res.status(400).json({ ok: false, error: "dishes debe ser un array." });
       }
+      validatePackPersonalization(req.body.dishes);
       if (isPublished) {
         const incomingDishes = req.body.dishes.map((dish, index) => ({
           ...dish,

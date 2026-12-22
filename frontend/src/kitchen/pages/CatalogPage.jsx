@@ -1,6 +1,21 @@
+import ActionButton from "../components/ui/Button.jsx";
+import { useDetailMotion } from "../hooks/useDetailMotion.js";
+import { priceTable, publicPack } from "../utils/catalogDisplay.js";
+import { useNavigate } from "react-router-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countUp, glowPulse } from "../motion.js";
-import PageHeader from "../components/PageHeader.jsx";
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+      strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+      <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  );
+}
+import { MoreHorizontal } from "lucide-react";
+import PageHeader, { useNarrowHeader } from "../components/PageHeader.jsx";
+import ExpandableSearch from "../components/ui/ExpandableSearch.jsx";
 import { apiRequest, createCheckoutSession } from "../api.js";
 import { catalogQuery, createSyncedApi, fetchCached } from "../queryClient.js";
 
@@ -12,11 +27,93 @@ const IS_DEV = import.meta.env.DEV;
 import KitchenLayout from "../Layout.jsx";
 import { useAuth } from "../auth.jsx";
 import { canUseDietRandomization } from "../subscription.js";
+import { useSubscriptionsEnabled } from "../monetization.jsx";
 import { resolvePackCoverImageUrl } from "../utils/packImages.js";
 import BitesIcon from "../components/BitesIcon.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
+import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
 import { CatalogPageSkeleton } from "../components/ScreenSkeletons.jsx";
+
+// ─── Robot definitions ────────────────────────────────────────────────────────
+
+const ROBOT_OPTIONS = [
+  { id: "thermomix", label: "Thermomix", subtitle: "TM6 / TM5", emoji: "🌡️" },
+  { id: "monsieur", label: "Monsieur Cuisine", subtitle: "Smart / Connect", emoji: "👨‍🍳" },
+  { id: "mambo", label: "Mambo Cecotec", subtitle: "Robot de cocina", emoji: "🤖" },
+  { id: "moulinex", label: "Moulinex", subtitle: "ClickChef / Companion", emoji: "🍲" },
+  { id: "taurus", label: "Taurus Mycook", subtitle: "Touch / Pro", emoji: "⚙️" }
+];
+
+const ROBOT_LABEL = Object.fromEntries(ROBOT_OPTIONS.map((r) => [r.id, r.label]));
+
+function getRobotLabel(robotId) {
+  return ROBOT_LABEL[robotId] || robotId;
+}
+
+function getLastRobot() {
+  try { return localStorage.getItem("catalog_last_robot") || null; } catch { return null; }
+}
+
+function saveLastRobot(robotId) {
+  try { localStorage.setItem("catalog_last_robot", robotId); } catch {}
+}
+
+// ─── Robot selector modal ─────────────────────────────────────────────────────
+
+function RobotSelectorModal({ pack, onConfirm, onClose }) {
+  const [selected, setSelected] = useState(getLastRobot);
+  const [error, setError] = useState("");
+  const supported = pack.supportedRobots?.length ? pack.supportedRobots : ROBOT_OPTIONS.map((r) => r.id);
+  const availableRobots = ROBOT_OPTIONS.filter((r) => supported.includes(r.id));
+
+  const handleConfirm = () => {
+    if (!selected) { setError("Elige tu robot de cocina para continuar."); return; }
+    saveLastRobot(selected);
+    onConfirm(selected);
+  };
+
+  return (
+    <div className="kitchen-modal-overlay" onClick={onClose}>
+      <div className="kitchen-modal robot-selector-modal" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="kitchen-modal-close" onClick={onClose} aria-label="Cerrar"><CloseIcon /></button>
+        <h2 className="robot-selector-title">¿Cuál es tu robot de cocina?</h2>
+        <p className="robot-selector-subtitle">
+          Las instrucciones se adaptarán a tu robot. Podrás cambiar el pack después desinstalándolo.
+        </p>
+
+        <div className="robot-selector-options">
+          {availableRobots.map((robot) => (
+            <button
+              key={robot.id}
+              type="button"
+              className={`robot-selector-option${selected === robot.id ? " is-selected" : ""}`}
+              onClick={() => { setSelected(robot.id); setError(""); }}
+            >
+              <span className="robot-selector-emoji">{robot.emoji}</span>
+              <span className="robot-selector-name">{robot.label}</span>
+              <span className="robot-selector-sub">{robot.subtitle}</span>
+              {selected === robot.id && (
+                <span className="robot-selector-check" aria-hidden="true">
+                  <CheckIcon />
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {error && <p className="robot-selector-error" role="alert">{error}</p>}
+
+        <div className="robot-selector-actions">
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-btn primary" onClick={handleConfirm}>
+            Instalar para {selected ? getRobotLabel(selected) : "mi robot"}
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={onClose}>Cancelar</ActionButton>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const TABS = [
   { id: "all", label: "Todos" },
@@ -107,7 +204,7 @@ function PackIcon() {
 function StarIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" style={{ width: 14, height: 14, flexShrink: 0 }}>
-      <path d="M8 1l1.85 3.74L14 5.5l-3 2.92.71 4.13L8 10.5l-3.71 1.95.71-4.13L2 5.5l4.15-.76L8 1z" fill="#f59e0b" />
+      <path d="M8 1l1.85 3.74L14 5.5l-3 2.92.71 4.13L8 10.5l-3.71 1.95.71-4.13L2 5.5l4.15-.76L8 1z" fill="currentColor" />
     </svg>
   );
 }
@@ -137,7 +234,7 @@ function CatalogBitesWallet({ wallet, plan, bitesConfig, onBuyBites }) {
   if (purchasedBitesBalance > 0) breakdownParts.push(`${purchasedBitesBalance} comprados`);
 
   return (
-    <div className="catalog-bites-wallet">
+    <div className="catalog-bites-wallet" data-tour-id="catalog-wallet">
       <div className="catalog-bites-wallet-top">
         <span className="catalog-bites-wallet-eyebrow">Bites disponibles</span>
       </div>
@@ -176,7 +273,7 @@ function CatalogBitesStore({ bundles, onClose, onBuyBundle }) {
   return (
     <div className="kitchen-modal-overlay" onClick={onClose}>
       <div className="kitchen-modal catalog-bites-store-modal" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="kitchen-modal-close" onClick={onClose} aria-label="Cerrar">×</button>
+        <button type="button" className="kitchen-modal-close" onClick={onClose} aria-label="Cerrar"><CloseIcon /></button>
         <h2 className="catalog-bites-store-title">
           <BitesIcon size={20} /> Comprar Bites
         </h2>
@@ -203,16 +300,16 @@ function CatalogBitesStore({ bundles, onClose, onBuyBundle }) {
               <div className="catalog-bites-bundle-per">
                 {Number(bundle.bitesAmount) > 0 ? `${(bundle.price / bundle.bitesAmount * 100).toFixed(2).replace(".", ",")} €/100 Bites` : "Precio por Bite no disponible"}
               </div>
-              <button
+              <ActionButton keepLayout variant="primary"
                 type="button"
                 className={`kitchen-btn catalog-bites-bundle-btn ${bundle.highlighted ? "primary" : ""}`}
                 onClick={() => onBuyBundle(bundle)}
               >
                 Comprar
-              </button>
+              </ActionButton>
             </div>
           )) : (
-            <div className="catalog-bites-store-empty">No hay bundles activos ahora mismo.</div>
+            <div className="catalog-bites-store-empty">Ahora mismo no hay recargas disponibles.</div>
           )}
         </div>
 
@@ -233,7 +330,7 @@ function InsufficientBitesModal({ pack, onClose, onBuyBites, onPayDirect }) {
   return (
     <div className="kitchen-modal-overlay" onClick={onClose}>
       <div className="kitchen-modal catalog-purchase-modal" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="kitchen-modal-close" onClick={onClose} aria-label="Cerrar">×</button>
+        <button type="button" className="kitchen-modal-close" onClick={onClose} aria-label="Cerrar"><CloseIcon /></button>
         <div className="catalog-purchase-modal-icon"><PackIcon /></div>
         <h2 className="catalog-purchase-modal-title">No tienes Bites suficientes</h2>
         <p className="catalog-purchase-modal-text">
@@ -244,15 +341,15 @@ function InsufficientBitesModal({ pack, onClose, onBuyBites, onPayDirect }) {
           <p className="catalog-purchase-modal-pack">Pack: <strong>{pack.title}</strong></p>
         )}
         <div className="catalog-purchase-modal-actions">
-          <button type="button" className="kitchen-btn primary" onClick={onBuyBites}>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-btn primary" onClick={onBuyBites}>
             <BitesIcon size={15} decorative /> Comprar Bites
-          </button>
+          </ActionButton>
           {canPayDirect ? (
-            <button type="button" className="kitchen-btn" onClick={() => onPayDirect(pack)}>
-              Pagar {formatPrice(directPrice)}
-            </button>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={() => onPayDirect(pack)}>
+              Compra directa por {formatPrice(directPrice)}
+            </ActionButton>
           ) : null}
-          <button type="button" className="kitchen-btn" onClick={onClose}>Cerrar</button>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={onClose}>Cerrar</ActionButton>
         </div>
       </div>
     </div>
@@ -302,7 +399,7 @@ function getPackPriceLine(entitlement = {}) {
   const hasBites = bitesCost > 0 && (canRedeemWithBites || entitlement.needsBitesPurchase || !entitlement.canPayDirect);
   const hasDirect = directPrice > 0 && entitlement.canPayDirect;
   if (canRedeemWithBites) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"}`;
-  if (hasBites && hasDirect) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"} · o ${formatPrice(directPrice)}`;
+  if (hasBites && hasDirect) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"} · compra directa por ${formatPrice(directPrice)}`;
   if (hasBites) return `${bitesCost} ${bitesCost === 1 ? "Bite" : "Bites"}`;
   if (hasDirect) return formatPrice(directPrice);
   return "";
@@ -316,7 +413,7 @@ function PackPriceLine({ entitlement }) {
   const hasDirect = directPrice > 0 && entitlement?.canPayDirect;
   if (canRedeemWithBites) return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"}</>;
   if (hasBites && hasDirect) {
-    return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"} · o {formatPrice(directPrice)}</>;
+    return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"} · compra directa por {formatPrice(directPrice)}</>;
   }
   if (hasBites) return <><BitesIcon size={13} decorative /> {bitesCost} {bitesCost === 1 ? "Bite" : "Bites"}</>;
   if (hasDirect) return <>{formatPrice(directPrice)}</>;
@@ -331,29 +428,6 @@ function CheckIcon() {
       <path d="M2.5 8l4 4 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </svg>
   );
-}
-
-// Category gradient for packs without a cover image (no icon overlay)
-const PACK_GRADIENTS = [
-  { match: ["mexican", "internacional", "international", "asiatic", "asiátic", "italian"], gradient: "linear-gradient(135deg, #fef3c7, #fde68a)" },
-  { match: ["fitness", "dieta", "diet", "saludable", "healthy", "ligero", "light", "vegano", "vegetariano", "keto"], gradient: "linear-gradient(135deg, #d1fae5, #a7f3d0)" },
-  { match: ["carne", "bbq", "barbacoa", "parrilla", "grill"], gradient: "linear-gradient(135deg, #fed7aa, #fdba74)" },
-  { match: ["especial", "special", "festivo", "festividad", "navidad", "gourmet"], gradient: "linear-gradient(135deg, #fee2e2, #fecaca)" },
-  { match: ["español", "espanol", "tapas", "tradicional"], gradient: "linear-gradient(135deg, #e0e7ff, #c7d2fe)" }
-];
-const DEFAULT_PACK_GRADIENT = "linear-gradient(135deg, #f3f4f6, #e5e7eb)";
-
-function getPackGradient(pack) {
-  const haystack = [
-    ...(Array.isArray(pack.tags) ? pack.tags : []),
-    pack.dietLabel || "",
-    pack.isDietPack ? "dieta" : "",
-    pack.title || ""
-  ].join(" ").toLowerCase();
-  for (const entry of PACK_GRADIENTS) {
-    if (entry.match.some((keyword) => haystack.includes(keyword))) return entry.gradient;
-  }
-  return DEFAULT_PACK_GRADIENT;
 }
 
 // Short price label for the image chip ("300 Bites", "Gratis", "4,99 €")
@@ -425,18 +499,18 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
   } else if (hasBitesPrice) {
     cta = { label: "Comprar Bites", className: "is-primary", onClick: () => onBuyBites(pack) };
   } else {
-    cta = { label: "Ver detalles", className: "is-owned", onClick: () => onOpenDetail(pack) };
+    cta = { label: "Ver detalles", className: "is-owned", onClick: event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card")) };
   }
 
   return (
     <article
       className="pk2-card hf-anim-rise"
       style={{ "--hf-anim-i": animIndex }}
-      onClick={() => onOpenDetail(pack)}
+      onClick={event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card"))}
     >
       <div
         className="pk2-cover"
-        style={showImage ? undefined : { background: getPackGradient(pack) }}
+        style={showImage ? undefined : { background: "var(--surface-muted)" }}
       >
         {showImage ? (
           <img
@@ -446,11 +520,11 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
             loading="lazy"
             onError={() => setCoverFailed(true)}
           />
-        ) : null}
+        ) : <span className="pk2-cover-initial" aria-hidden="true">{pack.title?.trim().charAt(0).toUpperCase()}</span>}
         {pack.featured ? (
-          <span className="pk2-badge pk2-badge-featured">⭐ Destacado</span>
+          <span className="pk2-badge pk2-badge-featured">Destacado</span>
         ) : null}
-        {statusBadge ? (
+        {statusBadge && !entitlement.installed ? (
           <span className={`pk2-badge pk2-badge-status ${statusBadge.className}`}>{statusBadge.label}</span>
         ) : null}
         {chipLabel ? <span className="pk2-price-chip">{chipLabel}</span> : null}
@@ -467,23 +541,15 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
           </div>
         ) : null}
         <div className="pk2-cta-row" onClick={(event) => event.stopPropagation()}>
-          <button
+          <ActionButton keepLayout variant="tint" type="button" className="pk2-more" onClick={event => onOpenDetail(pack, event.currentTarget.closest(".pk2-card"))} aria-label={`Ver platos de ${pack.title}`}>Ver platos</ActionButton>
+          <ActionButton keepLayout variant="primary"
             type="button"
             className={`pk2-cta ${cta.className}`}
             onClick={cta.onClick}
             disabled={Boolean(cta.disabled) || loading}
           >
             {cta.label}
-          </button>
-          <button
-            type="button"
-            className="pk2-more"
-            onClick={() => onOpenDetail(pack)}
-            aria-label={`Ver detalles de ${pack.title}`}
-            title="Ver detalles"
-          >
-            ›
-          </button>
+          </ActionButton>
         </div>
       </div>
     </article>
@@ -492,7 +558,7 @@ function PackCard({ pack, onAction, onBuyBites, onOpenDetail, animIndex = 0 }) {
 
 // ─── Pack detail modal ────────────────────────────────────────────────────────
 
-function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUninstall }) {
+function PackDetailModal({ pack, onClose, onAction, onBuyBites, onUninstall }) {
   const { entitlement } = pack;
   const [loading, setLoading] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
@@ -538,7 +604,7 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
 
   return (
     <div
-      className={`pk2-modal-overlay ${closing ? "is-closing" : ""}`}
+      className="pk2-modal-overlay"
       role="presentation"
       onClick={onClose}
     >
@@ -551,7 +617,7 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
       >
         <div
           className="pk2-modal-cover"
-          style={showImage ? undefined : { background: getPackGradient(pack) }}
+          style={showImage ? undefined : { background: "var(--surface-muted)" }}
         >
           {showImage ? (
             <img
@@ -560,13 +626,16 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
               className="pk2-cover-img"
               onError={() => setCoverFailed(true)}
             />
-          ) : null}
-          <button type="button" className="pk2-modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
+          ) : <span className="pk2-cover-initial" aria-hidden="true">{pack.title?.trim().charAt(0).toUpperCase()}</span>}
+          <button type="button" className="pk2-modal-close" onClick={onClose} aria-label="Cerrar"><CloseIcon /></button>
           {chipLabel ? <span className="pk2-modal-price">{chipLabel}</span> : null}
         </div>
 
         <div className="pk2-modal-body">
           <h2 className="pk2-modal-title">{pack.title}</h2>
+          {pack.reference && !entitlement.isFree && !entitlement.owned && !entitlement.includedInPlan ?
+            <p>Recarga de {pack.entitlement?.bitesCost ?? pack.bitesCost} Bites: {formatPrice(pack.reference / 100)}. El precio de compra directa puede ser distinto.</p> : null}
+          <small>Información culinaria. Revisa los ingredientes y las posibles trazas.</small>
           {pack.subtitle ? <p className="pk2-modal-subtitle">{pack.subtitle}</p> : null}
           {pack.description ? <p className="pk2-modal-desc">{pack.description}</p> : null}
 
@@ -597,6 +666,22 @@ function PackDetailModal({ pack, closing, onClose, onAction, onBuyBites, onUnins
                   <span key={tag} className="pk2-tag">{tag}</span>
                 ))}
               </div>
+            </div>
+          ) : null}
+
+          {pack.isRobotPack && Array.isArray(pack.supportedRobots) && pack.supportedRobots.length > 0 ? (
+            <div className="pk2-modal-section">
+              <span className="pk2-modal-label">Robots compatibles</span>
+              <div className="pk2-modal-robots">
+                {ROBOT_OPTIONS.filter((r) => pack.supportedRobots.includes(r.id)).map((r) => (
+                  <span key={r.id} className="pk2-robot-chip">
+                    {r.emoji} {r.label}
+                  </span>
+                ))}
+              </div>
+              <p className="pk2-modal-robot-note">
+                Los pasos se adaptan automáticamente a tu robot al instalar.
+              </p>
             </div>
           ) : null}
 
@@ -703,7 +788,7 @@ function Toast({ message, type, onClose }) {
   return (
     <div className={`kitchen-toast catalog-toast catalog-toast-${type}`}>
       <span>{message}</span>
-      <button type="button" onClick={onClose} aria-label="Cerrar">×</button>
+      <button type="button" onClick={onClose} aria-label="Cerrar"><CloseIcon /></button>
     </div>
   );
 }
@@ -731,17 +816,17 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
   return (
     <div className="kitchen-modal-overlay" onClick={onDecline}>
       <div className="kitchen-modal catalog-purchase-modal" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="kitchen-modal-close" onClick={onDecline} aria-label="Cerrar">×</button>
+        <button type="button" className="kitchen-modal-close" onClick={onDecline} aria-label="Cerrar"><CloseIcon /></button>
         <div className="catalog-purchase-modal-icon">
           <PackIcon />
         </div>
         <h2 className="catalog-purchase-modal-title">¿Usar esta dieta por defecto?</h2>
         <p className="catalog-purchase-modal-text">
-          <strong>{label}</strong> está instalado. ¿Quieres usarlo por defecto al randomizar días y semanas?
+          <strong>{label}</strong> está instalado. ¿Quieres usarlo por defecto al sugerir platos para un día o una semana?
         </p>
         <div className="catalog-purchase-modal-actions">
-          <button type="button" className="kitchen-btn primary" onClick={onUseAsDefault}>Usar por defecto</button>
-          <button type="button" className="kitchen-btn" onClick={onDecline}>Ahora no</button>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-btn primary" onClick={onUseAsDefault}>Usar por defecto</ActionButton>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-btn" onClick={onDecline}>Ahora no</ActionButton>
         </div>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8, textAlign: "center" }}>
           Puedes cambiar esto más tarde en Configuración &rsaquo; Filtro por dieta.
@@ -754,11 +839,17 @@ function DietPackInstallModal({ pack, onUseAsDefault, onDecline }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function CatalogPage() {
+  const narrowHeader = useNarrowHeader();
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
   const { notify: notifyOnboarding } = useOnboarding();
   const { notify: notifyWeekly } = useWeeklyChallenge();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { notifyOnboarding("visit_catalog"); }, []);
+  useEffect(() => {
+    notifyOnboarding("visit_catalog");
+    emitOnboardingEvent(ONBOARDING_EVENTS.CATALOG_OPENED);
+  }, []);
   const [activeTab, setActiveTab] = useState("all");
   const [search, setSearch] = useState("");
   const [packs, setPacks] = useState([]);
@@ -771,22 +862,13 @@ export default function CatalogPage() {
   const [bitesStoreOpen, setBitesStoreOpen] = useState(false);
   const [insufficientBitesPack, setInsufficientBitesPack] = useState(null);
   const [dietInstallModal, setDietInstallModal] = useState(null);
-  // Pack detail modal: presentation state only ({ packId, closing })
   const [packDetail, setPackDetail] = useState(null);
+  // Robot selector: { pack, pendingPaymentMethod }
+  const [robotSelector, setRobotSelector] = useState(null);
 
-  const openPackDetail = useCallback((pack) => {
-    setPackDetail({ packId: String(pack.id), closing: false });
-  }, []);
-
-  const closePackDetail = useCallback(() => {
-    setPackDetail((prev) => (prev && !prev.closing ? { ...prev, closing: true } : prev));
-  }, []);
-
-  useEffect(() => {
-    if (!packDetail?.closing) return undefined;
-    const timer = setTimeout(() => setPackDetail(null), 200);
-    return () => clearTimeout(timer);
-  }, [packDetail]);
+  const { openDetail, closeDetail } = useDetailMotion();
+  const openPackDetail = (pack, card) => openDetail(card, () => setPackDetail({ packId: String(pack.id) }));
+  const closePackDetail = () => closeDetail(() => setPackDetail(null));
   const [filterOpen, setFilterOpen] = useState(false);
   const [hideInstalled, setHideInstalled] = useState(false);
   const [priceFilter, setPriceFilter] = useState("all");
@@ -800,8 +882,9 @@ export default function CatalogPage() {
   const loadCatalog = useCallback(async () => {
     setError("");
     try {
-      const data = await fetchCached(catalogQuery());
-      setPacks(data.packs || []);
+      const data = await fetchCached(catalogQuery(user));
+      const prices = priceTable(data.bitesConfig?.bundles || []);
+      setPacks((data.packs || []).map(pack => publicPack(pack, prices)));
       setPlan(data.plan || "basic");
       if (data.wallet) setWallet(data.wallet);
       if (data.bitesConfig) setBitesConfig(data.bitesConfig);
@@ -825,9 +908,9 @@ export default function CatalogPage() {
     return [...filtered].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
   }, [packs, activeTab, search, hideInstalled, priceFilter]);
 
-  const hasActiveFilters = activeTab !== "all" || hideInstalled || priceFilter !== "all";
+  const hasActiveFilters = Boolean(search.trim()) || activeTab !== "all" || hideInstalled || priceFilter !== "all";
 
-  const anyModalOpen = bitesStoreOpen || Boolean(insufficientBitesPack) || Boolean(dietInstallModal);
+  const anyModalOpen = bitesStoreOpen || Boolean(insufficientBitesPack) || Boolean(dietInstallModal) || Boolean(robotSelector);
 
   useEffect(() => {
     if (!anyModalOpen) return undefined;
@@ -835,7 +918,8 @@ export default function CatalogPage() {
     document.body.style.overflow = "hidden";
     const onKeyDown = (event) => {
       if (event.key !== "Escape") return;
-      if (bitesStoreOpen) setBitesStoreOpen(false);
+      if (robotSelector) setRobotSelector(null);
+      else if (bitesStoreOpen) setBitesStoreOpen(false);
       else if (insufficientBitesPack) setInsufficientBitesPack(null);
       else if (dietInstallModal) setDietInstallModal(null);
     };
@@ -846,13 +930,20 @@ export default function CatalogPage() {
     };
   }, [anyModalOpen, bitesStoreOpen, insufficientBitesPack, dietInstallModal]);
 
-  const handlePackAction = useCallback(async (pack, paymentMethod) => {
+  const handlePackAction = useCallback(async (pack, paymentMethod, robotType = null) => {
     const { entitlement } = pack;
 
     if (entitlement.installed) return;
 
     if (paymentMethod === "buy-bites") {
       setBitesStoreOpen(true);
+      return;
+    }
+
+    // Robot packs: show selector before any install action (skip if robot already provided)
+    const isInstallAction = paymentMethod === "install" || paymentMethod === "bites" || (!paymentMethod && !entitlement.requiresPurchase);
+    if (pack.isRobotPack && isInstallAction && !robotType) {
+      setRobotSelector({ pack, pendingPaymentMethod: paymentMethod });
       return;
     }
 
@@ -934,13 +1025,19 @@ export default function CatalogPage() {
     }
 
     try {
-      const result = await apiSync(`/api/kitchen/catalog/packs/${pack.id}/install`, { method: "POST" });
+      const installBody = robotType ? JSON.stringify({ robotType }) : undefined;
+      const result = await apiSync(`/api/kitchen/catalog/packs/${pack.id}/install`, {
+        method: "POST",
+        body: installBody
+      });
 
       if (result.alreadyInstalled) {
         showToast("Este pack ya estaba instalado.", "info");
       } else {
         if (pack.slug === "ayuno-permanente-vol1") {
           showToast("🎉 Tu lista de la compra acaba de simplificarse muchísimo.", "success");
+        } else if (result.isRobotPack && result.robotType) {
+          showToast(`¡Pack instalado para ${getRobotLabel(result.robotType)}! ${result.dishesCreated} platos añadidos.`, "success");
         } else {
           showToast(`¡Pack instalado! ${result.dishesCreated} platos añadidos a tu biblioteca.`, "success");
         }
@@ -952,7 +1049,8 @@ export default function CatalogPage() {
             subscriptionPlan: plan,
             planSource: user?.planSource,
             betaProActive: user?.betaProActive,
-            betaPro: user?.betaPro
+            betaPro: user?.betaPro,
+            subscriptionsEnabled: subscriptionsEnabled === true
           })
           && !isDietPackModalDismissed(String(pack.id))
         ) {
@@ -974,7 +1072,7 @@ export default function CatalogPage() {
         showToast(err.message || "Error al instalar el pack.", "error");
       }
     }
-  }, [loadCatalog, showToast, plan, user]);
+  }, [loadCatalog, showToast, plan, user, subscriptionsEnabled]);
 
   const handleBuyBundle = useCallback((_bundle) => {
     const bundle = _bundle || {};
@@ -1025,6 +1123,7 @@ export default function CatalogPage() {
       <div className="catalog-page">
         <PageHeader
           title="Catálogo"
+          className="catalog-header"
           primaryAction={
             wallet && wallet.totalBites != null ? (
               <button
@@ -1039,41 +1138,35 @@ export default function CatalogPage() {
               </button>
             ) : null
           }
-          secondaryLeft={
-            <button
-              type="button"
-              className={`catalog-filter-toggle${filterOpen ? " is-open" : ""}`}
-              onClick={() => setFilterOpen((v) => !v)}
-              aria-expanded={filterOpen}
-              aria-label="Mostrar filtros"
-            >
-              <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
-                <path d="M1 3h13M3.5 7h8M6 11h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
-              </svg>
-              Filtros
-              {hasActiveFilters && <span className="catalog-filter-dot" aria-hidden="true" />}
-            </button>
-          }
           footer={
-            <div className="hdr-search">
-              <svg className="hdr-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M16.5 16.5L21 21" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-              <input
-                type="search"
-                className="kitchen-input catalog-search-full"
-                placeholder="Buscar packs, platos o ingredientes..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Buscar packs"
-              />
+            <div className="phdr-search-row">
+              <ExpandableSearch value={search} onChange={setSearch} label="Buscar packs" alwaysVisible={narrowHeader} placeholder={narrowHeader ? "Buscar un pack" : "Buscar recetas o packs"} />
+              <button
+                type="button"
+                className="phdr-icon-btn"
+                onClick={() => setFilterOpen((v) => !v)}
+                aria-expanded={filterOpen}
+                aria-label="Mostrar filtros"
+              >
+                {narrowHeader ? <MoreHorizontal size={20} /> : <svg width="17" height="17" viewBox="0 0 15 15" fill="none" aria-hidden="true">
+                  <path d="M1 3h13M3.5 7h8M6 11h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+                </svg>}
+                {hasActiveFilters && <span className="phdr-filter-dot" aria-hidden="true" />}
+              </button>
             </div>
           }
         >
+          {narrowHeader && (
+            <div className="catalog-category-strip" role="group" aria-label="Categoría">
+              {TABS.map(tab => (
+                <button key={tab.id} type="button" className={`kitchen-filter-chip${activeTab === tab.id ? " is-active" : ""}`}
+                  aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>
+              ))}
+            </div>
+          )}
           {filterOpen && (
             <div className="catalog-filter-panel">
-              <div className="catalog-filter-section">
+              {!narrowHeader && <div className="catalog-filter-section">
                 <span className="catalog-filter-label">Categoría</span>
                 <div className="catalog-filter-chips">
                   {TABS.map((tab) => (
@@ -1087,7 +1180,7 @@ export default function CatalogPage() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
               <div className="catalog-filter-section">
                 <span className="catalog-filter-label">Precio</span>
                 <div className="catalog-filter-chips">
@@ -1116,7 +1209,7 @@ export default function CatalogPage() {
                 <button
                   type="button"
                   className="catalog-filter-clear"
-                  onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); }}
+                  onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); setSearch(""); }}
                 >
                   Limpiar filtros
                 </button>
@@ -1124,23 +1217,33 @@ export default function CatalogPage() {
             </div>
           )}
         </PageHeader>
+        <details className="catalog-nutrition-note"><summary>Información nutricional</summary><p>Las recetas son ideas para cocinar. No sustituyen el asesoramiento médico o nutricional. Revisa los ingredientes antes de cocinar.</p></details>
 
         {!loading && error && (
-          <div className="kitchen-alert error catalog-error">{error}</div>
+          <div className="kitchen-alert error catalog-error" role="alert">{error}
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => { setLoading(true); loadCatalog(); }}>Reintentar</ActionButton>
+          </div>
         )}
 
-        {!loading && !error && visiblePacks.length === 0 && (
+        {!loading && !error && packs.length === 0 && (
+          <div className="hf-empty catalog-empty">
+            <p className="hf-empty-title">Aún no hay colecciones disponibles</p>
+            <p className="hf-empty-hint">Puedes crear tus propios platos en Mi Cocina.</p>
+            <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => navigate("/kitchen/platos")}>Ir a Mi Cocina</ActionButton>
+          </div>
+        )}
+        {!loading && !error && packs.length > 0 && visiblePacks.length === 0 && (
           <div className="hf-empty catalog-empty">
             <span className="hf-empty-icon"><PackIcon /></span>
             <p className="hf-empty-title">No hay packs con estos filtros</p>
             <p className="hf-empty-hint">Prueba con otra categoría o limpia los filtros para ver todo el catálogo.</p>
-            <button
+            <ActionButton keepLayout variant="secondary"
               type="button"
               className="kitchen-ui-button kitchen-ui-button-secondary"
-              onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); }}
+              onClick={() => { setActiveTab("all"); setHideInstalled(false); setPriceFilter("all"); setSearch(""); }}
             >
               Limpiar filtros
-            </button>
+            </ActionButton>
           </div>
         )}
 
@@ -1166,7 +1269,6 @@ export default function CatalogPage() {
         return (
           <PackDetailModal
             pack={detailPack}
-            closing={packDetail.closing}
             onClose={closePackDetail}
             onAction={handlePackAction}
             onBuyBites={() => setBitesStoreOpen(true)}
@@ -1174,6 +1276,18 @@ export default function CatalogPage() {
           />
         );
       })() : null}
+
+      {robotSelector && (
+        <RobotSelectorModal
+          pack={robotSelector.pack}
+          onClose={() => setRobotSelector(null)}
+          onConfirm={(robotType) => {
+            const { pack, pendingPaymentMethod } = robotSelector;
+            setRobotSelector(null);
+            handlePackAction(pack, pendingPaymentMethod, robotType);
+          }}
+        />
+      )}
 
       {bitesStoreOpen && (
         <CatalogBitesStore

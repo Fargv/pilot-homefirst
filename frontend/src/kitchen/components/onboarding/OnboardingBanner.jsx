@@ -1,3 +1,4 @@
+import ActionButton from "../ui/Button.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useOnboarding } from "../../contexts/OnboardingContext.jsx";
@@ -6,6 +7,8 @@ import { useAuth } from "../../auth.jsx";
 import { canUseDinnersFeature } from "../../subscription.js";
 import OnboardingPanel from "./OnboardingPanel.jsx";
 import BitesIcon from "../BitesIcon.jsx";
+import { useGuidedTour } from "../tour/GuidedTourProvider.jsx";
+import { onOpenOnboardingPanelRequest } from "../tour/guidedOnboardingEvents.js";
 
 const COLLAPSED_KEY = "lunchfy_onboarding_banner_collapsed";
 
@@ -72,10 +75,12 @@ export function RewardToast({ event, onDismiss }) {
 }
 
 /** Small tasteful note shown before Beta Pro is unlocked */
-function BetaProHint({ onboardingDone, weeklyState }) {
+function BetaProHint({ onboardingDone, weeklyState, subscriptionsEnabled = true }) {
   const { user } = useAuth();
   const plan = String(user?.subscriptionPlan || "basic").toLowerCase();
   const planSource = user?.planSource || "";
+
+  if (!subscriptionsEnabled) return null;
 
   // Only show for basic users who haven't unlocked Beta Pro yet
   if (plan === "pro" || plan === "premium") return null;
@@ -95,7 +100,7 @@ function BetaProHint({ onboardingDone, weeklyState }) {
 }
 
 /** Celebratory modal shown once when the onboarding guide is fully completed. */
-function OnboardingCompletionModal({ onDismiss }) {
+function OnboardingCompletionModal({ onDismiss, subscriptionsEnabled = true }) {
   return (
     <div
       className="onboarding-completion-backdrop"
@@ -126,9 +131,9 @@ function OnboardingCompletionModal({ onDismiss }) {
           <p className="onboarding-completion-areas-label">Ya conoces lo esencial:</p>
           <ul className="onboarding-completion-areas-list">
             <li><span aria-hidden="true">📅</span> <strong>Planificación</strong> — organiza tu semana de comidas</li>
-            <li><span aria-hidden="true">🍳</span> <strong>Cocina</strong> — gestiona tus platos</li>
-            <li><span aria-hidden="true">🥕</span> <strong>Productos</strong> — tu despensa digital</li>
             <li><span aria-hidden="true">🛒</span> <strong>Lista</strong> — siempre al día y automática</li>
+            <li><span aria-hidden="true">🍳</span> <strong>Mi Cocina</strong> — gestiona tus platos</li>
+            <li><span aria-hidden="true">🥕</span> <strong>Productos</strong> — tu despensa digital</li>
             <li><span aria-hidden="true">📦</span> <strong>Básicos</strong> — lo que compras cada semana</li>
             <li><span aria-hidden="true">📚</span> <strong>Catálogo</strong> — platos listos para usar</li>
           </ul>
@@ -137,18 +142,20 @@ function OnboardingCompletionModal({ onDismiss }) {
         <div className="onboarding-completion-next-hint">
           <p>
             Ahora tienes acceso a los <strong>retos semanales</strong>.
-            Completa los de tu primera semana para desbloquear <strong>Pro Beta</strong> si eres elegible.
+            {subscriptionsEnabled
+              ? <> Completa los de tu primera semana para desbloquear <strong>Pro Beta</strong> si eres elegible.</>
+              : " Tu hogar ya puede usar las funciones avanzadas durante el lanzamiento gratuito."}
           </p>
         </div>
 
         <div className="onboarding-completion-actions">
-          <button
+          <ActionButton keepLayout variant="primary"
             type="button"
             className="kitchen-ui-button onboarding-completion-cta"
             onClick={onDismiss}
           >
             Ver retos semanales
-          </button>
+          </ActionButton>
           <button
             type="button"
             className="onboarding-completion-secondary"
@@ -162,9 +169,10 @@ function OnboardingCompletionModal({ onDismiss }) {
   );
 }
 
-export default function OnboardingBanner({ suppressEvents = false, closeOnRouteChange = false } = {}) {
+export default function OnboardingBanner({ suppressEvents = false, closeOnRouteChange = false, panelOnly = false } = {}) {
   const { state, rewardEvent, dismissReward, completionEvent, dismissCompletionEvent } = useOnboarding();
   const { state: weeklyState } = useWeeklyChallenge();
+  const { isTourActive } = useGuidedTour();
   const location = useLocation();
   const [panelOpen, setPanelOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsedPref);
@@ -175,6 +183,14 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
     setCollapsed(next);
   };
 
+  // Tutorial finish handoff: "Abrir onboarding" expands the banner and opens
+  // the challenge panel — the retos are where bites are earned.
+  useEffect(() => onOpenOnboardingPanelRequest(() => {
+    writeCollapsedPref(false);
+    setCollapsed(false);
+    setPanelOpen(true);
+  }), []);
+
   useEffect(() => {
     if (!closeOnRouteChange) return;
     setCollapsed(true);
@@ -182,7 +198,7 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
   }, [closeOnRouteChange, location.pathname]);
 
   useEffect(() => {
-    if (collapsed) return;
+    if (collapsed || panelOnly) return;
 
     const syncOverlayTop = () => {
       const header = document.querySelector(".kitchen-ui-header");
@@ -214,17 +230,32 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
       document.removeEventListener("keydown", handleKeyDown);
       document.documentElement.style.removeProperty("--kitchen-mobile-progress-overlay-top");
     };
-  }, [collapsed]);
+  }, [collapsed, panelOnly]);
 
+  // One guide at a time: while the interactive tour runs, the challenge banner
+  // yields the screen (the tour hands off to it in its finish copy).
+  if (isTourActive) return null;
   if (!state || state.status === "disabled") return null;
   if (state.status === "completed") {
     return (
       <>
-        {!suppressEvents && completionEvent && <OnboardingCompletionModal onDismiss={dismissCompletionEvent} />}
+        {!suppressEvents && completionEvent && (
+          <OnboardingCompletionModal
+            onDismiss={dismissCompletionEvent}
+            subscriptionsEnabled={state.subscriptionsEnabled !== false}
+          />
+        )}
         {!suppressEvents && rewardEvent && <RewardToast event={rewardEvent} onDismiss={dismissReward} />}
       </>
     );
   }
+
+  if (panelOnly) return (
+    <>
+      {panelOpen && <OnboardingPanel onClose={() => setPanelOpen(false)} />}
+      {!suppressEvents && rewardEvent && <RewardToast event={rewardEvent} onDismiss={dismissReward} />}
+    </>
+  );
 
   const next = state.nextChallenge;
   // Fix: totalCount is always available from onboarding state
@@ -232,6 +263,7 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
   const totalCount = state.totalCount ?? 0;
   const progressPercent = state.progressPercent ?? 0;
 
+  if (!totalCount && !next) return null;
   if (collapsed) {
     return (
       <>
@@ -298,7 +330,11 @@ export default function OnboardingBanner({ suppressEvents = false, closeOnRouteC
         </div>
 
         {/* Pre-unlock Beta Pro hint */}
-        <BetaProHint onboardingDone={false} weeklyState={weeklyState} />
+        <BetaProHint
+          onboardingDone={false}
+          weeklyState={weeklyState}
+          subscriptionsEnabled={state.subscriptionsEnabled !== false}
+        />
 
         {next ? (
           <div className="onboarding-guide-next" onClick={() => setPanelOpen(true)}>

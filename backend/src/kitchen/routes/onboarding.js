@@ -1,12 +1,15 @@
 import express from "express";
+import visualOnboardingRoutes from "./visualOnboarding.js";
 import mongoose from "mongoose";
 import { requireAuth, requireDiod } from "../middleware.js";
-import { getEffectiveHouseholdId } from "../householdScope.js";
+import { getEffectiveHouseholdId, handleHouseholdError } from "../householdScope.js";
 import { OnboardingChallenge } from "../models/OnboardingChallenge.js";
 import { OnboardingSuggestion } from "../models/OnboardingSuggestion.js";
 import { HouseholdOnboarding } from "../models/HouseholdOnboarding.js";
 import {
   getOnboardingState,
+  WELCOME_BITES,
+  onboardingTotals,
   triggerOnboarding,
   resetOnboarding,
   assignOnboarding,
@@ -15,8 +18,22 @@ import {
   initOnboarding
 } from "../onboardingEngine.js";
 import { checkAndGrantBetaPro } from "../betaProService.js";
+import {
+  getGuidedTourConfig,
+  updateGuidedTourConfig,
+  normalizeGuidedTour,
+  startGuidedTour,
+  progressGuidedTour,
+  completeGuidedTour,
+  skipGuidedTour,
+  resendGuidedTour
+} from "../guidedTourService.js";
 
 const router = express.Router();
+
+// Resumable state for the future visual setup flow. This is separate from the
+// challenge onboarding and the guided tutorial below.
+router.use("/visual", visualOnboardingRoutes);
 
 // ─── User: get state ──────────────────────────────────────────────────────────
 
@@ -26,7 +43,9 @@ router.get("/state", requireAuth, async (req, res) => {
     const state = await getOnboardingState(householdId);
     return res.json({ ok: true, onboarding: state });
   } catch (err) {
-    return res.status(500).json({ ok: false, error: err.message });
+    if (handleHouseholdError(res, err)) return;
+    console.error("[onboarding] state", err.name, err.code);
+    return res.status(500).json({ ok: false, error: "No se pudo cargar la guía de inicio." });
   }
 });
 
@@ -50,6 +69,105 @@ router.post("/trigger", requireAuth, async (req, res) => {
     }
 
     return res.json({ ok: true, event: result, onboarding: state });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ─── User: guided tutorial ────────────────────────────────────────────────────
+// Tutorial state travels inside GET /state (guidedTour + guidedTourEnabled);
+// these endpoints only persist transitions + stall telemetry. The tutorial
+// grants NO bites — challenge onboarding is the only reward system.
+
+router.post("/guided-tour/start", requireAuth, async (req, res) => {
+  try {
+    const householdId = getEffectiveHouseholdId(req.user);
+    const tour = await startGuidedTour(householdId);
+    return res.json({ ok: true, tour });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post("/guided-tour/progress", requireAuth, async (req, res) => {
+  try {
+    const householdId = getEffectiveHouseholdId(req.user);
+    const { stepIndex, currentStepId, completedStepId, skippedStepId, missingTarget } = req.body || {};
+    const result = await progressGuidedTour(householdId, {
+      stepIndex, currentStepId, completedStepId, skippedStepId, missingTarget
+    });
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post("/guided-tour/complete", requireAuth, async (req, res) => {
+  try {
+    const householdId = getEffectiveHouseholdId(req.user);
+    const result = await completeGuidedTour(householdId);
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post("/guided-tour/skip", requireAuth, async (req, res) => {
+  try {
+    const householdId = getEffectiveHouseholdId(req.user);
+    const { stalledStepId } = req.body || {};
+    const tour = await skipGuidedTour(householdId, { stalledStepId });
+    return res.json({ ok: true, tour });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ─── Admin: guided tour ───────────────────────────────────────────────────────
+
+router.get("/admin/guided-tour/config", requireAuth, requireDiod, async (req, res) => {
+  try {
+    const config = await getGuidedTourConfig();
+    return res.json({ ok: true, config });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.put("/admin/guided-tour/config", requireAuth, requireDiod, async (req, res) => {
+  try {
+    const { enabled, version } = req.body || {};
+    const config = await updateGuidedTourConfig({ enabled, version }, req.kitchenUser?._id);
+    return res.json({ ok: true, config });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.get("/admin/households/:householdId/guided-tour", requireAuth, requireDiod, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.householdId)) {
+      return res.status(400).json({ ok: false, error: "householdId inválido." });
+    }
+    const record = await HouseholdOnboarding.findOne({ householdId: req.params.householdId })
+      .select("guidedTour").lean();
+    return res.json({ ok: true, tour: normalizeGuidedTour(record?.guidedTour) });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post("/admin/households/:householdId/guided-tour/resend", requireAuth, requireDiod, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.householdId)) {
+      return res.status(400).json({ ok: false, error: "householdId inválido." });
+    }
+    const result = await resendGuidedTour(req.params.householdId);
+    return res.json({
+      ok: true,
+      ...result,
+      warning: result.enabled ? null : "El tour está desactivado globalmente: no se lanzará hasta activarlo."
+    });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
   }
@@ -300,7 +418,7 @@ router.get("/admin/analytics", requireAuth, requireDiod, async (req, res) => {
     ]);
 
     const challenges = await OnboardingChallenge.find({ active: true }).sort({ order: 1 }).lean();
-    const totalRewardBites = challenges.reduce((s, c) => s + (c.rewardBites || 0), 0);
+    const { totalRewardBites, totalBitesAvailable } = onboardingTotals(challenges);
 
     return res.json({
       ok: true,
@@ -311,7 +429,9 @@ router.get("/admin/analytics", requireAuth, requireDiod, async (req, res) => {
         maxBitesEarned: avgBites[0]?.max ?? 0,
         challengeCompletions: challengeCounts,
         totalRewardBites,
-        welcomeBites: 20
+        totalBitesAvailable,
+        defaultBitesAvailable: onboardingTotals().totalBitesAvailable,
+        welcomeBites: WELCOME_BITES
       }
     });
   } catch (err) {

@@ -4,13 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "test": "node --test",
+    "dev": "node scripts/ocr.mjs && vite",
+    "build": "node scripts/ocr.mjs && vite build",
     "preview": "vite preview --port 5173"
   },
   "dependencies": {
+    "@clerk/localizations": "^4.30.0",
     "@clerk/react": "^6.2.1",
+    "@fontsource-variable/montserrat": "^5.3.1",
     "@tanstack/react-query": "^5.101.0",
+    "@tesseract.js-data/spa": "^1.0.0",
     "@tiptap/extension-color": "^2.27.2",
     "@tiptap/extension-image": "^2.27.2",
     "@tiptap/extension-link": "^2.27.2",
@@ -21,13 +25,16 @@
     "@tiptap/react": "^2.27.2",
     "@tiptap/starter-kit": "^2.27.2",
     "animejs": "^4.4.1",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.17.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.30.3"
+    "react-router-dom": "^7.18.8",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.1",
-    "vite": "^5.4.2"
+    "@types/react": "^19.2.17",
+    "@vitejs/plugin-react": "^5.2.0",
+    "vite": "^7.3.8"
   }
 }

@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
@@ -144,37 +145,37 @@ export default function PaymentSuccessPage() {
           <div className="payment-result-actions">
             {isPack ? (
               <>
-                <button
+                <ActionButton keepLayout variant="primary"
                   type="button"
                   className="kitchen-button"
                   onClick={() => navigate("/kitchen/catalogo")}
                 >
                   Ver catálogo
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className="kitchen-button secondary"
                   onClick={() => navigate("/kitchen/configuracion")}
                 >
                   Ir a configuración
-                </button>
+                </ActionButton>
               </>
             ) : (
               <>
-                <button
+                <ActionButton keepLayout variant="primary"
                   type="button"
                   className="kitchen-button"
                   onClick={() => navigate("/kitchen/configuracion")}
                 >
                   Volver a configuración
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton keepLayout variant="secondary"
                   type="button"
                   className="kitchen-button secondary"
                   onClick={() => navigate("/kitchen/catalogo")}
                 >
                   Ver catálogo
-                </button>
+                </ActionButton>
               </>
             )}
           </div>

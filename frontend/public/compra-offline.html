@@ -1,0 +1,56 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compra sin conexión · Lunchfy</title>
+<style>body{max-width:34rem;margin:2rem auto;padding:0 1.25rem;font:1rem/1.5 system-ui;color:#172747}label{display:flex;align-items:center;gap:12px;min-height:54px;border-bottom:1px solid #dae2ec}input{width:24px;height:24px;accent-color:#125e53}button{background:#284896;color:white;min-height:46px;font:inherit;border:0;border-radius:12px;padding:0 20px}label:has(:checked){text-decoration:line-through;color:#53647c}</style>
+<h1>Lista sin conexión</h1><p role="status">Abriendo la lista guardada…</p>
+<button>Volver a conectar</button><main></main>
+<script type="module">
+import {currentScope,readWeeks,toggle,expiresAt} from "/compra-local.js";
+const scope=currentScope(), main=document.querySelector("main"), status=document.querySelector("p");
+let leaving=false, timer, version=0;
+const writes=new Set();
+async function back(){
+ if(leaving)return;
+ leaving=true;
+ main.inert=true;
+ await Promise.allSettled([...writes]);
+ location.replace("/kitchen/compra"+location.search);
+}
+document.querySelector("button").onclick=back;
+window.addEventListener("online",back);
+window.addEventListener("storage",()=>{if(currentScope()!==scope)void refresh()});
+window.addEventListener("pageshow",e=>{if(e.persisted)void refresh()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refresh()});
+async function refresh(){
+ const id=++version;
+ clearTimeout(timer);
+ main.replaceChildren();
+ try {
+ const weeks=scope && scope===currentScope()?await readWeeks(scope):[];
+ if(id!==version)return;
+ if(weeks.length)timer=setTimeout(refresh,Math.max(1,Math.min(...weeks.map(expiresAt))-Date.now()));
+ status.textContent=weeks.length?"Marca los productos aquí. Al volver a tener conexión, abre la lista para sincronizar los cambios.":"No hay una lista reciente guardada en este dispositivo.";
+ for(const w of weeks.sort((a,b)=>b.time-a.time)){
+  const h=document.createElement("h2");h.textContent="Semana del "+w.week.split("-").reverse().join("/");main.append(h);
+  for(const item of w.items){
+   const label=document.createElement("label"), box=document.createElement("input");
+   box.type="checkbox";
+   box.checked=(w.changes.find(c=>c.id===item.id)?.status||item.status)==="purchased";
+   box.onchange=async()=>{
+    box.disabled=true;
+    try{
+     const write=toggle(scope,w.week,item.id,box.checked);
+     writes.add(write);
+     const saved=await write.finally(()=>writes.delete(write));
+     if(id!==version)return;
+     if(!saved)throw Error();
+     status.textContent="Cambio guardado en el dispositivo. Pendiente de sincronizar.";
+    }catch{box.checked=!box.checked;status.textContent="Cambio sin guardar. Vuelve a conectar."}
+    finally{box.disabled=false}
+   };
+   label.append(box,document.createTextNode(item.name+" · "+item.measure));main.append(label)
+  }
+ }
+}catch{status.textContent="No se ha podido abrir el almacenamiento local."}
+}
+void refresh();
+</script></html>

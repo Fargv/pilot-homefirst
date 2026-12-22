@@ -1,3 +1,4 @@
+import { triggerMilestone } from "../hooks/useRewardAnimation.js";
 /**
  * notificationService.js — Timer completion notifications.
  *
@@ -69,22 +70,17 @@ export function vibrateIfSupported(pattern = [200, 100, 200]) {
 
 /**
  * Fire all timer-completion notifications.
- * Lazy-imports triggerMilestone to avoid circular dependency.
  */
 export function notifyTimerComplete(stepText = "") {
   playTimerSound();
   vibrateIfSupported();
 
-  import("../hooks/useRewardAnimation.js")
-    .then(({ triggerMilestone }) => {
-      triggerMilestone({
-        title:    "⏰ ¡Tiempo!",
-        subtitle: stepText ? stepText.slice(0, 45) : "Temporizador completado",
-        icon:     "⏰",
-        variant:  "spark",
-      });
-    })
-    .catch(() => {});
+  triggerMilestone({
+    title:    "⏰ ¡Tiempo!",
+    subtitle: stepText ? stepText.slice(0, 45) : "Temporizador completado",
+    icon:     "⏰",
+    variant:  "spark",
+  });
 
   // Future:
   // showBrowserNotification("⏰ Temporizador", stepText || "Tiempo completado");
@@ -96,14 +92,10 @@ export function notifyTimerComplete(stepText = "") {
  * No sound or vibration — this is informational only.
  */
 export function notifyTimerAutoPaused() {
-  import("../hooks/useRewardAnimation.js")
-    .then(({ triggerMilestone }) => {
-      triggerMilestone({
-        title:    "⏸ Temporizador pausado",
-        subtitle: "Se ha pausado el temporizador anterior",
-        icon:     "⏸",
-        variant:  "spark",
-      });
-    })
-    .catch(() => {});
+  triggerMilestone({
+    title:    "⏸ Temporizador pausado",
+    subtitle: "Se ha pausado el temporizador anterior",
+    icon:     "⏸",
+    variant:  "spark",
+  });
 }

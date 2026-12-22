@@ -1,10 +1,11 @@
+import ActionButton from "./components/ui/Button.jsx";
 import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { buildReturnTo, storePostAuthRedirect } from "./authRedirect.js";
 import { AppLoadingScreen } from "./components/WeekPageSkeleton.jsx";
 import { isUserAuthenticated, useAuth } from "./auth";
 
-function ClerkApiUnavailableScreen({ onRetry }) {
+function ClerkApiUnavailableScreen({ onRetry, network = false }) {
   return (
     <div
       style={{
@@ -34,17 +35,16 @@ function ClerkApiUnavailableScreen({ onRetry }) {
           Acceso temporalmente no disponible
         </h2>
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--text-muted, #6b7280)", lineHeight: 1.6 }}>
-          El proveedor de autenticación está experimentando problemas temporales.
-          Tu sesión es válida — inténtalo de nuevo en unos segundos.
+          {network ? "No hemos podido comprobar tu sesión. Revisa la conexión y vuelve a intentarlo." : "El servicio de acceso no responde. Vuelve a intentarlo en unos segundos."}
         </p>
-        <button
+        <ActionButton keepLayout variant="primary"
           type="button"
           className="kitchen-button"
           style={{ width: "100%", marginBottom: 10 }}
           onClick={onRetry}
         >
           Reintentar acceso
-        </button>
+        </ActionButton>
         <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted, #9ca3af)" }}>
           Si el problema persiste, recarga la página o contacta con soporte.
         </p>
@@ -53,7 +53,13 @@ function ClerkApiUnavailableScreen({ onRetry }) {
   );
 }
 
-export default function RequireAuth({ children, roles }) {
+export default function RequireAuth({
+  children,
+  roles,
+  allowOnboarding = false,
+  onboardingOnly = false,
+  loginReturnTo = "",
+}) {
   const { user, loading, onboardingRequired, clerkSignedIn, lastAuthError, refreshUser } = useAuth();
   const location = useLocation();
   const isAuthenticated = isUserAuthenticated(user);
@@ -61,7 +67,7 @@ export default function RequireAuth({ children, roles }) {
   if (loading) {
     return (
       <AppLoadingScreen
-        title="Cargando sesion"
+        title="Cargando sesión"
         subtitle="Estamos restaurando tu acceso y preparando la vista principal."
       />
     );
@@ -71,7 +77,7 @@ export default function RequireAuth({ children, roles }) {
     return (
       <AppLoadingScreen
         title="Preparando Lunchfy"
-        subtitle="Estamos abriendo tu cocina con tu sesion segura."
+        subtitle="Estamos abriendo tu cocina con tu sesión segura."
       />
     );
   }
@@ -85,18 +91,35 @@ export default function RequireAuth({ children, roles }) {
     );
   }
 
+  if (!isAuthenticated && lastAuthError && (lastAuthError.status >= 500 || ["NETWORK_ERROR", "INVALID_RESPONSE", "TIMEOUT"].includes(lastAuthError.code))) {
+    return <ClerkApiUnavailableScreen network onRetry={() => refreshUser({ authMode: clerkSignedIn ? "clerk" : "auto" })} />;
+  }
+
+  if (!isAuthenticated && !clerkSignedIn) {
+    const next = loginReturnTo || buildReturnTo(location);
+    storePostAuthRedirect(next);
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
+
+  if (onboardingRequired) {
+    if (allowOnboarding) {
+      return children;
+    }
+    return <Navigate to="/onboarding/clerk" replace />;
+  }
+
   if (clerkSignedIn && !isAuthenticated && !onboardingRequired && lastAuthError) {
     return <Navigate to="/auth/clerk/complete" replace />;
   }
 
-  if (onboardingRequired) {
-    return <Navigate to="/onboarding/clerk" replace />;
-  }
-
   if (!isAuthenticated) {
-    const next = buildReturnTo(location);
+    const next = loginReturnTo || buildReturnTo(location);
     storePostAuthRedirect(next);
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
+
+  if (onboardingOnly) {
+    return <Navigate to="/kitchen/semana" replace />;
   }
 
   if (roles && !roles.includes(user.role)) {

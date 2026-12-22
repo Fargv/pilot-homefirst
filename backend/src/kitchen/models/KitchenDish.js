@@ -42,6 +42,7 @@ const KitchenDishSchema = new mongoose.Schema(
     importedBy: { type: mongoose.Schema.Types.ObjectId, ref: "KitchenUser", default: null },
     sourcePackColor: { type: String, default: null },
     sourcePackIsDietPack: { type: Boolean, default: false },
+    baseServings: { type: Number, default: undefined },
     recipe: {
       ingredients: {
         type: [{
@@ -50,15 +51,18 @@ const KitchenDishSchema = new mongoose.Schema(
           // { amount, unit, scalable, note?, originalText? }
           quantity: { type: mongoose.Schema.Types.Mixed },
           ingredientId: { type: mongoose.Schema.Types.ObjectId, ref: "KitchenIngredient", default: null },
+          buy: { type: Boolean },
           _id: false
         }],
         default: []
       },
       steps: { type: mongoose.Schema.Types.Mixed, default: null },
+      baseServings: { type: Number, default: undefined },
       servings: { type: Number, default: null },
       prepMinutes: { type: Number, default: null },
       cookMinutes: { type: Number, default: null }
-    }
+    },
+    personalization: { type: mongoose.Schema.Types.Mixed, default: undefined }
   },
   { timestamps: true }
 );

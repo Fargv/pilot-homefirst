@@ -1,5 +1,15 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../api.js";
+
+function ChipRemoveIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor"
+      strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 4L4 12M4 4l8 8" />
+    </svg>
+  );
+}
 import { buildClerkInviteCodeShareUrl, buildClerkInviteShareUrl, buildInviteShareUrl } from "../deepLinks.js";
 import ShareWhatsAppButton from "./ShareWhatsAppButton.jsx";
 import { isUserLimitReachedError } from "../subscription.js";
@@ -290,7 +300,7 @@ export default function SettingsSharePanel({
   return (
     <div className="settings-panel">
       <div className="settings-panel-header">
-        <button type="button" className="kitchen-button secondary" onClick={onBack}>Volver</button>
+        <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={onBack}>Volver</ActionButton>
         <h2>Compartir</h2>
       </div>
 
@@ -304,9 +314,9 @@ export default function SettingsSharePanel({
           </p>
         </div>
         <div className="settings-share-hero-actions">
-          <button type="button" className="kitchen-button secondary" onClick={() => void prepareInviteShare()} disabled={!canAddUsers}>
+          <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => void prepareInviteShare()} disabled={!canAddUsers}>
             Preparar link
-          </button>
+          </ActionButton>
           <ShareWhatsAppButton
             iconOnly
             buttonLabel="Compartir invitacion"
@@ -320,7 +330,7 @@ export default function SettingsSharePanel({
         {!canAddUsers ? (
           <div className="settings-budget-locked-card">
             <p className="kitchen-muted">{userLimitMessage || "You have reached the user limit for your current license."}</p>
-            <button type="button" className="kitchen-button secondary" onClick={() => window.location.assign("/kitchen/upgrade")}>Upgrade your license</button>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => window.location.assign("/kitchen/upgrade")}>Upgrade your license</ActionButton>
           </div>
         ) : null}
         {isDiod ? (
@@ -352,7 +362,7 @@ export default function SettingsSharePanel({
               {emails.map((email) => (
                 <span key={email} className="settings-email-chip">
                   {email}
-                  <button type="button" onClick={() => removeEmail(email)} aria-label={`Quitar ${email}`}>×</button>
+                  <button type="button" onClick={() => removeEmail(email)} aria-label={`Quitar ${email}`}><ChipRemoveIcon /></button>
                 </span>
               ))}
               <input
@@ -366,18 +376,18 @@ export default function SettingsSharePanel({
                 placeholder="ana@email.com, luis@email.com"
               />
             </div>
-            <button type="button" className="kitchen-button secondary" onClick={() => addEmails(inputValue)} disabled={!canAddUsers}>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => addEmails(inputValue)} disabled={!canAddUsers}>
               Añadir
-            </button>
+            </ActionButton>
           </div>
           <p className="kitchen-muted">Pulsa Enter, coma o tab para añadir varios emails sin fricción.</p>
           {inlineError ? <div className="kitchen-alert error">{inlineError}</div> : null}
         </div>
 
         <div className="settings-share-actions">
-          <button type="button" className="kitchen-button" disabled={!canSend} onClick={sendInvitations}>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" disabled={!canSend} onClick={sendInvitations}>
             {sending ? "Enviando invitaciones..." : `Enviar ${emails.length ? `(${emails.length})` : ""}`}
-          </button>
+          </ActionButton>
         </div>
 
         {submitError ? <div className="kitchen-alert error">{submitError}</div> : null}

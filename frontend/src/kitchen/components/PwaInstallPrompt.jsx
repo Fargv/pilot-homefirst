@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React from "react";
 import { usePwaInstallPrompt } from "../hooks/usePwaInstallPrompt";
 
@@ -73,23 +74,23 @@ export default function PwaInstallPrompt() {
               </li>
             </ol>
             <div className="pwa-prompt-actions">
-              <button type="button" className="kitchen-button secondary" onClick={() => dismiss(true)}>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => dismiss(true)}>
                 No mostrar de nuevo
-              </button>
-              <button type="button" className="kitchen-button" onClick={() => dismiss(false)}>
+              </ActionButton>
+              <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => dismiss(false)}>
                 Entendido
-              </button>
+              </ActionButton>
             </div>
           </div>
         ) : (
           <div className="pwa-prompt-body">
             <div className="pwa-prompt-actions">
-              <button type="button" className="kitchen-button secondary" onClick={() => dismiss(false)}>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => dismiss(false)}>
                 Ahora no
-              </button>
-              <button type="button" className="kitchen-button" onClick={promptInstall}>
+              </ActionButton>
+              <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={promptInstall}>
                 Instalar
-              </button>
+              </ActionButton>
             </div>
           </div>
         )}
@@ -134,9 +135,9 @@ export function PwaInstallSettingsBlock() {
       ) : canInstall ? (
         <>
           <p className="kitchen-muted">Instala la app en tu dispositivo para abrirla directamente sin el navegador.</p>
-          <button type="button" className="kitchen-button" style={{ marginTop: "8px" }} onClick={promptInstall}>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button" style={{ marginTop: "8px" }} onClick={promptInstall}>
             Instalar ahora
-          </button>
+          </ActionButton>
         </>
       ) : (
         <p className="kitchen-muted">

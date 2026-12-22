@@ -1,7 +1,7 @@
 # Política de Privacidad — Lunchfy
 
-**Última actualización:** 15 de junio de 2025  
-**Versión:** 1.0
+**Última actualización:** 18 de diciembre de 2026
+**Versión:** 1.1
 
 ---
 
@@ -10,7 +10,7 @@
 - **Responsable:** [RAZÓN SOCIAL O NOMBRE COMPLETO]
 - **NIF/CIF:** [NIF/CIF]
 - **Domicilio:** [DIRECCIÓN COMPLETA], España
-- **Email DPO/contacto privacidad:** privacidad@lunchfyapp.com
+- **Correo electrónico DPO/contacto privacidad:** privacidad@lunchfyapp.com
 
 ---
 
@@ -20,26 +20,28 @@
 
 | Dato | Finalidad | Base jurídica |
 |------|-----------|---------------|
-| Nombre o alias | Identificación en el hogar | Ejecución del contrato (art. 6.1.b GDPR) |
-| Email | Autenticación, comunicaciones del servicio | Ejecución del contrato (art. 6.1.b GDPR) |
-| Fecha de nacimiento (año) | Verificación de edad mínima (≥16 años) | Cumplimiento legal (art. 6.1.c GDPR) |
-| Preferencias de menú y platos | Prestación del servicio de planificación | Ejecución del contrato (art. 6.1.b GDPR) |
-| Lista de la compra y productos | Prestación del servicio | Ejecución del contrato (art. 6.1.b GDPR) |
-| Presupuesto semanal | Funcionalidad de control de gasto | Ejecución del contrato (art. 6.1.b GDPR) |
-| Miembros del hogar | Funcionalidad multiusuario | Ejecución del contrato (art. 6.1.b GDPR) |
+| Nombre o alias | Identificación en el hogar | Ejecución del contrato (art. 6.1.b RGPD) |
+| Correo electrónico | Autenticación, comunicaciones del servicio | Ejecución del contrato (art. 6.1.b RGPD) |
+| Fecha de nacimiento (año) | Verificación de edad mínima (≥16 años) | Cumplimiento legal (art. 6.1.c RGPD) |
+| Preferencias de menú y platos | Prestación del servicio de planificación | Ejecución del contrato (art. 6.1.b RGPD) |
+| Lista de la compra y productos | Prestación del servicio | Ejecución del contrato (art. 6.1.b RGPD) |
+| Presupuesto semanal | Funcionalidad de control de gasto | Ejecución del contrato (art. 6.1.b RGPD) |
+| Miembros del hogar | Funcionalidad multiusuario | Ejecución del contrato (art. 6.1.b RGPD) |
+
+**Lectura de tickets:** La fotografía y el texto obtenido mediante OCR se procesan en tu dispositivo. Lunchfy no los envía a nuestros servidores ni los almacena como adjuntos; la fotografía temporal se descarta al cerrar el lector. Solo se guardan en la compra el supermercado y el total que confirmes. El lector puede conservar en el navegador estadísticas limitadas de acierto por método de lectura y cadena comercial conocida, sin imágenes, textos, importes ni identificadores de cuenta. Puedes borrarlas desde el propio lector.
 
 ### 2.2 Datos recogidos automáticamente
 
 | Dato | Finalidad | Base jurídica |
 |------|-----------|---------------|
-| Logs de acceso (IP, timestamp) | Seguridad y detección de fraude | Interés legítimo (art. 6.1.f GDPR) |
-| Datos de uso agregados | Mejora del servicio | Interés legítimo (art. 6.1.f GDPR) |
+| Logs de acceso (IP, timestamp) | Seguridad y detección de fraude | Interés legítimo (art. 6.1.f RGPD) |
+| Datos de uso agregados | Mejora del servicio | Interés legítimo (art. 6.1.f RGPD) |
 
 ### 2.3 Datos que NO recogemos nosotros directamente
 
 - **Datos de pago** (tarjeta, IBAN): gestionados exclusivamente por Stripe
 - **Contraseñas**: gestionadas exclusivamente por Clerk
-- **Datos biométricos, de salud o categorías especiales** (art. 9 GDPR): no se recogen
+- **Datos biométricos**. Las exclusiones alimentarias que configures se usan para filtrar propuestas. Evita introducir diagnósticos o informes médicos.
 
 ---
 
@@ -54,10 +56,10 @@ Lunchfy utiliza los siguientes proveedores que actúan como encargados del trata
 | **Stripe** (Stripe Payments Europe, Ltd.) | Procesamiento de pagos | Irlanda (UE) | Responsable independiente |
 | **Render** (Render Services, Inc.) | Infraestructura backend | EEUU | DPA + Cláusulas contractuales tipo UE |
 | **Netlify** (Netlify, Inc.) | Hosting frontend | EEUU | DPA + Cláusulas contractuales tipo UE |
-| **Brevo** (Sendinblue SAS) | Email transaccional y comunicaciones | Francia (UE) | Responsable/Encargado UE |
+| **Brevo** (Sendinblue SAS) | Correo electrónico transaccional y comunicaciones | Francia (UE) | Responsable/Encargado UE |
 | **GitHub** (GitHub, Inc. / Microsoft) | Repositorio de código | EEUU | DPA + Cláusulas contractuales tipo UE |
 
-Todos los proveedores con sede en EEUU disponen de mecanismos de transferencia internacional adecuados conforme al artículo 46 GDPR (Cláusulas Contractuales Tipo aprobadas por la Comisión Europea).
+Todos los proveedores con sede en EEUU disponen de mecanismos de transferencia internacional adecuados conforme al artículo 46 RGPD (Cláusulas Contractuales Tipo aprobadas por la Comisión Europea).
 
 **Lunchfy no vende ni cede datos personales a terceros para fines de marketing.**
 
@@ -77,7 +79,7 @@ Todos los proveedores con sede en EEUU disponen de mecanismos de transferencia i
 
 ## 5. DERECHOS DEL USUARIO
 
-Conforme al GDPR (arts. 15-22) y la LOPDGDD, tienes derecho a:
+Conforme al RGPD (arts. 15-22) y la LOPDGDD, tienes derecho a:
 
 - **Acceso**: conocer qué datos tratamos sobre ti
 - **Rectificación**: corregir datos inexactos
@@ -116,7 +118,7 @@ Aplicamos medidas técnicas y organizativas adecuadas al riesgo, incluyendo:
 - Acceso a producción restringido al personal autorizado
 - Revisiones periódicas de seguridad
 
-En caso de brecha de seguridad que afecte a tus datos, te notificaremos conforme al artículo 34 GDPR si el riesgo para tus derechos es alto.
+En caso de brecha de seguridad que afecte a tus datos, te notificaremos conforme al artículo 34 RGPD si el riesgo para tus derechos es alto.
 
 ---
 
@@ -130,9 +132,9 @@ No se requiere consentimiento para cookies técnicas conforme a la Ley 34/2002 (
 
 ## 9. COMUNICACIONES
 
-Enviamos emails transaccionales relacionados con el Servicio (confirmación de registro, cambios en la cuenta, notificaciones de seguridad). Estas comunicaciones son necesarias para la ejecución del contrato y no requieren consentimiento adicional.
+Enviamos correo electrónicos transaccionales relacionados con el Servicio (confirmación de registro, cambios en la cuenta, notificaciones de seguridad). Estas comunicaciones son necesarias para la ejecución del contrato y no requieren consentimiento adicional.
 
-No enviamos emails de marketing sin consentimiento expreso previo.
+No enviamos correo electrónicos de marketing sin consentimiento expreso previo.
 
 Para darte de baja de cualquier comunicación no esencial: Configuración > Preferencias > Notificaciones, o escribiendo a privacidad@lunchfyapp.com.
 
@@ -140,12 +142,12 @@ Para darte de baja de cualquier comunicación no esencial: Configuración > Pref
 
 ## 10. CAMBIOS EN ESTA POLÍTICA
 
-Notificaremos cambios materiales por email con al menos 15 días de antelación. La versión vigente siempre estará disponible en la aplicación.
+Notificaremos cambios materiales por correo electrónico con al menos 15 días de antelación. La versión vigente siempre estará disponible en la aplicación.
 
 ---
 
 ## 11. CONTACTO
 
-**Email privacidad:** privacidad@lunchfyapp.com  
-**Email legal:** legal@lunchfyapp.com  
+**Correo electrónico privacidad:** privacidad@lunchfyapp.com
+**Correo electrónico legal:** legal@lunchfyapp.com
 **AEPD:** www.aepd.es · 901 100 099

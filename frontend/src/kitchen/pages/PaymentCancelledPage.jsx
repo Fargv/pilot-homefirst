@@ -1,3 +1,4 @@
+import ActionButton from "../components/ui/Button.jsx";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
@@ -37,20 +38,20 @@ export default function PaymentCancelledPage() {
           </p>
 
           <div className="payment-result-actions">
-            <button
+            <ActionButton keepLayout variant="primary"
               type="button"
               className="kitchen-button"
               onClick={() => navigate(-1)}
             >
               ← Volver
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton keepLayout variant="secondary"
               type="button"
               className="kitchen-button secondary"
               onClick={() => navigate("/kitchen/catalogo")}
             >
               Ver catálogo
-            </button>
+            </ActionButton>
           </div>
         </div>
       </div>

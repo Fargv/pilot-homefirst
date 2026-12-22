@@ -1,3 +1,5 @@
+import { isOldEnough } from "../age.js";
+import { parseChoices } from "../menuChoices.js";
 import express from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
@@ -9,7 +11,7 @@ import { Household } from "../models/Household.js";
 import { createToken, requireAuth } from "../middleware.js";
 import { buildDisplayName, isValidEmail, normalizeEmail, normalizeInitials } from "../../users/utils.js";
 import { generateUniqueHouseholdInviteCode, isValidInviteCodeFormat } from "../householdInviteCode.js";
-import { getWeekStart } from "../utils/dates.js";
+import { currentMadridWeek } from "../utils/dates.js";
 import { ensureWeekPlan } from "../weekPlanService.js";
 import { sendEmail } from "../../services/emailService.js";
 import { config } from "../../config.js";
@@ -17,10 +19,10 @@ import { findActiveInvitationByToken, atomicClaimInvitation } from "../invitatio
 import { assertCanAddUserToHousehold, sendHouseholdLicenseError } from "../householdLicenseService.js";
 import { isEmailRegisteredInClerk, isClerkAuthEnabled, pingClerkApi, resolveClerkIdentityFromToken } from "../clerkAuth.js";
 import { isProLikeHousehold, normalizeSubscriptionPlan } from "../subscriptionService.js";
+import { getSubscriptionsEnabled } from "../monetizationConfigService.js";
 import { initOnboarding } from "../onboardingEngine.js";
 import { checkBetaAccess, markBetaInviteUsed } from "../betaService.js";
 
-const DIOD_EMAIL = "admin@admin.com";
 
 function _betaErrorMessage(code) {
   const messages = {
@@ -337,13 +339,7 @@ router.post("/login", async (req, res) => {
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) return res.status(401).json({ ok: false, error: "Credenciales inválidas." });
 
-    const isDiod = loginValue === DIOD_EMAIL;
-    const shouldUpdateGlobalRole = (isDiod && user.globalRole !== "diod") || (!isDiod && user.globalRole);
-    if (shouldUpdateGlobalRole) {
-      user.globalRole = isDiod ? "diod" : null;
-      await user.save();
-    }
-
+    // Authentication never assigns or revokes the global administrative role.
     const token = createToken(user);
     const safeUser = {
       ...user.toSafeJSON(),
@@ -495,7 +491,7 @@ router.post("/register", async (req, res) => {
 
     if (mode === "create") {
       try {
-        await ensureWeekPlan(getWeekStart(new Date()), household._id.toString());
+        await ensureWeekPlan(currentMadridWeek(), household._id.toString());
       } catch (error) {
         console.error("No se pudo crear automáticamente el plan semanal durante el registro:", error?.message || error);
       }
@@ -926,6 +922,19 @@ function buildAdminResetPasswordEmail(resetUrl, expiresAt) {
   `;
 }
 
+// Check the signed-in identity without consuming the invitation.
+router.post("/clerk/beta-access", async (req, res) => {
+  try {
+    const identity = await resolveClerkIdentityFromToken(getBearerToken(req));
+    if (!identity) return res.status(401).json({ ok: false, error: "Inicia sesión para continuar." });
+    const check = await checkBetaAccess(identity.email, String(req.body?.betaToken || "").trim());
+    if (!check.allowed) return res.status(403).json({ ok: false, code: check.code, error: _betaErrorMessage(check.code) });
+    return res.json({ ok: true });
+  } catch (error) {
+    return res.status(error?.status === 401 ? 401 : 503).json({ ok: false, error: "No pudimos comprobar el acceso. Vuelve a intentarlo." });
+  }
+});
+
 router.post("/clerk/onboarding", async (req, res) => {
   try {
     const token = getBearerToken(req);
@@ -965,6 +974,16 @@ router.post("/clerk/onboarding", async (req, res) => {
       termsAccepted,
       privacyAccepted
     } = req.body || {};
+
+    if (!isOldEnough(Number(birthYear), req.body.birthDate)) {
+      return res.status(400).json({ok:false,error:"Debes haber cumplido 16 años. Revisa tu fecha de nacimiento."});
+    }
+    const guests = Number(req.body.initialGuests ?? 0);
+    if (!Number.isInteger(guests) || guests < 0 || guests > 11)
+      return res.status(400).json({ok:false,error:"Puedes añadir hasta 11 comensales sin cuenta."});
+    let choices;
+    try { choices = parseChoices(req.body); }
+    catch (err) { return res.status(400).json({ok:false,error:err.message}); }
 
     const safeFirstName = String(firstName || identity.clerkUser?.firstName || "").trim();
     const safeLastName = String(lastName || identity.clerkUser?.lastName || "").trim();
@@ -1051,7 +1070,7 @@ router.post("/clerk/onboarding", async (req, res) => {
         isPlaceholder: false,
         globalRole: null,
         birthYear: birthYear ? Number(birthYear) : null,
-        ageVerified: Boolean(birthYear && Number(birthYear) <= new Date().getFullYear() - 16),
+        ageVerified: true,
         ageVerifiedAt: birthYear ? new Date() : null
       });
       userCreatedNow = true;
@@ -1076,7 +1095,7 @@ router.post("/clerk/onboarding", async (req, res) => {
       user.dinnerCanCook = parseBooleanWithDefault(dinnerCanCook, user.dinnerCanCook ?? true);
       if (birthYear && !user.birthYear) {
         user.birthYear = Number(birthYear);
-        user.ageVerified = Number(birthYear) <= new Date().getFullYear() - 16;
+        user.ageVerified = true;
         user.ageVerifiedAt = new Date();
       }
     }
@@ -1119,11 +1138,6 @@ router.post("/clerk/onboarding", async (req, res) => {
         });
         user.householdId = household._id;
 
-        try {
-          await ensureWeekPlan(getWeekStart(new Date()), household._id.toString());
-        } catch (error) {
-          console.error("[clerk/onboarding] No se pudo crear el plan semanal:", error?.message || error);
-        }
         initOnboarding(household._id.toString()).catch((e) =>
           console.error("[onboarding] init failed on clerk register:", e.message)
         );
@@ -1153,7 +1167,19 @@ router.post("/clerk/onboarding", async (req, res) => {
       }
     }
 
+    for (const key of ["avoid","allergens"]) {
+      if (choices[key].length) user.menuChoices = {...user.menuChoices, [key]:choices[key]};
+    }
     await user.save();
+
+    // The first week must see the owner in the household query.
+    if (onboardingTarget.mode === "create") {
+        try {
+          await ensureWeekPlan(currentMadridWeek(), household._id.toString(), guests);
+        } catch (error) {
+          console.error("[clerk/onboarding] No se pudo crear el plan semanal:", error?.message || error);
+        }
+    }
 
     // Record consent (GDPR/LOPDGDD) — created once per signup, never deleted.
     if (termsAccepted && privacyAccepted) {
@@ -1163,9 +1189,9 @@ router.post("/clerk/onboarding", async (req, res) => {
       ConsentRecord.create({
         userId: user._id,
         termsAccepted: Boolean(termsAccepted),
-        termsVersion: "1.0",
+        termsVersion: "1.1",
         privacyAccepted: Boolean(privacyAccepted),
-        privacyVersion: "1.0",
+        privacyVersion: "1.1",
         acceptedAt,
         ipAddress: req.ip || req.socket?.remoteAddress || null,
         userAgent: req.headers?.["user-agent"] || null,
@@ -1209,6 +1235,7 @@ router.post("/clerk/onboarding", async (req, res) => {
 
 router.get("/me", requireAuth, async (req, res) => {
   try {
+    const subscriptionsEnabled = await getSubscriptionsEnabled();
     let householdName = null;
     let subscriptionPlan = "basic";
     const effectiveHouseholdId = req.user?.activeHouseholdId || req.user?.householdId || null;
@@ -1232,7 +1259,8 @@ router.get("/me", requireAuth, async (req, res) => {
         ...buildSafeUserResponse(req.kitchenUser, householdName),
         subscriptionPlan,
         planSource,
-        betaProActive
+        betaProActive,
+        subscriptionsEnabled
       },
       auth: req.user
     });
@@ -1443,9 +1471,9 @@ router.post("/accept-consent", requireAuth, async (req, res) => {
     ConsentRecord.create({
       userId: user._id,
       termsAccepted: true,
-      termsVersion: "1.0",
+      termsVersion: "1.1",
       privacyAccepted: true,
-      privacyVersion: "1.0",
+      privacyVersion: "1.1",
       acceptedAt,
       ipAddress: req.ip || req.socket?.remoteAddress || null,
       userAgent: req.headers?.["user-agent"] || null,

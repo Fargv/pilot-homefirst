@@ -19,7 +19,8 @@ import { animate, stagger } from "animejs";
 export const DURATION = {
   fast: 120,
   normal: 200,
-  slow: 350,
+  instant: 0,
+  slow: 320,
 };
 
 export const EASE = {

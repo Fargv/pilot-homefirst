@@ -3,6 +3,9 @@ import express from "express";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { Invitation } from "../models/Invitation.js";
+import { resolveDishCatalogForHousehold } from "../utils/dishCatalog.js";
+import { KitchenDish } from "../models/KitchenDish.js";
+import { parseChoices } from "../menuChoices.js";
 import { KitchenUser } from "../models/KitchenUser.js";
 import { requireAuth, requireRole } from "../middleware.js";
 import { buildScopedFilter, getEffectiveHouseholdId, handleHouseholdError } from "../householdScope.js";
@@ -26,12 +29,10 @@ import {
   getInvitationStatus
 } from "../invitationService.js";
 import {
-  buildHouseholdFeatureAvailability,
-  buildHouseholdSubscriptionResponse,
-  canUseBudgetFeature,
-  canUseDietRandomization,
-  canUseDinnersFeature
+  buildHouseholdSubscriptionResponse
 } from "../subscriptionService.js";
+import { resolveHouseholdCapabilities } from "../capabilityResolver.js";
+import { resolveHouseholdLicenseForResponse } from "../householdResponseCore.js";
 import {
   assertCanAddNonUserDinerToHousehold,
   assertCanAddUserToHousehold,
@@ -40,6 +41,12 @@ import {
   sendHouseholdLicenseError
 } from "../householdLicenseService.js";
 import { triggerWeeklyChallenge } from "../weeklyEngine.js";
+import { addPendingDinnerSlotsToUpcomingPlans } from "../weekPlanService.js";
+import {
+  buildWeeklyScheduleAtomicUpdate,
+  isActualHouseholdOwner,
+  validateWeeklyScheduleDays
+} from "../weeklySchedule.js";
 
 const router = express.Router();
 
@@ -98,15 +105,24 @@ function parseCycleStartDayInput(value) {
   return { ok: true, value: parsed };
 }
 
-function buildHouseholdResponse(household, license = null) {
-  const budgetFeatureEnabled = canUseBudgetFeature(household);
-  const dietFeatureEnabled = canUseDietRandomization(household);
+async function buildHouseholdResponse(household, { license = null, usage = null } = {}) {
+  const access = await resolveHouseholdCapabilities(household);
+  const { budget: budgetFeatureEnabled, dietRandomization: dietFeatureEnabled } = access.functional;
+  const resolvedLicense = await resolveHouseholdLicenseForResponse({
+    household,
+    license,
+    usage,
+    countUsage: countHouseholdLicenseUsage,
+    buildLicenseSummary: buildHouseholdLicenseSummary
+  });
   return {
     id: household._id,
     name: household.name || "Mi household",
     inviteCode: household.inviteCode || null,
     ownerUserId: household.ownerUserId || null,
     dinnersEnabled: Boolean(household.dinnersEnabled),
+    weekendsEnabledByDefault: Boolean(household.weekendsEnabledByDefault),
+    ingredientPolicy: household.dinnersIncludeInShopping ? "always" : household.ingredientPolicy === "never" ? "never" : "ask",
     dinnersIncludeInShopping: Boolean(household.dinnersIncludeInShopping),
     avoidRepeatsEnabled: Boolean(household.avoidRepeatsEnabled),
     avoidRepeatsWeeks: normalizeAvoidRepeatsWeeks(household.avoidRepeatsWeeks),
@@ -119,6 +135,7 @@ function buildHouseholdResponse(household, license = null) {
       ? (Array.isArray(household.randomizationDefaultDietPackIds) ? household.randomizationDefaultDietPackIds.map(String) : [])
       : [],
     ...buildHouseholdSubscriptionResponse(household),
+    subscriptionsEnabled: access.subscriptionsEnabled,
     hasActiveStripeSubscription: Boolean(household.stripeSubscriptionId),
     // Payment debug fields — always returned so admin/test UI can inspect state
     paymentMeta: {
@@ -128,10 +145,163 @@ function buildHouseholdResponse(household, license = null) {
       paymentMode: household.paymentMode || null,
       planUpdatedAt: household.planUpdatedAt || null
     },
-    featureAvailability: buildHouseholdFeatureAvailability(household),
-    license: license || buildHouseholdLicenseSummary(household)
+    featureAvailability: access.functional,
+    license: resolvedLicense
   };
 }
+
+function serializeWeeklySchedule(schedule) {
+  if (!schedule) return null;
+  return {
+    version: schedule.version || 1,
+    lunchDays: Array.isArray(schedule.lunchDays) ? schedule.lunchDays : null,
+    dinnerDays: Array.isArray(schedule.dinnerDays) ? schedule.dinnerDays : null
+  };
+}
+
+async function loadOwnedScheduleHousehold(req, res) {
+  let effectiveHouseholdId;
+  try {
+    effectiveHouseholdId = getEffectiveHouseholdId(req.user);
+  } catch (error) {
+    handleHouseholdError(res, error);
+    return null;
+  }
+
+  const household = await Household.findById(effectiveHouseholdId)
+    .select("_id ownerUserId weeklySchedule");
+  if (!household) {
+    res.status(404).json({ ok: false, error: "No encontramos el hogar." });
+    return null;
+  }
+  if (!isActualHouseholdOwner(req.kitchenUser, household)) {
+    res.status(403).json({ ok: false, error: "Solo el propietario puede consultar o modificar la agenda." });
+    return null;
+  }
+  return household;
+}
+
+export async function getWeeklySchedule(req, res) {
+  try {
+    const household = await loadOwnedScheduleHousehold(req, res);
+    if (!household) return;
+    return res.json({ ok: true, weeklySchedule: serializeWeeklySchedule(household.weeklySchedule) });
+  } catch (error) {
+    const handled = handleHouseholdError(res, error);
+    if (handled) return handled;
+    return res.status(500).json({ ok: false, error: "No se pudo cargar la agenda del hogar." });
+  }
+}
+
+export async function patchWeeklySchedule(req, res) {
+  try {
+    const household = await loadOwnedScheduleHousehold(req, res);
+    if (!household) return;
+
+    const patch = req.body || {};
+    const allowedFields = new Set(["version", "lunchDays", "dinnerDays"]);
+    const unknownFields = Object.keys(patch).filter((field) => !allowedFields.has(field));
+    if (unknownFields.length) {
+      return res.status(400).json({ ok: false, error: `Campos no admitidos: ${unknownFields.join(", ")}.` });
+    }
+    if (!Object.keys(patch).some((field) => field === "lunchDays" || field === "dinnerDays")) {
+      return res.status(400).json({ ok: false, error: "Debes actualizar lunchDays o dinnerDays." });
+    }
+    if (patch.version !== undefined && patch.version !== 1) {
+      return res.status(400).json({ ok: false, error: "La versión de agenda admitida es 1." });
+    }
+    for (const field of ["lunchDays", "dinnerDays"]) {
+      if (patch[field] === undefined || patch[field] === null) continue;
+      const validationError = validateWeeklyScheduleDays(patch[field]);
+      if (validationError) return res.status(400).json({ ok: false, error: `${field}: ${validationError}` });
+    }
+
+    const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
+    const updated = await Household.findOneAndUpdate(
+      { _id: effectiveHouseholdId, ownerUserId: req.kitchenUser._id },
+      buildWeeklyScheduleAtomicUpdate(patch),
+      { returnDocument: "after", runValidators: true }
+    )
+      .select("_id ownerUserId weeklySchedule")
+      .lean();
+    if (!updated) {
+      return res.status(404).json({ ok: false, error: "No encontramos el hogar del propietario." });
+    }
+
+    return res.json({ ok: true, weeklySchedule: serializeWeeklySchedule(updated.weeklySchedule) });
+  } catch (error) {
+    const handled = handleHouseholdError(res, error);
+    if (handled) return handled;
+    if (error?.name === "ValidationError" || error?.name === "CastError") {
+      return res.status(400).json({ ok: false, error: "La agenda del hogar no es válida." });
+    }
+    return res.status(500).json({ ok: false, error: "No se pudo actualizar la agenda del hogar." });
+  }
+}
+
+router.get("/favorites", requireAuth, async (req,res) => {
+  try {
+    const id = getEffectiveHouseholdId(req.user);
+    const home = await Household.findById(id).select("favoriteDishIds").lean();
+    if (!home) return res.status(404).json({error:"Hogar no encontrado."});
+    return res.json({ids:home.favoriteDishIds || []});
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({error:"No se pudieron leer los favoritos."});
+  }
+});
+
+router.put("/favorites", requireAuth, async (req,res) => {
+  try {
+    const householdId = getEffectiveHouseholdId(req.user);
+    const {ids, selected, scope} = req.body || {};
+    if (!householdId || scope !== String(householdId)) return res.status(403).json({error:"Comprueba tu hogar activo."});
+    if (typeof selected !== "boolean" || !Array.isArray(ids) || !ids.length || ids.length>500 ||
+        ids.some(id => typeof id !== "string" || !mongoose.isObjectIdOrHexString(id)))
+      return res.status(400).json({error:"Selección de platos no válida."});
+    const visible = await resolveDishCatalogForHousehold({ Model:KitchenDish, householdId, ids, filter:{active:true} });
+    const keys = [...new Set(visible.map(d=>String(d.masterId || d._id)))];
+    if (!keys.length) return res.status(404).json({error:"El plato ya no está disponible."});
+    const change = selected ? {$addToSet:{favoriteDishIds:{$each:keys}}} : {$pull:{favoriteDishIds:{$in:keys}}};
+    const home = await Household.findByIdAndUpdate(householdId, change, {returnDocument:"after"}).select("favoriteDishIds").lean();
+    if (!home) return res.status(404).json({error:"No encontramos el hogar."});
+    return res.json({ids:home.favoriteDishIds || []});
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({error:"No se pudo guardar la selección."});
+  }
+});
+
+router.get("/preferences/menu", requireAuth, async (req, res) => {
+  try {
+    const id = getEffectiveHouseholdId(req.user);
+    const home = await Household.findById(id).select("menuChoices").lean();
+    if (!home) return res.status(404).json({ error: "Hogar no encontrado." });
+    return res.json({ personal: req.kitchenUser.menuChoices || {}, home: home.menuChoices || {} });
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({ error: "No se pudieron leer las preferencias." });
+  }
+});
+router.put("/preferences/menu", requireAuth, async (req,res) => {
+  try {
+    const id = getEffectiveHouseholdId(req.user);
+    const { scope } = req.body || {};
+    if (!["home","personal"].includes(scope)) return res.status(400).json({ error:"Indica a quién se aplican los cambios." });
+    if (scope === "home" && !["owner","admin"].includes(req.user.role) && req.user.globalRole !== "diod")
+      return res.status(403).json({ error:"Solo la administración del hogar puede cambiar las preferencias comunes." });
+    let choices;
+    try { choices = parseChoices(req.body); }
+    catch (error) { return res.status(400).json({ error:error.message }); }
+    const result = scope === "home"
+      ? await Household.updateOne({ _id:id }, { $set:{ menuChoices:choices } })
+      : await KitchenUser.updateOne({ _id:req.kitchenUser._id, householdId:id }, { $set:{ menuChoices:choices } });
+    if (!result.matchedCount) return res.status(404).json({ error:"Comprueba tu hogar activo." });
+    return res.json({ choices });
+  } catch (error) {
+    if (!handleHouseholdError(res,error)) res.status(500).json({ error: "No se pudieron guardar las preferencias." });
+  }
+});
+
+router.get("/preferences/schedule", requireAuth, requireRole("owner"), getWeeklySchedule);
+router.patch("/preferences/schedule", requireAuth, requireRole("owner"), patchWeeklySchedule);
 
 function parseBooleanWithDefault(value, fallback) {
   if (typeof value === "boolean") return value;
@@ -248,16 +418,12 @@ router.get("/summary", requireAuth, async (req, res) => {
   try {
     const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
     const household = await Household.findById(effectiveHouseholdId)
-      .select("_id name inviteCode ownerUserId dinnersEnabled dinnersIncludeInShopping avoidRepeatsEnabled avoidRepeatsWeeks monthlyBudget cycleStartDay subscriptionPlan subscriptionStatus subscriptionRequestedPlan trialEndsAt subscriptionEndsAt isPro assignedByAdmin planSource betaPro randomizationUseDietFilter randomizationDefaultDietPackIds stripeSubscriptionId stripeCustomerId paymentProvider paymentMode planUpdatedAt")
+      .select("_id name inviteCode ownerUserId dinnersEnabled weekendsEnabledByDefault ingredientPolicy dinnersIncludeInShopping avoidRepeatsEnabled avoidRepeatsWeeks monthlyBudget cycleStartDay subscriptionPlan subscriptionStatus subscriptionRequestedPlan trialEndsAt subscriptionEndsAt isPro assignedByAdmin planSource betaPro randomizationUseDietFilter randomizationDefaultDietPackIds stripeSubscriptionId stripeCustomerId paymentProvider paymentMode planUpdatedAt")
       .lean();
     if (!household) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
     }
-    const license = buildHouseholdLicenseSummary(
-      household,
-      await countHouseholdLicenseUsage(household._id)
-    );
-    return res.json({ ok: true, household: buildHouseholdResponse(household, license) });
+    return res.json({ ok: true, household: await buildHouseholdResponse(household) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;
@@ -276,13 +442,13 @@ router.patch("/name", requireAuth, requireRole("owner"), async (req, res) => {
     const household = await Household.findByIdAndUpdate(
       effectiveHouseholdId,
       { $set: { name: nextName } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!household) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
     }
 
-    return res.json({ ok: true, household: buildHouseholdResponse(household) });
+    return res.json({ ok: true, household: await buildHouseholdResponse(household) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;
@@ -319,7 +485,17 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
     if (!household) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
     }
-    const budgetFeatureEnabled = canUseBudgetFeature(household);
+    if (Object.keys(req.body || {}).length === 1 && req.body.weekendsEnabledByDefault !== undefined) {
+      const parsed = parseBooleanInput(req.body.weekendsEnabledByDefault);
+      if (!parsed.ok) return res.status(400).json({ ok: false, error: "weekendsEnabledByDefault debe ser booleano." });
+      const updated = await Household.findByIdAndUpdate(effectiveHouseholdId,
+        { $set: { weekendsEnabledByDefault: parsed.value } },
+        { returnDocument: "after", runValidators: true }).lean();
+      if (!updated) return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
+      return res.json({ ok: true, household: await buildHouseholdResponse(updated) });
+    }
+    const access = await resolveHouseholdCapabilities(household);
+    const { budget: budgetFeatureEnabled, dietRandomization: dietFeatureEnabled, dinners: dinnersFeatureEnabled } = access.functional;
     const isBudgetMutation = req.body?.monthlyBudget !== undefined || req.body?.cycleStartDay !== undefined;
     if (!budgetFeatureEnabled && isBudgetMutation) {
       return res.status(403).json({
@@ -329,7 +505,6 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
       });
     }
 
-    const dietFeatureEnabled = canUseDietRandomization(household);
     const isDietMutation = req.body?.randomizationUseDietFilter !== undefined || req.body?.randomizationDefaultDietPackIds !== undefined;
     if (!dietFeatureEnabled && isDietMutation) {
       return res.status(403).json({
@@ -339,8 +514,19 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
       });
     }
 
+    const policy = req.body?.ingredientPolicy;
+    if (policy !== undefined && !["ask", "always", "never"].includes(policy)) {
+      return res.status(400).json({ error: "Preferencia de ingredientes no válida." });
+    }
     const incomingEnabled = req.body?.avoidRepeatsEnabled;
     const incomingDinnersEnabled = req.body?.dinnersEnabled;
+    const incomingWeekendsEnabled = req.body?.weekendsEnabledByDefault;
+    const parsedWeekendsEnabled = incomingWeekendsEnabled === undefined
+      ? { ok: true, value: Boolean(household.weekendsEnabledByDefault) }
+      : parseBooleanInput(incomingWeekendsEnabled);
+    if (!parsedWeekendsEnabled.ok) {
+      return res.status(400).json({ ok: false, error: "weekendsEnabledByDefault debe ser booleano." });
+    }
     const incomingDinnersIncludeInShopping = req.body?.dinnersIncludeInShopping;
     const parsedEnabled = incomingEnabled === undefined
       ? { ok: true, value: Boolean(household.avoidRepeatsEnabled) }
@@ -354,14 +540,13 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
     if (!parsedDinnersEnabled.ok) {
       return res.status(400).json({ ok: false, error: "dinnersEnabled debe ser booleano." });
     }
-    const dinnersFeatureEnabled = canUseDinnersFeature(household);
     const parsedDinnersIncludeInShopping = incomingDinnersIncludeInShopping === undefined
       ? { ok: true, value: Boolean(household.dinnersIncludeInShopping) }
       : parseBooleanInput(incomingDinnersIncludeInShopping);
     if (!parsedDinnersIncludeInShopping.ok) {
       return res.status(400).json({ ok: false, error: "dinnersIncludeInShopping debe ser booleano." });
     }
-    if (!dinnersFeatureEnabled && incomingDinnersIncludeInShopping !== undefined) {
+    if (!dinnersFeatureEnabled && (incomingDinnersIncludeInShopping !== undefined || policy !== undefined)) {
       return res.status(403).json({
         ok: false,
         code: "DINNER_FEATURE_NOT_AVAILABLE",
@@ -439,7 +624,9 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
         $set: {
           avoidRepeatsEnabled: parsedEnabled.value,
           dinnersEnabled: parsedDinnersEnabled.value,
-          dinnersIncludeInShopping: parsedDinnersIncludeInShopping.value,
+          ...(incomingWeekendsEnabled !== undefined ? { weekendsEnabledByDefault: parsedWeekendsEnabled.value } : {}),
+          ...(policy !== undefined ? { ingredientPolicy: policy, dinnersIncludeInShopping: policy === "always" }
+            : incomingDinnersIncludeInShopping !== undefined ? { dinnersIncludeInShopping: parsedDinnersIncludeInShopping.value, ingredientPolicy: parsedDinnersIncludeInShopping.value ? "always" : "ask" } : {}),
           avoidRepeatsWeeks: normalizeAvoidRepeatsWeeks(nextWeeks),
           monthlyBudget: parsedBudget.value,
           cycleStartDay: parsedCycleStartDay.value,
@@ -447,13 +634,31 @@ router.patch("/preferences", requireAuth, requireRole("owner"), async (req, res)
           randomizationDefaultDietPackIds: nextDietDefaultPackIds
         }
       },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).lean();
     if (!updated) {
       return res.status(404).json({ ok: false, error: "No encontramos el hogar." });
     }
 
-    return res.json({ ok: true, household: buildHouseholdResponse(updated) });
+    let dinnerBackfill = null;
+    if (!Boolean(household.dinnersEnabled) && parsedDinnersEnabled.value) {
+      try {
+        dinnerBackfill = await addPendingDinnerSlotsToUpcomingPlans(effectiveHouseholdId, {
+          explicitlyActivated: true
+        });
+      } catch (error) {
+        console.error("[kitchen/household] dinner slot backfill failed", {
+          householdId: String(effectiveHouseholdId),
+          error: error?.message || String(error)
+        });
+      }
+    }
+
+    return res.json({
+      ok: true,
+      household: await buildHouseholdResponse(updated),
+      ...(dinnerBackfill ? { dinnerBackfill } : {})
+    });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;

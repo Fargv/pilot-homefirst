@@ -1,5 +1,6 @@
+import ActionButton from "./components/ui/Button.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Header from "./components/ui/Header";
 import BottomNav from "./components/ui/BottomNav";
 import { useAuth } from "./auth";
@@ -8,17 +9,19 @@ import { getUserColorById } from "./utils/userColors.js";
 import { getUserInitialsFromProfile } from "./utils/userInitials.js";
 import lunchfyIcon from "../assets/brand/Lunchfy_icon.png";
 import lunchfyLogo from "../assets/brand/Lunchfy_logo1.png";
-import OnboardingBanner from "./components/onboarding/OnboardingBanner.jsx";
-import WeeklyChallengeCard from "./components/weekly/WeeklyChallengeCard.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
+import { themeIdForPersistence } from "../context/appThemes.js";
 import { useWeeklyChallenge } from "./contexts/WeeklyChallengeContext.jsx";
 import MilestoneToast from "./components/rewards/MilestoneToast.jsx";
+import OnboardingBanner from "./components/onboarding/OnboardingBanner.jsx";
 import { CookingSessionProvider } from "./contexts/CookingSessionContext.jsx";
 import CookingSessionBanner from "./components/cooking/CookingSessionBanner.jsx";
 import CookingSessionStepper from "./components/cooking/CookingSessionStepper.jsx";
 import useMobileRouteSwipeNavigation from "./hooks/useMobileRouteSwipeNavigation.js";
 import { isProLikeHousehold } from "./subscription.js";
+import { useSubscriptionsEnabled } from "./monetization.jsx";
 import { useActiveWeek } from "./weekContext.jsx";
+import { emitOnboardingEvent, ONBOARDING_EVENTS } from "./components/tour/guidedOnboardingEvents.js";
 import {
   queryClient,
   planningQuery,
@@ -178,20 +181,20 @@ function BetaProUnlockedModal({ onDismiss }) {
         </div>
 
         <div className="kitchen-beta-pro-modal-actions">
-          <button
+          <ActionButton keepLayout variant="primary"
             type="button"
             className="kitchen-ui-button kitchen-beta-pro-modal-cta"
             onClick={handleGoSettings}
           >
             Explorar ajustes Pro
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton keepLayout variant="secondary"
             type="button"
             className="kitchen-button secondary kitchen-beta-pro-modal-close"
             onClick={onDismiss}
           >
             Cerrar
-          </button>
+          </ActionButton>
         </div>
       </div>
     </div>
@@ -200,8 +203,10 @@ function BetaProUnlockedModal({ onDismiss }) {
 
 export default function KitchenLayout({ children, containerClassName = "" }) {
   const { user, logout, refreshUser, setUser } = useAuth();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
   const { appTheme, mode: themeMode, setMode, canUsePremiumThemes, syncThemeFromUser } = useTheme();
   const [themeModeSaving, setThemeModeSaving] = useState(false);
+  const [themeModeError, setThemeModeError] = useState("");
   const { betaProEvent, dismissBetaProEvent } = useWeeklyChallenge();
   const navigate = useNavigate();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -245,8 +250,8 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   const navLinks = useMemo(
     () => [
       { to: "/kitchen/semana", label: "Planificación" },
-      { to: "/kitchen/platos", label: "Cocina" },
-      { to: "/kitchen/compra", label: "Lista de la compra" },
+      { to: "/kitchen/compra", label: "Lista" },
+      { to: "/kitchen/platos", label: "Mi Cocina" },
       { to: "/kitchen/catalogo", label: "Catálogo" }
     ],
     []
@@ -259,17 +264,17 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   const prefetchRoute = React.useCallback((to) => {
     try {
       if (to === "/kitchen/semana") {
-        if (activeWeek) queryClient.prefetchQuery(planningQuery(activeWeek));
-        queryClient.prefetchQuery(dishesQuery("false"));
-        queryClient.prefetchQuery(membersQuery());
+        if (activeWeek) queryClient.prefetchQuery(planningQuery(activeWeek, user));
+        queryClient.prefetchQuery(dishesQuery("false", user));
+        queryClient.prefetchQuery(membersQuery(user));
       } else if (to === "/kitchen/platos") {
-        queryClient.prefetchQuery(dishesQuery());
+        queryClient.prefetchQuery(dishesQuery(undefined, user));
       } else if (to === "/kitchen/compra") {
-        if (activeWeek) queryClient.prefetchQuery(shoppingQuery(activeWeek));
+        if (activeWeek) queryClient.prefetchQuery(shoppingQuery(activeWeek, user));
       } else if (to === "/kitchen/catalogo") {
-        queryClient.prefetchQuery(catalogQuery());
+        queryClient.prefetchQuery(catalogQuery(user));
       } else if (to.startsWith("/kitchen/configuracion")) {
-        queryClient.prefetchQuery(userQuery(user?.id));
+        queryClient.prefetchQuery(userQuery(user?.id, user));
       }
     } catch { /* prefetch is best-effort */ }
   }, [activeWeek, user?.id]);
@@ -277,8 +282,8 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   const bottomNavLinks = useMemo(
     () => [
       { to: "/kitchen/semana", label: "Planificación", icon: CalendarIcon },
-      { to: "/kitchen/platos", label: "Cocina", icon: UtensilsIcon },
       { to: "/kitchen/compra", label: "Lista", icon: ListIcon },
+      { to: "/kitchen/platos", label: "Mi Cocina", icon: UtensilsIcon },
       { to: "/kitchen/catalogo", label: "Catálogo", icon: CatalogIcon }
     ],
     []
@@ -299,10 +304,11 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
         subscriptionPlan: user.subscriptionPlan,
         planSource: user.planSource,
         betaProActive: user.betaProActive,
-        betaPro: user.betaPro
+        betaPro: user.betaPro,
+        subscriptionsEnabled: subscriptionsEnabled === true
       })
     });
-  }, [syncThemeFromUser, user?.betaPro, user?.betaProActive, user?.id, user?.planSource, user?.subscriptionPlan, user?.themeId]);
+  }, [subscriptionsEnabled, syncThemeFromUser, user?.betaPro, user?.betaProActive, user?.id, user?.planSource, user?.subscriptionPlan, user?.themeId]);
 
   useEffect(() => {
     const onPointerDown = (event) => {
@@ -396,6 +402,8 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
     setUserMenuOpen(false);
   };
 
+  const { pathname } = useLocation();
+  const sectionFrame = navLinks.some(link => link.to === pathname);
   const onNavigate = () => {
     setUserMenuOpen(false);
   };
@@ -404,6 +412,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   // persists the resolved themeId; reverts the local theme on failure.
   const handleSelectMode = async (nextMode) => {
     if (themeModeSaving || nextMode === themeMode) return;
+    setThemeModeError("");
     const previousThemeId = appTheme.id;
     const targetThemeId = setMode(nextMode);
     if (!user) return;
@@ -411,11 +420,12 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
     try {
       const data = await apiRequest("/api/kitchen/users/me", {
         method: "PATCH",
-        body: JSON.stringify({ themeId: targetThemeId })
+        body: JSON.stringify({ themeId: themeIdForPersistence(targetThemeId) })
       });
       if (data?.user) setUser((prev) => ({ ...prev, ...data.user }));
     } catch {
       syncThemeFromUser(previousThemeId, { canUsePremiumThemes });
+      setThemeModeError("No se pudo guardar la apariencia. Int\u00e9ntalo de nuevo.");
     } finally {
       setThemeModeSaving(false);
     }
@@ -430,7 +440,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
   const userColors = getUserColorById(user?.colorId, user?.id || user?.email || user?.username || "");
 
   return (
-    <CookingSessionProvider>
+    <CookingSessionProvider key={[user?.id,user?.activeHouseholdId || user?.householdId].join("/")}>
     <div className="kitchen-app">
       <Header
         left={(
@@ -461,7 +471,13 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
             <button
               className="kitchen-user-chip"
               type="button"
-              onClick={() => setUserMenuOpen((open) => !open)}
+              data-tour-id="user-menu"
+              onClick={() => {
+                setUserMenuOpen((open) => {
+                  if (!open) emitOnboardingEvent(ONBOARDING_EVENTS.MENU_OPENED);
+                  return !open;
+                });
+              }}
               aria-expanded={userMenuOpen}
               aria-haspopup="menu"
             >
@@ -472,7 +488,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
                 {userInitials}
               </span>
               <span className="kitchen-user-name">{userName}</span>
-              {user?.subscriptionPlan && (
+              {subscriptionsEnabled === true && user?.subscriptionPlan && (
                 <span className={`kitchen-user-plan-badge plan-${String(user.subscriptionPlan).toLowerCase()}${user.planSource === "beta_pro" ? " plan-beta-pro" : ""}`}>
                   {user.planSource === "beta_pro"
                     ? "Pro Beta"
@@ -524,14 +540,20 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
                     Compartir
                   </button>
                 ) : null}
-                <button type="button" role="menuitem" onClick={() => { navigate("/kitchen/configuracion"); onNavigate(); }}>
+                <button type="button" role="menuitem" onClick={() => { navigate("/kitchen/cambios"); onNavigate(); }}>
+                  <CalendarIcon className="kitchen-user-menu-icon" />
+                  Cambios de turno
+                </button>
+                <button type="button" role="menuitem" data-tour-id="settings-link" onClick={() => { navigate("/kitchen/configuracion"); onNavigate(); }}>
                   <SettingsIcon className="kitchen-user-menu-icon" />
                   Configuración
                 </button>
-                <button type="button" role="menuitem" onClick={() => { navigate("/kitchen/upgrade"); onNavigate(); }}>
-                  <CreditCardIcon className="kitchen-user-menu-icon" />
-                  Suscripción / Plan
-                </button>
+                {subscriptionsEnabled === true ? (
+                  <button type="button" role="menuitem" onClick={() => { navigate("/kitchen/upgrade"); onNavigate(); }}>
+                    <CreditCardIcon className="kitchen-user-menu-icon" />
+                    Suscripción / Plan
+                  </button>
+                ) : null}
                 <div className="kitchen-user-menu-appearance" role="group" aria-label="Apariencia">
                   <span className="kitchen-user-menu-appearance-label">
                     <AppearanceIcon className="kitchen-user-menu-icon" />
@@ -566,20 +588,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
                       Oscuro
                     </button>
                   </div>
-                  {canUsePremiumThemes ? (
-                    <button
-                      type="button"
-                      className="kitchen-user-menu-customize"
-                      onClick={() => { navigate("/kitchen/configuracion?section=preferencias"); onNavigate(); }}
-                    >
-                      <span className="kitchen-user-menu-customize-swatches" aria-hidden="true">
-                        <span style={{ background: appTheme.anchors.primary }} />
-                        <span style={{ background: appTheme.anchors.secondary }} />
-                      </span>
-                      Personalizar tema
-                      <span className="kitchen-user-menu-customize-arrow" aria-hidden="true">→</span>
-                    </button>
-                  ) : null}
+                  {themeModeError && <p role="alert" className="theme-mode-error">{themeModeError}</p>}
                 </div>
                 <button type="button" role="menuitem" onClick={onLogout}>
                   <LogoutIcon className="kitchen-user-menu-icon" />
@@ -591,26 +600,17 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
         ) : (
           <div className="kitchen-user-placeholder" />
         )}
-        mobileExtra={(
-          <div className="kitchen-mobile-progress-stack">
-            <OnboardingBanner suppressEvents closeOnRouteChange />
-            <WeeklyChallengeCard closeOnRouteChange mobileSheet />
-          </div>
-        )}
       />
-      {betaProEvent ? (
+      {betaProEvent && subscriptionsEnabled === true ? (
         <BetaProUnlockedModal onDismiss={dismissBetaProEvent} />
       ) : null}
-      <div className={`kitchen-container hf-page-enter ${containerClassName}`.trim()}>
-        <div className="kitchen-main-progress-stack">
-          <OnboardingBanner />
-          <WeeklyChallengeCard />
-        </div>
+      <div className={`kitchen-container ${sectionFrame ? "lf-section-frame" : "hf-page-enter"} ${containerClassName}`.trim()}>
         {children}
       </div>
       <BottomNav links={bottomNavLinks} onNavigate={onNavigate} onPrefetch={prefetchRoute} />
       {/* Milestone reward toast — portal into body, above everything */}
       <MilestoneToast />
+      <OnboardingBanner panelOnly />
       {/* Guided cooking mode — banner + full-screen stepper */}
       <CookingSessionBanner />
       <CookingSessionStepper />

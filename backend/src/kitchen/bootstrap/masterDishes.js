@@ -1,13 +1,15 @@
+import { onboardingRecipe } from "./onboardingRecipe.js";
 import { KitchenDish } from "../models/KitchenDish.js";
 import { CATALOG_SCOPES } from "../utils/catalogScopes.js";
 import { normalizeIngredientName } from "../utils/normalize.js";
 
-const STARTER_MASTER_DISHES = [
+export const STARTER_MASTER_DISHES = [
   {
     name: "Pollo al horno",
     isDinner: false,
     special: false,
-    ingredients: ["Pollo", "Patata", "Cebolla"]
+    ingredients: ["Muslos de pollo", "Patata", "Cebolla", "Ajo", "Romero"],
+    recipe: onboardingRecipe
   },
   {
     name: "Pasta boloñesa",
@@ -71,6 +73,7 @@ export async function ensureStarterMasterDishes() {
       name: normalizedName,
       scope: CATALOG_SCOPES.MASTER,
       ingredients: normalizeSeedIngredients(seed.ingredients),
+      ...(seed.recipe ? { recipe: seed.recipe } : {}),
       isDinner: Boolean(seed.isDinner),
       special: Boolean(seed.special),
       allowRandom: true,

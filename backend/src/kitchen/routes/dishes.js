@@ -1,16 +1,15 @@
+import { recipeMeasures } from "../catalogMetadata.js";
 import express from "express";
 import mongoose from "mongoose";
 import crypto from "crypto";
 import { KitchenDish } from "../models/KitchenDish.js";
 import { Household } from "../models/Household.js";
-import { canRandomizeFullWeek, canUseDinnersFeature } from "../subscriptionService.js";
+import { resolveHouseholdCapabilities } from "../capabilityResolver.js";
 import { KitchenDishCategory } from "../models/KitchenDishCategory.js";
 import { CatalogPack } from "../models/CatalogPack.js";
 import { normalizeIngredientList, normalizeIngredientName } from "../utils/normalize.js";
-import { combineDayIngredients } from "../utils/ingredients.js";
 import { KitchenWeekPlan } from "../models/KitchenWeekPlan.js";
-import { KitchenShoppingList } from "../models/KitchenShoppingList.js";
-import { getWeekStart } from "../utils/dates.js";
+import { currentMadridWeek } from "../utils/dates.js";
 import { requireAuth } from "../middleware.js";
 import { getEffectiveHouseholdId, getOptionalHouseholdId, handleHouseholdError } from "../householdScope.js";
 import {
@@ -20,6 +19,8 @@ import {
   isDiodUser
 } from "../utils/catalogScopes.js";
 import { buildManualPlanningDishFilter, getDishHiddenMasterType, resolveDishCatalogForHousehold } from "../utils/dishCatalog.js";
+import { rebuildShoppingList } from "../shoppingService.js";
+import { applyRecipePurchaseToggles } from "../utils/recipePurchaseSelection.js";
 
 const router = express.Router();
 
@@ -85,9 +86,7 @@ function dishFieldsFromCatalogTemplate(template) {
     recipe: {
       ingredients: Array.isArray(template.recipe?.ingredients) ? template.recipe.ingredients : [],
       steps: template.recipe?.steps ?? null,
-      servings: template.recipe?.servings || null,
-      prepMinutes: template.recipe?.prepMinutes || null,
-      cookMinutes: template.recipe?.cookMinutes || null
+      ...recipeMeasures(template.recipe)
     }
   };
 }
@@ -109,21 +108,9 @@ async function resolveDishCategoryId(rawValue) {
   return category._id;
 }
 
-function shouldIncludeMainInShopping(day) {
-  if (day?.isLeftovers) return false;
-  if (typeof day?.includeMainIngredients === "boolean") return day.includeMainIngredients;
-  return day?.mealType === "dinner" ? false : true;
-}
-
-function shouldIncludeSideInShopping(day) {
-  if (day?.isLeftovers) return false;
-  if (typeof day?.includeSideIngredients === "boolean") return day.includeSideIngredients;
-  return day?.mealType === "dinner" ? false : true;
-}
-
-async function rebuildFutureShoppingListsSafe({ householdId, dishId, context }) {
+async function rebuildFutureShoppingListsSafe({ householdId, dishId, masterId, context }) {
   try {
-    await rebuildFutureShoppingLists({ householdId, dishId });
+    await rebuildFutureShoppingLists({ householdId, dishId, masterId });
     return null;
   } catch (error) {
     console.error(`[kitchen/dishes] ${context} rebuild shopping list failed`, {
@@ -136,54 +123,9 @@ async function rebuildFutureShoppingListsSafe({ householdId, dishId, context }) 
   }
 }
 
-async function rebuildShoppingListForPlan(plan, householdId) {
-  const dishIds = plan.days.flatMap((day) => [day.mainDishId, day.sideDishId]).filter(Boolean);
-  const dishes = await resolveDishCatalogForHousehold({
-    Model: KitchenDish,
-    householdId,
-    ids: dishIds
-  });
-  const dishMap = new Map(dishes.map((entry) => [String(entry._id), entry]));
-
-  const merged = new Map();
-  plan.days.forEach((day) => {
-    if (day?.isLeftovers) return;
-    const ingredients = combineDayIngredients({
-      mainDish: day.mainDishId ? dishMap.get(String(day.mainDishId)) : null,
-      sideDish: day.sideDishId ? dishMap.get(String(day.sideDishId)) : null,
-      overrides: day.ingredientOverrides,
-      baseExclusions: day.baseIngredientExclusions,
-      includeMain: shouldIncludeMainInShopping(day),
-      includeSide: shouldIncludeSideInShopping(day)
-    });
-
-    ingredients.forEach((item) => {
-      if (!item.canonicalName || merged.has(item.canonicalName)) return;
-      merged.set(item.canonicalName, {
-        displayName: item.displayName,
-        canonicalName: item.canonicalName,
-        status: "need"
-      });
-    });
-  });
-
-  const list = await KitchenShoppingList.findOneAndUpdate(
-    { householdId, weekStart: plan.weekStart },
-    { $setOnInsert: { householdId, weekStart: plan.weekStart, items: [] } },
-    { new: true, upsert: true }
-  );
-
-  const previousByCanonical = new Map((list.items || []).map((item) => [item.canonicalName, item.status]));
-  list.items = Array.from(merged.values()).map((item) => ({
-    ...item,
-    status: previousByCanonical.get(item.canonicalName) || "need"
-  }));
-  await list.save();
-}
-
 async function unassignDishFromCurrentAndFutureWeeks({ householdId, dishId }) {
   if (!householdId || !dishId) return { affectedWeeks: 0, changedDays: 0 };
-  const currentWeekStart = getWeekStart(new Date());
+  const currentWeekStart = currentMadridWeek();
   const plans = await KitchenWeekPlan.find({
     householdId,
     weekStart: { $gte: currentWeekStart },
@@ -204,13 +146,6 @@ async function unassignDishFromCurrentAndFutureWeeks({ householdId, dishId }) {
         day.sideDishId = null;
         dayChanged = true;
       }
-      if (day.leftoversSourceDishId && String(day.leftoversSourceDishId) === String(dishId)) {
-        day.isLeftovers = false;
-        day.leftoversSourceDishId = null;
-        day.leftoversSourceDate = null;
-        day.leftoversSourceMealType = null;
-        dayChanged = true;
-      }
       if (dayChanged) {
         planChanged = true;
         changedDays += 1;
@@ -218,7 +153,7 @@ async function unassignDishFromCurrentAndFutureWeeks({ householdId, dishId }) {
     }
     if (planChanged) {
       await plan.save();
-      await rebuildShoppingListForPlan(plan, householdId);
+      await rebuildShoppingList(plan.weekStart, householdId);
       affectedWeeks += 1;
     }
   }
@@ -261,7 +196,7 @@ async function repointDishInPlans({ householdId, fromDishId, toDishId }) {
     }
     if (planChanged) {
       await plan.save();
-      await rebuildShoppingListForPlan(plan, householdId);
+      await rebuildShoppingList(plan.weekStart, householdId);
       affectedWeeks += 1;
     }
   }
@@ -269,59 +204,21 @@ async function repointDishInPlans({ householdId, fromDishId, toDishId }) {
 }
 
 
-async function rebuildFutureShoppingLists({ householdId, dishId }) {
+async function rebuildFutureShoppingLists({ householdId, dishId, masterId }) {
   if (!householdId || !dishId) return;
 
-  const currentWeekStart = getWeekStart(new Date());
+  const currentWeekStart = currentMadridWeek();
   const plans = await KitchenWeekPlan.find({
     householdId,
     weekStart: { $gte: currentWeekStart },
-    $or: [{ "days.mainDishId": dishId }, { "days.sideDishId": dishId }]
+    $or: [
+      { "days.mainDishId": { $in: [dishId, masterId].filter(Boolean) } },
+      { "days.sideDishId": { $in: [dishId, masterId].filter(Boolean) } }
+    ]
   });
 
   for (const plan of plans) {
-    const dishIds = plan.days.flatMap((day) => [day.mainDishId, day.sideDishId]).filter(Boolean);
-    const dishes = await resolveDishCatalogForHousehold({
-      Model: KitchenDish,
-      householdId,
-      ids: dishIds
-    });
-    const dishMap = new Map(dishes.map((entry) => [String(entry._id), entry]));
-
-    const merged = new Map();
-    plan.days.forEach((day) => {
-      if (day?.isLeftovers) return;
-      const ingredients = combineDayIngredients({
-        mainDish: day.mainDishId ? dishMap.get(String(day.mainDishId)) : null,
-        sideDish: day.sideDishId ? dishMap.get(String(day.sideDishId)) : null,
-        overrides: day.ingredientOverrides,
-        baseExclusions: day.baseIngredientExclusions,
-        includeMain: shouldIncludeMainInShopping(day),
-        includeSide: shouldIncludeSideInShopping(day)
-      });
-
-      ingredients.forEach((item) => {
-        if (!item.canonicalName || merged.has(item.canonicalName)) return;
-        merged.set(item.canonicalName, {
-          displayName: item.displayName,
-          canonicalName: item.canonicalName,
-          status: "need"
-        });
-      });
-    });
-
-    const list = await KitchenShoppingList.findOneAndUpdate(
-      { householdId, weekStart: plan.weekStart },
-      { $setOnInsert: { householdId, weekStart: plan.weekStart, items: [] } },
-      { new: true, upsert: true }
-    );
-
-    const previousByCanonical = new Map((list.items || []).map((item) => [item.canonicalName, item.status]));
-    list.items = Array.from(merged.values()).map((item) => ({
-      ...item,
-      status: previousByCanonical.get(item.canonicalName) || "need"
-    }));
-    await list.save();
+    await rebuildShoppingList(plan.weekStart, householdId);
   }
 }
 
@@ -386,7 +283,8 @@ router.post("/", requireAuth, async (req, res) => {
     }
     if (dinnerDish && !isDiod) {
       const household = await Household.findById(effectiveHouseholdId).lean();
-      if (!canUseDinnersFeature(household)) {
+      const access = await resolveHouseholdCapabilities(household);
+      if (!access.functional.dinners) {
         return res.status(403).json({
           ok: false,
           error: "La creación de platos de cena requiere un plan Pro o Premium.",
@@ -495,7 +393,7 @@ router.put("/:id", requireAuth, async (req, res) => {
           $set: overrideSetData,
           $setOnInsert: { recipe: dish.recipe || null }
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       );
       await clearHiddenMasterForHousehold({
         householdId: requiredHouseholdId,
@@ -505,6 +403,7 @@ router.put("/:id", requireAuth, async (req, res) => {
       const warning = await rebuildFutureShoppingListsSafe({
         householdId: requiredHouseholdId,
         dishId: override._id,
+        masterId: override.masterId,
         context: "update-master-override-dish"
       });
       return res.json({ ok: true, dish: override, overridden: true, ...(warning ? { warning } : {}) });
@@ -523,6 +422,7 @@ router.put("/:id", requireAuth, async (req, res) => {
     const warning = await rebuildFutureShoppingListsSafe({
       householdId: getEffectiveHouseholdId(req.user),
       dishId: dish._id,
+      masterId: dish.masterId,
       context: "update-household-dish"
     });
     return res.json({ ok: true, dish, ...(warning ? { warning } : {}) });
@@ -768,7 +668,7 @@ router.put("/:id/recipe", requireAuth, async (req, res) => {
       return res.status(404).json({ ok: false, error: "Plato no encontrado." });
     }
 
-    const { ingredients, steps, servings, baseServings, prepMinutes, cookMinutes } = req.body || {};
+    const { ingredients, steps, servings, baseServings, prepMinutes, cookMinutes, purchaseToggles } = req.body || {};
     const normalizedIngredients = Array.isArray(ingredients)
       ? ingredients
           .filter((item) => item && String(item.name || "").trim())
@@ -781,7 +681,8 @@ router.put("/:id/recipe", requireAuth, async (req, res) => {
             return {
               name: String(item.name || "").trim(),
               quantity: normalizedQty,
-              ...(item.ingredientId ? { ingredientId: item.ingredientId } : {})
+              ...(item.ingredientId ? { ingredientId: item.ingredientId } : {}),
+              ...(Object.prototype.hasOwnProperty.call(item, "buy") ? { buy: item.buy === true } : {})
             };
           })
       : [];
@@ -797,16 +698,29 @@ router.put("/:id/recipe", requireAuth, async (req, res) => {
       cookMinutes: normalizedCookMinutes,
     };
 
+    const normalizedPurchaseToggles = Array.isArray(purchaseToggles)
+      ? purchaseToggles
+        .filter((item) => item && (item.ingredientId || String(item.name || "").trim()))
+        .map((item) => ({
+          ingredientId: item.ingredientId || null,
+          name: String(item.name || "").trim(),
+          buy: item.buy === true
+        }))
+      : [];
+
     if (dish.scope === CATALOG_SCOPES.MASTER) {
       if (isDiod) {
+        dish.ingredients = applyRecipePurchaseToggles(dish.ingredients, normalizedIngredients, normalizedPurchaseToggles);
         dish.recipe = recipeData;
         await dish.save();
-        return res.json({ ok: true, dish: { id: String(dish._id), recipe: dish.recipe } });
+        const warning = await rebuildFutureShoppingListsSafe({ householdId: getOptionalHouseholdId(req.user), dishId: dish._id, context: "update-master-recipe" });
+        return res.json({ ok: true, dish: { id: String(dish._id), ingredients: dish.ingredients, recipe: dish.recipe }, ...(warning ? { warning } : {}) });
       }
 
       const requiredHouseholdId = getEffectiveHouseholdId(req.user);
       const household = await Household.findById(requiredHouseholdId).select("subscriptionPlan planSource betaPro").lean();
-      if (!household || !canRandomizeFullWeek(household)) {
+      const access = await resolveHouseholdCapabilities(household);
+      if (!household || !access.functional.fullWeekRandomization) {
         return res.status(403).json({ ok: false, error: "Esta funcionalidad requiere un plan PRO o superior.", code: "PRO_REQUIRED" });
       }
 
@@ -831,11 +745,12 @@ router.put("/:id/recipe", requireAuth, async (req, res) => {
           createdBy: req.kitchenUser._id
         });
       }
+      override.ingredients = applyRecipePurchaseToggles(override.isNew ? dish.ingredients : override.ingredients, normalizedIngredients, normalizedPurchaseToggles);
       override.recipe = recipeData;
       await override.save();
       await clearHiddenMasterForHousehold({ householdId: requiredHouseholdId, type: getDishHiddenMasterType(dish), masterId: dish._id });
-
-      return res.json({ ok: true, overridden: true, dish: { id: String(override._id), recipe: override.recipe } });
+      const warning = await rebuildFutureShoppingListsSafe({ householdId: requiredHouseholdId, dishId: override._id, masterId: override.masterId, context: "update-master-override-recipe" });
+      return res.json({ ok: true, overridden: true, dish: { id: String(override._id), ingredients: override.ingredients, recipe: override.recipe }, ...(warning ? { warning } : {}) });
     }
 
     const requiredHouseholdId = getEffectiveHouseholdId(req.user);
@@ -844,18 +759,21 @@ router.put("/:id/recipe", requireAuth, async (req, res) => {
     }
     if (!isDiod) {
       const household = await Household.findById(requiredHouseholdId).select("subscriptionPlan planSource betaPro").lean();
-      if (!household || !canRandomizeFullWeek(household)) {
+      const access = await resolveHouseholdCapabilities(household);
+      if (!household || !access.functional.fullWeekRandomization) {
         return res.status(403).json({ ok: false, error: "Esta funcionalidad requiere un plan PRO o superior.", code: "PRO_REQUIRED" });
       }
     }
 
+    dish.ingredients = applyRecipePurchaseToggles(dish.ingredients, normalizedIngredients, normalizedPurchaseToggles);
     dish.recipe = recipeData;
     if (dish.source === "catalog") {
       dish.userModified = true;
       dish.userModifiedAt = new Date();
     }
     await dish.save();
-    return res.json({ ok: true, dish: { id: String(dish._id), recipe: dish.recipe } });
+    const warning = await rebuildFutureShoppingListsSafe({ householdId: requiredHouseholdId, dishId: dish._id, masterId: dish.masterId, context: "update-household-recipe" });
+    return res.json({ ok: true, dish: { id: String(dish._id), ingredients: dish.ingredients, recipe: dish.recipe }, ...(warning ? { warning } : {}) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;

@@ -23,10 +23,15 @@ import {
   normalizeSubscriptionPlan,
   SUBSCRIPTION_PLANS
 } from "../kitchen/subscriptionService.js";
+import { getSubscriptionsEnabled } from "../kitchen/monetizationConfigService.js";
+import { createCheckoutPreflight } from "./checkoutPreflight.js";
 
 const router = express.Router();
 
-const VALID_TYPES = ["pack", "subscription", "bites"];
+const checkoutPreflight = createCheckoutPreflight({
+  isPaymentsEnabled: () => config.stripe.paymentsEnabled,
+  getSubscriptionsEnabled
+});
 
 // S-1: Rate-limit checkout creation — 10 attempts per 15 minutes per IP.
 const checkoutRateLimit = rateLimit({
@@ -71,20 +76,12 @@ function stripeClientGuard(res) {
 
 // ─── POST /api/payments/checkout-session ─────────────────────────────────────
 
-router.post("/checkout-session", checkoutRateLimit, requireAuth, async (req, res) => {
+router.post("/checkout-session", checkoutRateLimit, requireAuth, checkoutPreflight, async (req, res) => {
   try {
-    if (!paymentsEnabledGuard(res)) return;
-    const stripe = stripeClientGuard(res);
-    if (!stripe) return;
-
     const { type, targetId, targetName, stripePriceId: clientPriceId, planKey } = req.body || {};
 
-    if (!type || !VALID_TYPES.includes(type)) {
-      return res.status(400).json({
-        ok: false,
-        error: `Tipo de pago inválido. Valores permitidos: ${VALID_TYPES.join(", ")}.`
-      });
-    }
+    const stripe = stripeClientGuard(res);
+    if (!stripe) return;
 
     const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
     const userId = req.user.id;
@@ -472,6 +469,29 @@ router.post("/session-activate", requireAuth, async (req, res) => {
       const household = await Household.findById(effectiveHouseholdId);
       if (!household) {
         return res.status(404).json({ ok: false, error: "Household no encontrado." });
+      }
+
+      // A webhook can mark the attempt completed before entitlement delivery
+      // finishes. Confirmation must be a safe recovery path for pack/Bites
+      // purchases, not an early return that leaves a paid purchase undelivered.
+      if (attempt.type === "pack") {
+        const recovery = await applyPackEntitlementFromAttempt(attempt);
+        return res.json({
+          ok: true,
+          applied: Boolean(recovery.applied),
+          reason: recovery.reason || null,
+          household: { id: household._id.toString(), ...buildHouseholdSubscriptionResponse(household) }
+        });
+      }
+      if (attempt.type === "bites") {
+        const recovery = await applyBitesBundleEntitlementFromAttempt(attempt);
+        return res.json({
+          ok: true,
+          applied: Boolean(recovery.applied),
+          reason: recovery.reason || null,
+          wallet: recovery.wallet || null,
+          household: { id: household._id.toString(), ...buildHouseholdSubscriptionResponse(household) }
+        });
       }
 
       if (attempt.type === "subscription") {
@@ -1034,7 +1054,7 @@ async function handleCheckoutCompleted(session) {
       const updated = await Household.findByIdAndUpdate(
         attempt.householdId,
         { $set: { stripeCustomerId: attempt.stripeCustomerId } },
-        { new: false }
+        { returnDocument: "before" }
       );
       if (updated) {
         console.log("[payments][webhook] stripeCustomerId stored on household (pre-entitlement)", {

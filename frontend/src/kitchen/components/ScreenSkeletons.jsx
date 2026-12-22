@@ -15,8 +15,8 @@ export function PageHeaderSkeleton({
     <PageHeader
       className={["kitchen-skeleton-page-header", className].filter(Boolean).join(" ")}
       leading={leading ? <Skeleton className="skeleton-avatar" /> : null}
-      title={<Skeleton className="skeleton-title-line" />}
-      subtitle={<Skeleton className="skeleton-subtitle-line" />}
+      title={<Skeleton as="span" className="skeleton-title-line" />}
+      subtitle={<Skeleton as="span" className="skeleton-subtitle-line" />}
       primaryAction={primaryAction ? <Skeleton className="skeleton-action-pill" /> : null}
       secondaryLeft={secondaryLeft}
       secondaryRight={secondaryRight}

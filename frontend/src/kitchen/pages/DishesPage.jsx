@@ -1,34 +1,61 @@
+import ActionButton from "../components/ui/Button.jsx";
+import { useDetailMotion } from "../hooks/useDetailMotion.js";
+import { useRememberedView } from "../weekContext.jsx";
+import { localDay, mondayOf } from "../utils/calendar.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SlidersHorizontal, BookOpen, Info, Pencil, Copy, Trash2, CalendarPlus } from "lucide-react";
+import { ShoppingBasket, Heart, BookOpen, Pencil, Copy, Trash2, Plus, RotateCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api.js";
-import { createSyncedApi, dishesQuery, fetchCached } from "../queryClient.js";
+import { catalogQuery, createSyncedApi, dishesQuery, fetchCached, queryClient } from "../queryClient.js";
 
 // Non-GET calls invalidate caches affected by dish edits
 const apiSync = createSyncedApi([["kitchen", "dishes"], ["planning"], ["shopping"]]);
 import KitchenLayout from "../Layout.jsx";
 import { useAuth } from "../auth";
+import HoldConfirm from "../components/HoldConfirm.jsx";
 import DishModal from "../components/DishModal.jsx";
 import IngredientModal from "../components/IngredientModal.jsx";
 import RecipeModal from "../components/RecipeModal.jsx";
+import SearchableSelect from "../components/ui/SearchableSelect.jsx";
 import { normalizeIngredientName } from "../utils/normalize.js";
 import { getDishOrigin, isDishFromCatalog, isUserCreatedDish } from "../utils/dishOrigin.js";
+import { displayIngredientQuantity, getRecipeBaseServings } from "../utils/recipeScaling.js";
+import { parseRecipeSteps } from "../utils/recipeStepParser.js";
+import { recipeTime } from "../utils/alternatives.js";
+import ExpandableSearch from "../components/ui/ExpandableSearch.jsx";
+import OriginMenu from "../components/ui/OriginMenu.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
+import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
 import { canUseDinnersFeature } from "../subscription.js";
+import { useSubscriptionsEnabled } from "../monetization.jsx";
 import DinnerUpgradeBanner from "../components/ui/DinnerUpgradeBanner.jsx";
-import PageHeader from "../components/PageHeader.jsx";
+import PageHeader, { useNarrowHeader, HeaderMore } from "../components/PageHeader.jsx";
+import CategoryThumbnail from "../components/CategoryThumbnail.jsx";
 import { DishGridSkeleton, DishesPageSkeleton } from "../components/ScreenSkeletons.jsx";
 
 const ASSIGN_DAY_LABELS = ["D", "L", "M", "X", "J", "V", "S"];
 
-function getMondayISO(date = new Date()) {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const day = d.getUTCDay();
-  const diff = (day === 0 ? -6 : 1) - day;
-  d.setUTCDate(d.getUTCDate() + diff);
-  return d.toISOString().slice(0, 10);
+function getCatalogPackId(dish) {
+  const value = dish?.sourcePackId;
+  if (!value) return "";
+  if (typeof value === "object" && value._id) return String(value._id);
+  return String(value);
 }
+
+function isDishIncludedInRandomization(dish) {
+  return Boolean(dish)
+    && dish.sidedish !== true
+    && dish.special !== true
+    && dish.allowRandom !== false
+    && dish.active === true
+    && dish.isArchived !== true
+    && dish.deletedAt == null
+    && typeof dish.isDinner === "boolean";
+}
+
+import { upsertVisibleById } from "../utils/visibleItems.js";
 
 function addDaysToISO(dateString, days) {
   const [year, month, day] = dateString.split("-").map(Number);
@@ -87,12 +114,17 @@ function ChevronIcon(props) {
 //   scope:"household" + sourcePackId set  → legacy pack-installed (missing source field)
 //   everything else                       → household-created ("Mis platos")
 export default function DishesPage() {
+  const narrowHeader = useNarrowHeader();
   const { user } = useAuth();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
   const navigate = useNavigate();
   const { notify: notifyOnboarding, state: onboardingState } = useOnboarding();
   const { notify: notifyWeekly } = useWeeklyChallenge();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { notifyOnboarding("visit_dishes"); }, []);
+  useEffect(() => {
+    notifyOnboarding("visit_dishes");
+    emitOnboardingEvent(ONBOARDING_EVENTS.KITCHEN_OPENED);
+  }, []);
 
   const [ingredientSuggestions, setIngredientSuggestions] = useState([]);
   const [dishSuggestions, setDishSuggestions] = useState([]);
@@ -121,10 +153,14 @@ export default function DishesPage() {
   const [activeDish, setActiveDish] = useState(null);
   const [dishSearchTerm, setDishSearchTerm] = useState("");
   const [selectedDishCategoryId, setSelectedDishCategoryId] = useState("");
-  const [activeTab, setActiveTab] = useState("main");
+  const [activeTab, setActiveTab] = useRememberedView("kitchen", "main", value => ['main', 'ingredients'].includes(value));
   const [catalogOnly, setCatalogOnly] = useState(false);
   const [mineOnly, setMineOnly] = useState(false);
+  const [selectedCatalogPackId, setSelectedCatalogPackId] = useState("");
+  const [installedCatalogs, setInstalledCatalogs] = useState([]);
+  const [catalogsLoading, setCatalogsLoading] = useState(false);
   const [dinnerOnly, setDinnerOnly] = useState(false);
+  const [randomIncludedOnly, setRandomIncludedOnly] = useState(false);
   const [ingredients, setIngredients] = useState([]);
   const [ingredientsLoading, setIngredientsLoading] = useState(false);
   const [ingredientsError, setIngredientsError] = useState("");
@@ -141,22 +177,33 @@ export default function DishesPage() {
   const [deleteDishModal, setDeleteDishModal] = useState({ open: false, dish: null, deleting: false });
   const [revertDishModal, setRevertDishModal] = useState({ open: false, dish: null, reverting: false });
   const [dishInfoOpenId, setDishInfoOpenId] = useState(null);
+  const { openDetail, closeDetail } = useDetailMotion();
   const [recipeModalDish, setRecipeModalDish] = useState(null);
+  const [flippedDishId, setFlippedDishId] = useState(null);
+  const [flipHint] = useState(() => { try { return !localStorage.getItem("lf-recipe-flip-hint"); } catch { return false; } });
+  const lastFlippedDish = useRef(null);
+  useEffect(() => {
+    const id = flippedDishId || lastFlippedDish.current;
+    if (!id) return;
+    const card = Array.from(document.querySelectorAll("[data-dish-id]")).find(node => node.dataset.dishId === String(id));
+    const control = card?.querySelector(flippedDishId ? "[data-flip-return]" : ".lf-flip-affordance");
+    if (card && (card.contains(document.activeElement) || document.activeElement === document.body)) control?.focus({ preventScroll: true });
+    lastFlippedDish.current = flippedDishId;
+  }, [flippedDishId]);
   const [dishTogglePendingId, setDishTogglePendingId] = useState("");
   const [isInfoMobile, setIsInfoMobile] = useState(false);
   const infoPopoverRef = useRef(null);
   const ingredientInfoPopoverRef = useRef(null);
   const infoButtonRefs = useRef(new Map());
   const ingredientInfoButtonRefs = useRef(new Map());
-  const panelHeadingRef = useRef(null);
-  const [showStickyAction, setShowStickyAction] = useState(false);
   const [dinnerGateOpen, setDinnerGateOpen] = useState(false);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const currentWeekStart = useMemo(
-    () => getMondayISO(new Date(`${todayKey}T00:00:00Z`)),
-    [todayKey]
-  );
+  const [openDishMenuId, setOpenDishMenuId] = useState(null);
+  const [openIngMenuId, setOpenIngMenuId] = useState(null);
+  const [menuAnchor, setMenuAnchor] = useState(null);
+  const todayKey = localDay();
+  const currentWeekStart = mondayOf(todayKey);
+  const [assignRetry, setAssignRetry] = useState(0);
   const [assignWeekStart, setAssignWeekStart] = useState(currentWeekStart);
   const [assignWeekData, setAssignWeekData] = useState({
     status: "idle",
@@ -164,7 +211,9 @@ export default function DishesPage() {
     dishNames: {}
   });
   const isDiodGlobalMode = user?.globalRole === "diod" && !user?.activeHouseholdId;
-  const canUseDinners = isDiodGlobalMode || canUseDinnersFeature(user);
+  const canUseDinners = isDiodGlobalMode || canUseDinnersFeature({ ...user, subscriptionsEnabled: subscriptionsEnabled === true });
+
+  const closeCardMenus = useCallback(() => { setOpenDishMenuId(null); setOpenIngMenuId(null); setMenuAnchor(null); }, []);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
@@ -181,22 +230,12 @@ export default function DishesPage() {
     return () => mediaQuery.removeListener(updateMediaState);
   }, []);
 
-  useEffect(() => {
-    const el = panelHeadingRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return undefined;
-    const observer = new IntersectionObserver(
-      ([entry]) => setShowStickyAction(!entry.isIntersecting),
-      { threshold: 0, rootMargin: "-72px 0px 0px 0px" }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const loadDishes = async () => {
     setLoading(true);
     setDishError("");
     try {
-      const data = await fetchCached(dishesQuery());
+      const data = await fetchCached(dishesQuery(undefined, user));
       setDishes(data.dishes || []);
     } catch (err) {
       setDishError(err.message || "No se pudieron cargar los platos.");
@@ -208,6 +247,28 @@ export default function DishesPage() {
   useEffect(() => {
     loadDishes();
   }, [isDiodGlobalMode, user?.activeHouseholdId, user?.id]);
+
+  const loadInstalledCatalogs = useCallback(async () => {
+    setCatalogsLoading(true);
+    try {
+      const data = await fetchCached(catalogQuery(user));
+      const packs = Array.isArray(data?.packs) ? data.packs : [];
+      setInstalledCatalogs(packs.filter((pack) => pack?.entitlement?.installed));
+    } catch {
+      setInstalledCatalogs([]);
+    } finally {
+      setCatalogsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isDiodGlobalMode) {
+      setInstalledCatalogs([]);
+      setSelectedCatalogPackId("");
+      return;
+    }
+    void loadInstalledCatalogs();
+  }, [isDiodGlobalMode, loadInstalledCatalogs, user?.activeHouseholdId, user?.id]);
 
   useEffect(() => {
     if (!dishSuccess) return undefined;
@@ -253,8 +314,9 @@ export default function DishesPage() {
   const startCreate = () => {
     setActiveDish(null);
     setDishError("");
-    setDishSuggestionName("");
+    setDishSuggestionName(dishSearchTerm.trim());
     setIsModalOpen(true);
+    emitOnboardingEvent(ONBOARDING_EVENTS.CREATE_DISH_OPENED);
   };
 
   const openDishWithSuggestion = (name) => {
@@ -263,6 +325,14 @@ export default function DishesPage() {
     setDishSuggestionName(name);
     setIsModalOpen(true);
   };
+
+  const rememberSavedDish = useCallback((dish) => {
+    if (!dish?._id) return;
+    setDishes((prev) => upsertVisibleById(prev, dish));
+    queryClient.invalidateQueries({ queryKey: ["kitchen", "dishes"] });
+    queryClient.invalidateQueries({ queryKey: ["planning"] });
+    queryClient.invalidateQueries({ queryKey: ["shopping"] });
+  }, []);
 
   const closeModal = () => {
     setIsModalOpen(false);
@@ -313,7 +383,7 @@ export default function DishesPage() {
       try {
         const savedDish = await persistDishUpdate(dish, { allowRandom: nextAllowRandom });
         if (savedDish?._id) {
-          setDishes((prev) => prev.map((entry) => (entry._id === savedDish._id ? savedDish : entry)));
+          setDishes((prev) => upsertVisibleById(prev, savedDish));
           if (activeDish?._id === savedDish._id) {
             setActiveDish(savedDish);
           }
@@ -357,7 +427,60 @@ export default function DishesPage() {
     () => normalizeIngredientName(dishSearchTerm),
     [dishSearchTerm]
   );
-  const tabFilteredDishes = useMemo(() => dishes, [dishes]);
+  const favoriteScope = JSON.stringify([user?.id, user?.activeHouseholdId || user?.householdId]);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favorites, setFavorites] = useState(() => new Set());
+  const [savingFavorite,setSavingFavorite] = useState(true);
+  const scope = String(user?.activeHouseholdId || user?.householdId || "");
+  const favoritesPath = "/api/kitchen/household/favorites";
+  useEffect(() => {
+    const controller = new AbortController();
+    const key = "lunchfy:favorites:" + favoriteScope;
+    setFavoritesOnly(false);
+    setFavorites(new Set());
+    setSavingFavorite(true);
+    async function read() {
+      const current = await apiRequest(favoritesPath,{signal:controller.signal});
+      if (controller.signal.aborted) return;
+      setFavorites(new Set(current.ids));
+      const old = JSON.parse(localStorage.getItem(key) || "[]");
+      const ids = Array.isArray(old) ? old.filter(id=>/^[0-9a-f]{24}$/i.test(id)) : [];
+      if (ids.length && scope) {
+        const saved = await apiRequest(favoritesPath,{method:"PUT",signal:controller.signal,
+          body:JSON.stringify({scope,ids,selected:true})});
+        if (!controller.signal.aborted) {
+          setFavorites(new Set(saved.ids));
+          localStorage.removeItem(key);
+        }
+      }
+    }
+    read().catch(()=>{if (!controller.signal.aborted) setDishError("No se pudieron sincronizar todos los favoritos del hogar.");})
+      .finally(()=>{if (!controller.signal.aborted) setSavingFavorite(false);});
+    return ()=>controller.abort();
+  },[favoriteScope,scope]);
+  const favoriteId = dish => String(dish.masterId || dish._id);
+  const currentHome = useRef(scope);
+  useEffect(()=>{currentHome.current=scope;},[scope]);
+  async function toggleFavorite(dish) {
+    if (savingFavorite) return;
+    const id = favoriteId(dish);
+    const next = new Set(favorites);
+    const selected = !next.delete(id);
+    if (selected) next.add(id);
+    setFavorites(next);
+    setSavingFavorite(true);
+    try {
+      const result = await apiRequest(favoritesPath,{method:"PUT",body:JSON.stringify({scope,ids:[id],selected})});
+      if (currentHome.current===scope) setFavorites(new Set(result.ids));
+    } catch (error) {
+      if (currentHome.current===scope) {
+        setFavorites(favorites);
+        setDishError(error.message || "No se pudo guardar el favorito.");
+      }
+    } finally { if (currentHome.current===scope) setSavingFavorite(false); }
+  }
+  const tabFilteredDishes = useMemo(() => favoritesOnly
+    ? dishes.filter(dish => favorites.has(favoriteId(dish))) : dishes, [dishes, favoritesOnly, favorites]);
   const mealFilteredDishes = useMemo(() => {
     if (dinnerOnly) return tabFilteredDishes.filter((dish) => dish.isDinner === true);
     return tabFilteredDishes;
@@ -374,10 +497,18 @@ export default function DishesPage() {
     if (mineOnly) return categoryFilteredDishes.filter(isUserCreatedDish);
     return categoryFilteredDishes;
   }, [categoryFilteredDishes, catalogOnly, mineOnly]);
+  const catalogFilteredDishes = useMemo(() => {
+    if (!selectedCatalogPackId || mineOnly) return originFilteredDishes;
+    return originFilteredDishes.filter((dish) => getCatalogPackId(dish) === String(selectedCatalogPackId));
+  }, [mineOnly, originFilteredDishes, selectedCatalogPackId]);
+  const randomizationFilteredDishes = useMemo(() => {
+    if (!randomIncludedOnly) return catalogFilteredDishes;
+    return catalogFilteredDishes.filter(isDishIncludedInRandomization);
+  }, [catalogFilteredDishes, randomIncludedOnly]);
 
   const visibleDishes = useMemo(() => {
-    if (!normalizedSearch) return originFilteredDishes;
-    return originFilteredDishes.filter((dish) => {
+    if (!normalizedSearch) return randomizationFilteredDishes;
+    return randomizationFilteredDishes.filter((dish) => {
       const nameMatch = normalizeIngredientName(dish.name || "").includes(normalizedSearch);
       if (nameMatch) return true;
       return (dish.ingredients || []).some((item) => {
@@ -386,7 +517,7 @@ export default function DishesPage() {
         return displayName.includes(normalizedSearch) || canonicalName.includes(normalizedSearch);
       });
     });
-  }, [originFilteredDishes, normalizedSearch]);
+  }, [normalizedSearch, randomizationFilteredDishes]);
   const dishMap = useMemo(() => {
     const map = new Map();
     dishes.forEach((dish) => {
@@ -401,6 +532,24 @@ export default function DishesPage() {
     });
     return map;
   }, [dishCategories]);
+  const catalogOptions = useMemo(
+    () => installedCatalogs.map((pack) => ({
+      value: String(pack.id || pack._id || ""),
+      label: pack.title || pack.subtitle || "Catálogo",
+      dotColor: pack.color || undefined
+    })).filter((option) => option.value),
+    [installedCatalogs]
+  );
+  const selectedCatalogOption = useMemo(
+    () => catalogOptions.find((option) => option.value === String(selectedCatalogPackId || "")) || null,
+    [catalogOptions, selectedCatalogPackId]
+  );
+  useEffect(() => {
+    if (!selectedCatalogPackId) return;
+    if (!catalogOptions.some((option) => option.value === String(selectedCatalogPackId))) {
+      setSelectedCatalogPackId("");
+    }
+  }, [catalogOptions, selectedCatalogPackId]);
   const filterChips = useMemo(() => {
     const inTabIds = new Set(
       mealFilteredDishes
@@ -452,16 +601,22 @@ export default function DishesPage() {
       if (catalogOnly) {
         return "No hay platos del catálogo con este filtro. Instala un pack desde Catálogo.";
       }
+      if (selectedCatalogPackId) {
+        return "No hay platos de este catálogo con los filtros actuales.";
+      }
       if (selectedDishCategoryId) {
         return "No hay platos en la categoría seleccionada.";
       }
       if (dinnerOnly) {
         return "No hay cenas disponibles con este filtro.";
       }
+      if (randomIncludedOnly) {
+        return "No hay platos incluidos en randomización con estos filtros.";
+      }
       return "No hay platos aún. Crea el primero.";
     }
     return "";
-  }, [catalogOnly, mineOnly, dinnerOnly, dishSearchTerm, dishes.length, selectedDishCategoryId, visibleDishes.length]);
+  }, [catalogOnly, mineOnly, dinnerOnly, dishSearchTerm, dishes.length, randomIncludedOnly, selectedCatalogPackId, selectedDishCategoryId, visibleDishes.length]);
 
   useEffect(() => {
     setSelectedDishCategoryId((previous) => {
@@ -474,9 +629,11 @@ export default function DishesPage() {
   useEffect(() => {
     if (activeTab === "ingredients") {
       setSelectedDishCategoryId("");
+      setSelectedCatalogPackId("");
       setCatalogOnly(false);
       setMineOnly(false);
       setDinnerOnly(false);
+      setRandomIncludedOnly(false);
       setShowAllDishCategories(false);
     } else {
       setSelectedIngredientCategoryId("");
@@ -505,19 +662,21 @@ export default function DishesPage() {
   useEffect(() => {
     const onCatalogInvalidated = () => {
       void loadCategories();
+      void loadInstalledCatalogs();
       if (activeTab === "ingredients") {
         void loadIngredients(ingredientSearchTerm);
       }
     };
     window.addEventListener("kitchen:catalog-invalidated", onCatalogInvalidated);
     return () => window.removeEventListener("kitchen:catalog-invalidated", onCatalogInvalidated);
-  }, [activeTab, loadIngredients]);
+  }, [activeTab, loadIngredients, loadInstalledCatalogs]);
 
   const startIngredientCreate = () => {
     setActiveIngredient(null);
-    setIngredientSuggestionName("");
+    setIngredientSuggestionName(ingredientSearchTerm.trim());
     setIngredientsError("");
     setIsIngredientModalOpen(true);
+    emitOnboardingEvent(ONBOARDING_EVENTS.CREATE_DISH_OPENED);
   };
 
   const openIngredientWithSuggestion = (name) => {
@@ -526,6 +685,12 @@ export default function DishesPage() {
     setIngredientsError("");
     setIsIngredientModalOpen(true);
   };
+
+  const rememberSavedIngredient = useCallback((ingredient) => {
+    if (!ingredient?._id) return;
+    setIngredients((prev) => upsertVisibleById(prev, ingredient));
+    queryClient.invalidateQueries({ queryKey: ["shopping"] });
+  }, []);
 
   const startIngredientEdit = (ingredient) => {
     setActiveIngredient(ingredient);
@@ -537,14 +702,14 @@ export default function DishesPage() {
     if (!ingredient?._id) return;
     const sourceName = (ingredient.name || "Ingrediente").trim();
     const duplicateName = `${sourceName} (copia)`;
-    await apiSync("/api/kitchenIngredients", {
+    const data = await apiSync("/api/kitchenIngredients", {
       method: "POST",
       body: JSON.stringify({
         name: duplicateName,
         categoryId: ingredient.categoryId?._id || ingredient.categoryId || undefined
       })
     });
-    await loadIngredients();
+    rememberSavedIngredient(data?.ingredient);
   };
 
   const deleteIngredient = async (ingredient) => {
@@ -575,7 +740,8 @@ export default function DishesPage() {
     let isActive = true;
     setAssignWeekData({ status: "loading", occupied: {}, dishNames: {} });
 
-    apiRequest(`/api/kitchen/weeks/${assignWeekStart}`)
+    const controller = new AbortController();
+    apiRequest(`/api/kitchen/weeks/${assignWeekStart}`, { signal: controller.signal })
       .then((data) => {
         if (!isActive) return;
         const occupied = {};
@@ -602,8 +768,9 @@ export default function DishesPage() {
 
     return () => {
       isActive = false;
+      controller.abort();
     };
-  }, [assignModalOpen, assignWeekStart, dishMap, isDiodGlobalMode, assignDish?.isDinner]);
+  }, [assignRetry, assignModalOpen, assignWeekStart, dishMap, isDiodGlobalMode, assignDish?.isDinner]);
 
   useEffect(() => {
     if (!assignModalOpen) return;
@@ -628,7 +795,7 @@ export default function DishesPage() {
 
   const openAssignModal = (dish) => {
     if (!dish || isDiodGlobalMode) return;
-    const initialWeekStart = getMondayISO();
+    const initialWeekStart = currentWeekStart;
     const initialDays = buildAssignDays(initialWeekStart);
     const initialDate = initialDays.find((day) => day.date >= todayKey)?.date || "";
     setAssignDish(dish);
@@ -644,7 +811,9 @@ export default function DishesPage() {
     setAssignWeekData({ status: "idle", occupied: {}, dishNames: {} });
   };
 
+  const assignRef = useDialogFocus(assignModalOpen, closeAssignModal);
   const confirmAssign = () => {
+    if (assignWeekData.status !== "ready" || assignWeekData.occupied[assignDate]) return;
     if (isDiodGlobalMode) return;
     if (!assignDish?._id || !assignDate) return;
     const mealType = assignDish?.isDinner ? "dinner" : "lunch";
@@ -690,6 +859,10 @@ export default function DishesPage() {
     }
   };
 
+  const closeDelete = () => {
+    if (!deleteDishModal.deleting) setDeleteDishModal({ open: false, dish: null, deleting: false });
+  };
+  const deleteRef = useDialogFocus(deleteDishModal.open, closeDelete);
   const confirmDeleteDish = async () => {
     if (!deleteDishModal.dish?._id || deleteDishModal.deleting) return;
     try {
@@ -922,7 +1095,7 @@ export default function DishesPage() {
   }, [nextChallengeKey, dishSuggestions, dishes]);
 
   const isIngredientsTab = activeTab === "ingredients";
-  const headerTitle = "Cocina";
+  const headerTitle = "Mi Cocina";
   const headerDescription = isIngredientsTab
     ? isDiodGlobalMode
       ? "Catálogo master de productos — visibles en todos los hogares."
@@ -958,82 +1131,69 @@ export default function DishesPage() {
         {/* ── Unified Explorer Panel ──────────────────────────────────── */}
         <PageHeader
           title={headerTitle}
-          primaryAction={
-            <button className="kitchen-button dishes-new-button" type="button" onClick={headerActionHandler}>
-              + {headerActionLabel}
-            </button>
+          subtitle={narrowHeader ? (isIngredientsTab ? "Lo que tienes en casa" : "Tus platos y recetas") :
+            !loading && !ingredientsLoading
+              ? isIngredientsTab
+                ? `${visibleIngredients.length} ${visibleIngredients.length === 1 ? "producto" : "productos"}`
+                : `${visibleDishes.length} ${visibleDishes.length === 1 ? "plato" : "platos"}`
+              : null
           }
-          topRef={panelHeadingRef}
+          primaryAction={
+            <div className="phdr-seg-group" role="tablist" aria-label="Secciones de cocina">
+              <button
+                className={`phdr-seg${activeTab === "main" ? " is-active" : ""}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "main"}
+                onClick={() => setActiveTab("main")}
+              >
+                {narrowHeader ? <><BookOpen size={16} /> Recetario</> : "Platos"}
+              </button>
+              <button
+                className={`phdr-seg${activeTab === "ingredients" ? " is-active" : ""}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "ingredients"}
+                onClick={() => setActiveTab("ingredients")}
+              >
+                {narrowHeader && <ShoppingBasket size={16} />} Productos
+              </button>
+            </div>
+          }
           className="dishes-explorer-panel"
         >
-          {/* ── FILA DE TABS ── */}
-          <div className="dishes-explorer-nav" role="tablist" aria-label="Secciones de cocina">
+          {/* ── SEARCH + FILTER + ADD ROW ── */}
+          <div className="phdr-search-row">
+            <ExpandableSearch key={activeTab} value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm} onChange={isIngredientsTab ? setIngredientSearchTerm : setDishSearchTerm} label={isIngredientsTab ? "Buscar producto" : "Buscar plato"} alwaysVisible={narrowHeader} placeholder={narrowHeader ? (isIngredientsTab ? "Buscar un producto" : "Buscar un plato") : "Buscar"} />
+            <HeaderMore>
             <button
-              className={`kitchen-tab-button ${activeTab === "main" ? "is-active" : ""}`}
               type="button"
-              role="tab"
-              aria-selected={activeTab === "main"}
-              onClick={() => setActiveTab("main")}
+              className="phdr-icon-btn"
+              onClick={() => setFilterPanelOpen((v) => !v)}
+              aria-label="Filtros avanzados"
+              aria-expanded={filterPanelOpen}
             >
-              Platos
-            </button>
-            <button
-              className={`kitchen-tab-button ${activeTab === "ingredients" ? "is-active" : ""}`}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "ingredients"}
-              onClick={() => setActiveTab("ingredients")}
-            >
-              Productos
-            </button>
-          </div>
+              {narrowHeader && "Filtros avanzados"}
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
 
-          {/* ── FILA DE FILTROS: toggles izquierda + contador derecha ── */}
-          <div className="dishes-controls-row">
-            <div className="dishes-filters-right">
-              <button
-                type="button"
-                className={`dishes-sliders-btn${filterPanelOpen ? " is-open" : ""}`}
-                onClick={() => setFilterPanelOpen((v) => !v)}
-                aria-label="Filtros avanzados"
-                aria-expanded={filterPanelOpen}
-              >
-                <SlidersHorizontal size={18} />
-                {(isIngredientsTab ? selectedIngredientCategoryId !== "" : mineOnly || dinnerOnly || selectedDishCategoryId !== "") ? (
-                  <span className="dishes-sliders-dot" aria-hidden="true" />
-                ) : null}
-              </button>
-              {!isIngredientsTab ? (
-                <button
-                  type="button"
-                  className={`dishes-cenas-toggle${catalogOnly ? " is-on" : ""}`}
-                  onClick={() => {
-                    setCatalogOnly((v) => {
-                      if (!v) setMineOnly(false);
-                      return !v;
-                    });
-                  }}
-                  aria-label="Solo catálogo"
-                  aria-pressed={catalogOnly}
-                >
-                  <BookOpen size={14} aria-hidden="true" />
-                  <span>Solo catálogo</span>
-                  <span className={`dishes-cenas-track${catalogOnly ? " is-on" : ""}`} aria-hidden="true">
-                    <span className="dishes-cenas-thumb" />
-                  </span>
-                </button>
+              {(isIngredientsTab ? selectedIngredientCategoryId !== "" : mineOnly || dinnerOnly || randomIncludedOnly || selectedDishCategoryId !== "" || catalogOnly || selectedCatalogPackId) ? (
+                <span className="phdr-filter-dot" aria-hidden="true" />
               ) : null}
-            </div>
-            {!loading && !ingredientsLoading ? (
-              <p className="dishes-results-count">
-                {isIngredientsTab
-                  ? `${visibleIngredients.length} ${visibleIngredients.length === 1 ? "producto" : "productos"}`
-                  : `${visibleDishes.length} ${visibleDishes.length === 1 ? "plato" : "platos"}`}
-              </p>
-            ) : null}
+            </button>
+            {!isIngredientsTab && <button type="button" className="lf-favorite" aria-label="Mostrar solo favoritos" title="Solo favoritos" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(value => !value)}>{narrowHeader ? <><Heart size={16} /> Solo favoritos</> : favoritesOnly ? "♥" : "♡"}</button>}
+            </HeaderMore>
+            <ActionButton keepLayout variant="tint"
+              type="button"
+              className="phdr-cta-btn"
+              data-tour-id="kitchen-create"
+              onClick={headerActionHandler}
+              aria-label={headerActionLabel}
+            >
+              <Plus size={narrowHeader ? 16 : 20} />{narrowHeader && headerActionLabel}
+            </ActionButton>
           </div>
 
-          {/* Dinner gate banner (outside panel) */}
+          {/* Dinner gate banner */}
           {!canUseDinners && dinnerGateOpen ? (
             <DinnerUpgradeBanner
               className="dinner-upgrade-banner-dishes"
@@ -1041,169 +1201,47 @@ export default function DishesPage() {
             />
           ) : null}
 
-          {/* ── PANEL DE FILTROS (colapsable) ── */}
-          {filterPanelOpen ? (
-            <div className="dishes-filter-panel">
-              {/* Sección Visibilidad: Solo cenas + Mis platos */}
-              {!isIngredientsTab ? (
-                <div className="dishes-filter-section">
-                  <span className="dishes-filter-section-title">Visibilidad</span>
-                  <div className="dishes-filter-panel-checks">
-                    <label className="dishes-filter-check-row">
-                      <input
-                        type="checkbox"
-                        className="dishes-filter-check"
-                        checked={dinnerOnly}
-                        onChange={() => {
-                          if (!canUseDinners) { setDinnerGateOpen((v) => !v); return; }
-                          setDinnerOnly((v) => !v);
-                        }}
-                      />
-                      <span>Solo cenas</span>
-                    </label>
-                    {!isDiodGlobalMode ? (
-                      <label className="dishes-filter-check-row">
-                        <input
-                          type="checkbox"
-                          className="dishes-filter-check"
-                          checked={mineOnly}
-                          onChange={() => {
-                            setMineOnly((v) => {
-                              if (!v) setCatalogOnly(false);
-                              return !v;
-                            });
-                          }}
-                        />
-                        <span>Mis platos</span>
-                      </label>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              {/* Sección Ingrediente (dishes tab) */}
-              {!isIngredientsTab ? (
-                <div className="dishes-filter-section">
-                  <span className="dishes-filter-section-title">Ingrediente</span>
-                  <div className="dishes-filter-pills dishes-filter-pills--wrap">
-                    <button
-                      type="button"
-                      className={`kitchen-filter-chip${!selectedDishCategoryId ? " is-active is-all" : ""}`}
-                      onClick={() => setSelectedDishCategoryId("")}
-                    >
-                      Todos
-                    </button>
-                    {visibleDishCategoryChips.map((category) => {
-                      const categoryId = String(category?._id || "");
-                      const selected = String(selectedDishCategoryId || "") === categoryId;
-                      return (
-                        <button
-                          key={categoryId}
-                          type="button"
-                          className={`kitchen-filter-chip${selected ? " is-active" : ""}`}
-                          onClick={() => setSelectedDishCategoryId((prev) => (String(prev || "") === categoryId ? "" : categoryId))}
-                        >
-                          <span className="kitchen-filter-chip-dot" style={{ background: category.colorText || "#475467" }} />
-                          <span>{category.name}</span>
-                        </button>
-                      );
-                    })}
-                    {extraDishCategories.length > 0 ? (
-                      <button
-                        type="button"
-                        className="kitchen-filter-chip dishes-cat-more"
-                        onClick={() => setShowAllDishCategories((v) => !v)}
-                      >
-                        {showAllDishCategories ? "Menos" : `+${extraDishCategories.length} más`}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              {/* Sección Categoría (ingredients tab) */}
-              {isIngredientsTab && !ingredientsLoading && ingredientCategories.length > 0 ? (
-                <div className="dishes-filter-section">
-                  <span className="dishes-filter-section-title">Categoría</span>
-                  <div className="dishes-filter-pills dishes-filter-pills--wrap">
-                    <button
-                      type="button"
-                      className={`kitchen-filter-chip${!selectedIngredientCategoryId ? " is-active is-all" : ""}`}
-                      onClick={() => setSelectedIngredientCategoryId("")}
-                    >
-                      Todos
-                    </button>
-                    {visibleIngredientCategoryChips.map((cat) => {
-                      const catId = String(cat._id || "");
-                      const selected = selectedIngredientCategoryId === catId;
-                      return (
-                        <button
-                          key={catId}
-                          type="button"
-                          className={`kitchen-filter-chip${selected ? " is-active" : ""}`}
-                          onClick={() => setSelectedIngredientCategoryId((prev) => (prev === catId ? "" : catId))}
-                        >
-                          {cat.colorText ? <span className="kitchen-filter-chip-dot" style={{ background: cat.colorText }} /> : null}
-                          {cat.name}
-                          <span className="dishes-cat-count">{ingredientCategoryCount[catId] || 0}</span>
-                        </button>
-                      );
-                    })}
-                    {extraIngredientCategories.length > 0 ? (
-                      <button
-                        type="button"
-                        className="kitchen-filter-chip dishes-cat-more"
-                        onClick={() => setShowAllIngredientCategories((v) => !v)}
-                      >
-                        {showAllIngredientCategories ? "Menos" : `+${extraIngredientCategories.length} más`}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              {/* Limpiar filtros */}
-              {(isIngredientsTab ? selectedIngredientCategoryId !== "" : mineOnly || dinnerOnly || selectedDishCategoryId !== "") ? (
-                <div className="dishes-filter-panel-footer">
-                  <button
-                    type="button"
-                    className="dishes-filter-clear-btn"
-                    onClick={() => {
-                      setMineOnly(false);
-                      setDinnerOnly(false);
-                      setSelectedDishCategoryId("");
-                      setSelectedIngredientCategoryId("");
-                    }}
-                  >
-                    Limpiar filtros
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* Buscador */}
-          <div className="hdr-search">
-            <svg className="hdr-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" />
-              <path d="M16.5 16.5L21 21" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-            <input
-              className="kitchen-input dishes-search-input"
-              placeholder={isIngredientsTab ? "Buscar producto…" : "Buscar por plato o producto…"}
-              value={isIngredientsTab ? ingredientSearchTerm : dishSearchTerm}
-              onChange={(event) =>
-                isIngredientsTab
-                  ? setIngredientSearchTerm(event.target.value)
-                  : setDishSearchTerm(event.target.value)
+          {/* ── Active filter chips ── */}
+          {(() => {
+            const chips = [];
+            if (!isIngredientsTab) {
+              if (mineOnly) chips.push({ key: "mine", label: "Mis platos", onRemove: () => setMineOnly(false) });
+              if (catalogOnly) chips.push({ key: "catalog", label: "Solo catálogo", onRemove: () => setCatalogOnly(false) });
+              if (selectedCatalogOption) chips.push({ key: "catalog-pack", label: selectedCatalogOption.label, onRemove: () => setSelectedCatalogPackId("") });
+              if (dinnerOnly) chips.push({ key: "dinner", label: "Solo cenas", onRemove: () => setDinnerOnly(false) });
+              if (randomIncludedOnly) chips.push({ key: "randomization", label: "Incluidos en sugerencias", onRemove: () => setRandomIncludedOnly(false) });
+              if (selectedDishCategoryId) {
+                const cat = dishCategoryMap.get(String(selectedDishCategoryId));
+                if (cat) chips.push({ key: "cat", label: cat.name, onRemove: () => setSelectedDishCategoryId("") });
               }
-            />
-          </div>
+            } else if (selectedIngredientCategoryId) {
+              const cat = ingredientCategories.find((c) => String(c._id) === selectedIngredientCategoryId);
+              if (cat) chips.push({ key: "ingcat", label: cat.name, onRemove: () => setSelectedIngredientCategoryId("") });
+            }
+            if (chips.length === 0) return null;
+            return (
+              <div className="dfc-chips-row">
+                {chips.map((chip) => (
+                  <button key={chip.key} type="button" className="dfc-chip" onClick={chip.onRemove}>
+                    {chip.label}
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                ))}
+                <button type="button" className="dfc-chip-clear-all" onClick={() => {
+                  setMineOnly(false); setCatalogOnly(false); setDinnerOnly(false); setRandomIncludedOnly(false);
+                  setSelectedCatalogPackId(""); setSelectedDishCategoryId(""); setSelectedIngredientCategoryId("");
+                }}>
+                  Limpiar
+                </button>
+              </div>
+            );
+          })()}
+
         </PageHeader>
         {/* Onboarding suggestions (outside panel, above grid) */}
         {(isIngredientsTab ? filteredIngredientSuggestions : (activeTab === "main" ? filteredDishSuggestions : [])).length > 0 && (
           <div style={{ padding: "4px 4px 0" }}>
-            <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 700, color: "var(--hf-brand-darker)", letterSpacing: "0.06em", textTransform: "uppercase" }}>
+            <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 700, color: "var(--hf-brand)", letterSpacing: "0.06em", textTransform: "uppercase" }}>
               Sugerencias para ti
             </p>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -1214,8 +1252,8 @@ export default function DishesPage() {
                   onClick={() => isIngredientsTab ? openIngredientWithSuggestion(s.text) : openDishWithSuggestion(s.text)}
                   style={{
                     fontSize: 12, padding: "4px 12px", borderRadius: 999,
-                    background: "#eef2ff", border: "1.5px solid #c7d2fe",
-                    color: "#4338ca", cursor: "pointer", fontWeight: 600,
+                    background: "var(--chip-active-bg)", border: "1.5px solid var(--hf-brand)",
+                    color: "var(--chip-active-text)", cursor: "pointer", fontWeight: 600,
                     transition: "background 0.15s"
                   }}
                 >
@@ -1239,74 +1277,59 @@ export default function DishesPage() {
                 const categoryName = ingredient.categoryId?.name || "Sin categoría";
                 const isInfoOpen = ingredientInfoOpenId === ingredient._id && !isInfoMobile;
                 return (
-                  <article className="dk2-card" key={ingredient._id}>
-                    <div className="dk2-main">
-                      <h3 className="dk2-name">{ingredient.name}</h3>
-                      <div className="dk2-pills">
-                        <span className="dk2-pill">{categoryName}</span>
-                        {!ingredient.active ? <span className="dk2-pill dk2-pill-inactive">Inactivo</span> : null}
-                      </div>
+                  <article className="prd-card hf-anim-rise" key={ingredient._id} style={{ "--hf-anim-i": 0 }}>
+                    {/* icon square */}
+                    <div
+                      className="prd-icon"
+                      style={{
+                        background: ingredient.categoryId?.colorBg || "var(--surface-muted)",
+                        color: ingredient.categoryId?.colorText || "var(--text-muted)"
+                      }}
+                    >
+                      {narrowHeader ? <CategoryThumbnail category={ingredient.categoryId} item={ingredient} /> : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m5 11 4-7"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6L20.5 11"/>
+                      </svg>}
                     </div>
-                    <div className="dk2-actions">
-                      <div className="kitchen-dish-info-wrap dk2-action-slot">
-                        <button
-                          ref={(node) => registerIngredientInfoButton(ingredient._id, node)}
-                          className="dk2-action"
-                          type="button"
-                          onClick={() => toggleIngredientInfo(ingredient._id)}
-                          aria-label={`Ver detalles de ${ingredient.name}`}
-                          aria-expanded={ingredientInfoOpenId === ingredient._id}
-                          aria-controls={`ingredient-info-${ingredient._id}`}
-                          title="Información"
-                        >
-                          <Info size={17} aria-hidden="true" />
-                        </button>
-                        {isInfoOpen ? (
-                          <div
-                            id={`ingredient-info-${ingredient._id}`}
-                            className="kitchen-dish-info-popover"
-                            role="dialog"
-                            aria-label={`Información de ${ingredient.name}`}
-                            ref={ingredientInfoPopoverRef}
-                          >
-                            <h4 className="kitchen-dish-info-heading">{ingredient.name}</h4>
-                            <p className="kitchen-dish-info-empty">{categoryName}</p>
-                            {!ingredient.active ? (
-                              <p className="kitchen-dish-info-empty">Estado: Inactivo</p>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </div>
-                      <span className="dk2-action-divider" aria-hidden="true" />
+                    {/* info */}
+                    <div className="prd-info">
+                      <h3 className="prd-name">{ingredient.name}</h3>
+                      <span className="prd-cat" style={{ color: ingredient.categoryId?.colorText || "var(--text-muted)" }}>
+                        <span className="prd-cat-dot" />
+                        {categoryName}
+                        {!ingredient.active ? " · Inactivo" : null}
+                      </span>
+                    </div>
+                    {/* kebab */}
+                    <div className="prd-actions" onPointerDown={(e) => e.stopPropagation()}>
                       <button
-                        className="dk2-action"
                         type="button"
-                        onClick={() => startIngredientEdit(ingredient)}
-                        aria-label={`Editar ${ingredient.name}`}
-                        title="Editar"
+                        className="dfc-kebab"
+                        aria-label={`Más acciones para ${ingredient.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openIngMenuId === ingredient._id}
+                        onClick={(e) => { e.stopPropagation(); if (openIngMenuId === ingredient._id) closeCardMenus(); else { setOpenDishMenuId(null); setMenuAnchor(e.currentTarget); setOpenIngMenuId(ingredient._id); } }}
                       >
-                        <Pencil size={16} aria-hidden="true" />
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/>
+                        </svg>
                       </button>
-                      <span className="dk2-action-divider" aria-hidden="true" />
-                      <button
-                        className="dk2-action"
-                        type="button"
-                        onClick={() => duplicateIngredient(ingredient)}
-                        aria-label={`Duplicar ${ingredient.name}`}
-                        title="Duplicar"
-                      >
-                        <Copy size={16} aria-hidden="true" />
-                      </button>
-                      <span className="dk2-action-divider" aria-hidden="true" />
-                      <button
-                        className="dk2-action is-danger"
-                        type="button"
-                        onClick={() => deleteIngredient(ingredient)}
-                        aria-label={`Eliminar ${ingredient.name}`}
-                        title="Eliminar"
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
+                      {openIngMenuId === ingredient._id ? (
+                        <OriginMenu anchor={menuAnchor} onClose={closeCardMenus}>
+                          <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenIngMenuId(null); startIngredientEdit(ingredient); }}>
+                            <Pencil size={16} aria-hidden="true" />
+                            Editar producto
+                          </button>
+                          <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenIngMenuId(null); duplicateIngredient(ingredient); }}>
+                            <Copy size={16} aria-hidden="true" />
+                            Duplicar
+                          </button>
+                          <div className="dfc-menu-sep" />
+                          <button role="menuitem" className="dfc-menuitem dfc-menuitem--danger" onClick={() => { setOpenIngMenuId(null); deleteIngredient(ingredient); }}>
+                            <Trash2 size={16} aria-hidden="true" />
+                            Eliminar producto
+                          </button>
+                        </OriginMenu>
+                      ) : null}
                     </div>
                   </article>
                 );
@@ -1323,8 +1346,14 @@ export default function DishesPage() {
         ) : (
           <div className="kitchen-dishes-grid">
             {visibleDishes.map((dish, dishIndex) => {
-              const ingredientNames = (dish.ingredients || [])
-                .map((item) => item.displayName)
+              const flipIngredients = dish.recipe?.ingredients?.length ? dish.recipe.ingredients : (dish.ingredients || []);
+              const ingredientLines = flipIngredients
+                .map((item, index) => {
+                  const name = item.name || item.displayName || item.ingredientName || item.canonicalName;
+                  if (!name) return null;
+                  const amount = displayIngredientQuantity(item, getRecipeBaseServings(dish), getRecipeBaseServings(dish));
+                  return { key: item._id || `${name}-${index}`, label: amount ? `${name} · ${amount}` : name };
+                })
                 .filter(Boolean);
               const isInfoOpen = dishInfoOpenId === dish._id && !isInfoMobile;
               const categoryKey = dish?.dishCategoryId?._id || dish?.dishCategoryId || "";
@@ -1334,142 +1363,169 @@ export default function DishesPage() {
               const dishOrigin = getDishOrigin(dish);
               const isCatalogDish = isDishFromCatalog(dish);
               const packColor = isCatalogDish && dish.sourcePackColor ? dish.sourcePackColor : null;
-              const hasRecipe = Boolean(dish.recipe && (dish.recipe.ingredients?.length > 0 || dish.recipe.steps));
+              const recipeSteps = parseRecipeSteps(dish.recipe?.elaboration ?? dish.recipe?.steps) || [];
+              const hasRecipe = Boolean(dish.recipe && (dish.recipe.ingredients?.length > 0 || recipeSteps.length));
               const canDeleteDish = user?.role === "admin" || user?.role === "owner" || user?.globalRole === "diod";
               return (
                 <article
-                  className="dk2-card hf-anim-rise"
+                  className={`dfc-card lf-flip-card${flippedDishId === dish._id ? " is-flipped" : ""}${flipHint && dishIndex === 0 ? " lf-flip-hint" : ""}`}
                   key={dish._id}
-                  style={{ "--hf-anim-i": dishIndex, ...(packColor ? { "--dish-pack-color": packColor } : null) }}
+                  data-dish-id={dish._id}
+                  style={{ "--hf-anim-i": dishIndex }}
+                  tabIndex={0}
+                  aria-expanded={flippedDishId === dish._id}
+                  onAnimationEnd={() => { if (flipHint && dishIndex === 0) { try { localStorage.setItem("lf-recipe-flip-hint", "1"); } catch {} } }}
+                  onClick={event => {
+                    if (event.target.closest("button,input,label,a")) return;
+                    setFlippedDishId(current => current === dish._id ? null : dish._id);
+                  }}
+                  onKeyDown={event => {
+                    if ((event.key === "Enter" || event.key === " ") && !event.target.closest("button,input,label,a")) {
+                      event.preventDefault();
+                      setFlippedDishId(current => current === dish._id ? null : dish._id);
+                    }
+                  }}
                 >
-                  <div className="dk2-main">
-                    <h3 className="dk2-name">
-                      {dish.name}
-                      {dish.special ? (
-                        <span
-                          className="dk2-special-star"
-                          title="Plato especial — excluido del plan automático"
-                          aria-label="Plato especial"
-                        >
-                          ★
+                  <div className="lf-flip-inner">
+                  <div className="lf-flip-front" inert={flippedDishId === dish._id ? "" : undefined} aria-hidden={flippedDishId === dish._id}>
+                  {/* header: name + badges */}
+                  <div className="dfc-hd">
+                    <span className="dfc-initial" aria-hidden="true">{narrowHeader ? <CategoryThumbnail category={dishCategory || dish.dishCategoryId} item={dish} /> : dish.name?.trim().charAt(0).toUpperCase()}</span>
+                    <h3 className="dfc-name">{dish.name}</h3>
+                    <button type="button" className="lf-favorite" aria-label={`Favorito del hogar: ${dish.name}`}
+                      disabled={savingFavorite} aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
+                      {favorites.has(favoriteId(dish)) ? "♥" : "♡"}
+                    </button>
+                    <div className="dfc-badges">
+                      {dish.isDinner ? (
+                        <span className="dfc-badge dfc-badge--dinner" title="Plato de cena">
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                          Cena
                         </span>
                       ) : null}
-                    </h3>
-                    <div className="dk2-pills">
-                      <span className="dk2-pill">{dishCategory?.name || "Sin categoría"}</span>
-                      <span className={`dk2-pill dk2-pill-origin is-${dishOrigin.type}`}>{dishOrigin.label}</span>
-                    </div>
-                    {isCatalogDish && dish.sourcePackTitle ? (
-                      <div className="dk2-pack-line">
-                        <BookOpen size={11} aria-hidden="true" />
-                        <span>{dish.sourcePackTitle}</span>
-                      </div>
-                    ) : null}
-                  </div>
-                  <label
-                    className={`dk2-random${toggleDisabled ? " is-loading" : ""}${dish.special ? " is-special" : ""}`}
-                    title={dish.special ? "Plato especial — excluido del plan automático" : (randomEnabled ? "Excluir de randomización" : "Incluir en randomización")}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={randomEnabled}
-                      disabled={toggleDisabled || Boolean(dish.special)}
-                      onChange={() => toggleDishAllowRandom(dish, !randomEnabled)}
-                    />
-                    <span>Incluir en randomización</span>
-                  </label>
-                  <div className="dk2-actions">
-                    <div className="kitchen-dish-info-wrap dk2-action-slot">
-                      <button
-                        ref={(node) => registerInfoButton(dish._id, node)}
-                        className={`dk2-action${hasRecipe ? " is-accent" : ""}`}
-                        type="button"
-                        onClick={() => {
-                          if (hasRecipe) { setRecipeModalDish(dish); }
-                          else { toggleDishInfo(dish._id); }
-                        }}
-                        aria-label={hasRecipe ? `Ver elaboración de ${dish.name}` : `Ver ingredientes de ${dish.name}`}
-                        aria-expanded={dishInfoOpenId === dish._id}
-                        aria-controls={`dish-info-${dish._id}`}
-                        title={hasRecipe ? "Ver elaboración" : "Ingredientes"}
-                      >
-                        <Info size={17} aria-hidden="true" />
-                      </button>
-                      {isInfoOpen ? (
-                        <div
-                          id={`dish-info-${dish._id}`}
-                          className="kitchen-dish-info-popover"
-                          role="dialog"
-                          aria-label={`Ingredientes de ${dish.name}`}
-                          ref={infoPopoverRef}
-                        >
-                          <h4 className="kitchen-dish-info-heading">Ingredientes</h4>
-                          {ingredientNames.length > 0 ? (
-                            <ul className="kitchen-dish-info-list">
-                              {ingredientNames.map((name, index) => (
-                                <li key={`${dish._id}-ingredient-${index}`}>{name}</li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="kitchen-dish-info-empty">Sin ingredientes.</p>
-                          )}
-                        </div>
+                      {dish.special ? (
+                        <span className="dfc-badge dfc-badge--special" title="Plato especial — excluido del plan automático">
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 2.5l2.6 5.85 6.4.55-4.85 4.2 1.45 6.25L12 16.2 6.35 19.6l1.45-6.25L2.95 9.4l6.4-.55z"/></svg>
+                          Especial
+                        </span>
                       ) : null}
                     </div>
-                    <span className="dk2-action-divider" aria-hidden="true" />
-                    <button
-                      className="dk2-action"
-                      type="button"
-                      onClick={() => startEdit(dish)}
-                      aria-label={`Editar ${dish.name}`}
-                      title="Editar"
+                  </div>
+
+                  {/* meta: category pill + catalog source */}
+                  <div className="dfc-meta">
+                    <span
+                      className="dfc-cat"
+                      style={{
+                        background: dishCategory?.colorBg || "var(--surface-muted)",
+                        color: dishCategory?.colorText || "var(--text-muted)"
+                      }}
                     >
-                      <Pencil size={16} aria-hidden="true" />
-                    </button>
+                      <span className="dfc-cat-dot" />
+                      {dishCategory?.name || "Sin categoría"}
+                    </span>
+                    {isCatalogDish && dish.sourcePackTitle ? (
+                      <span className="dfc-catalog-src">
+                        <BookOpen size={13} aria-hidden="true" />
+                        {dish.sourcePackTitle}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {!randomEnabled && !dish.special ? <span className="dfc-excluded">No incluido en sugerencias</span> : null}
+                  <button type="button" aria-expanded={flippedDishId === dish._id} className="lf-flip-affordance" onClick={() => setFlippedDishId(dish._id)}><RotateCw size={14}/> Ingredientes</button>
+
+                  {/* footer: main actions + kebab */}
+                  <div className="dfc-footer">
                     {!isDiodGlobalMode ? (
-                      <>
-                        <span className="dk2-action-divider" aria-hidden="true" />
-                        <button
-                          className="dk2-action"
-                          type="button"
-                          onClick={() => openAssignModal(dish)}
-                          aria-label="Asignar"
-                          title="Asignar"
-                        >
-                          <CalendarPlus size={16} aria-hidden="true" />
-                        </button>
-                      </>
+                      <ActionButton keepLayout variant="tint"
+                        type="button"
+                        className="dfc-btn dfc-btn--schedule"
+                        onClick={() => openAssignModal(dish)}
+                        aria-label={`Programar ${dish.name}`}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        Programar
+                      </ActionButton>
                     ) : null}
-                    {canDeleteDish ? (
-                      <>
-                        <span className="dk2-action-divider" aria-hidden="true" />
-                        <button
-                          className="dk2-action is-danger"
-                          type="button"
-                          onClick={() => askDeleteDish(dish)}
-                          aria-label={`Eliminar ${dish.name}`}
-                          title="Eliminar"
-                        >
-                          <Trash2 size={16} aria-hidden="true" />
+                    <ActionButton keepLayout variant="primary"
+                      type="button"
+                      className="dfc-btn dfc-btn--cook"
+                      data-tour-id="dish-cook"
+                      onClick={event => openDetail(event.currentTarget.closest(".dfc-card"), () => setRecipeModalDish(dish))}
+                      aria-label={`Cocinar ${dish.name} ahora`}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                      Cocinar ahora
+                    </ActionButton>
+                    {/* kebab menu */}
+                    <div className="dfc-menu-wrap" onPointerDown={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="dfc-kebab"
+                        aria-label={`Más acciones para ${dish.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openDishMenuId === dish._id}
+                        onClick={(e) => { e.stopPropagation(); if (openDishMenuId === dish._id) closeCardMenus(); else { setOpenIngMenuId(null); setMenuAnchor(e.currentTarget); setOpenDishMenuId(dish._id); } }}
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/>
+                        </svg>
+                      </button>
+                      {openDishMenuId === dish._id ? (
+                        <OriginMenu anchor={menuAnchor} onClose={closeCardMenus}>
+                          <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenDishMenuId(null); startEdit(dish); }}>
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                            Editar plato
+                          </button>
+                          <button role="menuitem" className="dfc-menuitem" disabled={toggleDisabled || Boolean(dish.special)} onClick={() => { setOpenDishMenuId(null); toggleDishAllowRandom(dish, !randomEnabled); }}>
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m18 2 4 4-4 4"/><path d="M2 6h4a8 8 0 0 1 8 8 8 8 0 0 0 8 8"/><path d="M2 18h4a8 8 0 0 0 6-3"/></svg>
+                            {randomEnabled ? "Excluir de sugerencias" : "Incluir en sugerencias"}
+                          </button>
+                          {dishOrigin.canRevert ? (
+                            <button role="menuitem" className="dfc-menuitem" onClick={() => { setOpenDishMenuId(null); askRevertDish(dish); }}>
+                              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                              Restaurar original
+                            </button>
+                          ) : null}
+                          {canDeleteDish ? (
+                            <>
+                              <div className="dfc-menu-sep" />
+                              <button role="menuitem" className="dfc-menuitem dfc-menuitem--danger" onClick={() => { setOpenDishMenuId(null); askDeleteDish(dish); }}>
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+                                Eliminar plato
+                              </button>
+                            </>
+                          ) : null}
+                        </OriginMenu>
+                      ) : null}
+                    </div>
+                  </div>
+                  </div>
+                    <div className="dfc-back lf-flip-back" inert={flippedDishId !== dish._id ? "" : undefined} aria-hidden={flippedDishId !== dish._id}>
+                      <div className="dfc-back-heading">
+                        <h3>{dish.name}</h3>
+                        <button type="button" className="lf-favorite" aria-label={`Favorito del hogar: ${dish.name}`}
+                          disabled={savingFavorite} aria-pressed={favorites.has(favoriteId(dish))} onClick={() => toggleFavorite(dish)}>
+                          {favorites.has(favoriteId(dish)) ? "♥" : "♡"}
                         </button>
-                      </>
-                    ) : null}
+                      </div>
+                      <p className="lf-flip-stats">{recipeTime(dish) ? `${recipeTime(dish)} min` : "Tiempo sin indicar"} · {recipeSteps.length} pasos · {getRecipeBaseServings(dish)} raciones</p>
+                      <section className="lf-flip-ingredients">
+                        <h4>Ingredientes</h4>
+                        {ingredientLines.length ? <ul>{ingredientLines.map(item => <li key={item.key}>{item.label}</li>)}</ul> : <p>Aún no hay ingredientes.</p>}
+                      </section>
+                      <div className="dfc-back-actions">
+                        <ActionButton keepLayout variant="secondary" type="button" data-flip-return className="kitchen-button secondary" onClick={() => setFlippedDishId(null)}>Volver</ActionButton>
+                        {hasRecipe ? <ActionButton keepLayout variant="tint" type="button" className="kitchen-button" onClick={event => openDetail(event.currentTarget.closest(".dfc-card"), () => setRecipeModalDish(dish))}>Ver receta</ActionButton> : null}
+                      </div>
+                    </div>
                   </div>
                 </article>
               );
             })}
           </div>
         )}
-        <button
-          className="dishes-fab"
-          type="button"
-          onClick={headerActionHandler}
-          aria-label={`+ ${headerActionLabel}`}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" width="24" height="24" fill="none">
-            <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-          </svg>
-        </button>
         {dishError ? <div className="kitchen-alert error">{dishError}</div> : null}
         {dishSuccess ? <div className="kitchen-alert success">{dishSuccess}</div> : null}
         {ingredientsError && isIngredientsTab ? (
@@ -1477,22 +1533,15 @@ export default function DishesPage() {
         ) : null}
       </div>
 
-      {showStickyAction && (
-        <div className="dishes-sticky-action">
-          <button className="kitchen-button dishes-sticky-action-btn" type="button" onClick={headerActionHandler}>
-            + {headerActionLabel}
-          </button>
-        </div>
-      )}
 
       {recipeModalDish ? (
-        <RecipeModal dish={recipeModalDish} onClose={() => setRecipeModalDish(null)} />
+        <RecipeModal dish={recipeModalDish} onClose={() => closeDetail(() => setRecipeModalDish(null))} />
       ) : null}
       <DishModal
         isOpen={isModalOpen}
         onClose={closeModal}
-        onSaved={async (savedDish) => {
-          await loadDishes();
+        onSaved={(savedDish) => {
+          rememberSavedDish(savedDish);
           if (!activeDish) {
             notifyOnboarding("create_dish");
             notifyWeekly("dish_created");
@@ -1502,10 +1551,11 @@ export default function DishesPage() {
           }
           setDishSuggestionName("");
         }}
-        onRecipeSaved={async () => { await loadDishes(); }}
+        onRecipeSaved={rememberSavedDish}
         categories={categories}
         dishCategories={dishCategories}
         onCategoryCreated={onCategoryCreated}
+        onIngredientCreated={rememberSavedIngredient}
         initialDish={activeDish}
         initialName={dishSuggestionName}
         initialIsDinner={Boolean(activeDish?.isDinner)}
@@ -1516,8 +1566,8 @@ export default function DishesPage() {
       <IngredientModal
         isOpen={isIngredientModalOpen}
         onClose={closeIngredientModal}
-        onSaved={async () => {
-          await loadIngredients(ingredientSearchTerm);
+        onSaved={(savedIngredient) => {
+          rememberSavedIngredient(savedIngredient);
           if (!activeIngredient) {
             notifyOnboarding("create_ingredient");
             notifyWeekly("ingredient_created");
@@ -1526,7 +1576,8 @@ export default function DishesPage() {
         }}
         categories={categories}
         onCategoryCreated={onCategoryCreated}
-        initialIngredient={ingredientSuggestionName ? { name: ingredientSuggestionName } : activeIngredient}
+        initialIngredient={activeIngredient}
+        initialName={ingredientSuggestionName}
         scope={isDiodGlobalMode ? "master" : undefined}
       />
       {isInfoMobile && (activeInfoDish || activeInfoIngredient) ? (
@@ -1594,6 +1645,7 @@ export default function DishesPage() {
       {assignModalOpen ? (
         <div className="kitchen-modal-backdrop" role="presentation" onClick={closeAssignModal}>
           <div
+            ref={assignRef} tabIndex={-1}
             className="kitchen-modal kitchen-assign-modal"
             role="dialog"
             aria-modal="true"
@@ -1647,11 +1699,15 @@ export default function DishesPage() {
                   <ChevronIcon className="kitchen-assign-week-icon is-next" />
                 </button>
               </div>
+              {assignWeekData.status === "loading" && <p role="status">Comprobando días disponibles…</p>}
+              {assignWeekData.status === "error" && <div role="alert">
+                No se pudo comprobar la semana. <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={() => setAssignRetry(n => n + 1)}>Reintentar</ActionButton>
+              </div>}
               <div className="kitchen-assign-days" role="group" aria-label="Selecciona el día">
                 {assignDays.map((day) => {
                   const occupancyReady = assignWeekData.status === "ready";
                   const isOccupied = occupancyReady && assignWeekData.occupied[day.date];
-                  const isDisabled = day.date < todayKey || isOccupied;
+                  const isDisabled = !occupancyReady || day.date < todayKey || isOccupied;
                   const isSelected = assignDate === day.date;
                   const occupiedDishName = isOccupied ? assignWeekData.dishNames[day.date] : "";
                   return (
@@ -1682,12 +1738,12 @@ export default function DishesPage() {
               </div>
             </div>
             <div className="kitchen-modal-actions">
-              <button className="kitchen-button" type="button" onClick={confirmAssign} disabled={!assignDate}>
+              <ActionButton keepLayout variant="primary" className="kitchen-button" type="button" onClick={confirmAssign} disabled={!assignDate || assignWeekData.status !== "ready" || assignWeekData.occupied[assignDate]}>
                 Confirmar día
-              </button>
-              <button className="kitchen-button secondary" type="button" onClick={closeAssignModal}>
+              </ActionButton>
+              <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={closeAssignModal}>
                 Cancelar
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -1710,29 +1766,29 @@ export default function DishesPage() {
               </div>
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button ghost"
                 onClick={closeRevertDishModal}
                 disabled={revertDishModal.reverting}
               >
                 Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton keepLayout variant="primary"
                 type="button"
                 className="kitchen-button"
                 onClick={confirmRevertDish}
                 disabled={revertDishModal.reverting}
               >
                 {revertDishModal.reverting ? "Restaurando..." : "Volver al original"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>
       ) : null}
       {deleteDishModal.open ? (
-        <div className="kitchen-modal-backdrop" role="presentation" onClick={() => setDeleteDishModal({ open: false, dish: null, deleting: false })}>
-          <div
+        <div className="kitchen-modal-backdrop" role="presentation" onClick={closeDelete}>
+          <div ref={deleteRef}
             className="kitchen-modal kitchen-context-modal small"
             role="dialog"
             aria-modal="true"
@@ -1743,26 +1799,171 @@ export default function DishesPage() {
               <div>
                 <h3>Eliminar plato</h3>
                 <p className="kitchen-muted">
-                  ¿Estas seguro de eliminar <strong>{deleteDishModal.dish?.name || "este plato"}</strong>?
+                  ¿Eliminar <strong>{deleteDishModal.dish?.name || "este plato"}</strong>? Esta acción no se puede deshacer.
                 </p>
               </div>
             </div>
             <div className="kitchen-modal-actions">
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button ghost"
                 onClick={() => setDeleteDishModal({ open: false, dish: null, deleting: false })}
                 disabled={deleteDishModal.deleting}
               >
                 Cancelar
+              </ActionButton>
+              <HoldConfirm busy={deleteDishModal.deleting} confirm={confirmDeleteDish} />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* ── Filter sheet modal ── */}
+      {filterPanelOpen ? (
+        <div className="fsh-overlay" role="presentation" onClick={() => setFilterPanelOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filtros"
+            className="fsh-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* header */}
+            <div className="fsh-header">
+              <h2 className="fsh-title">Filtros</h2>
+              <button type="button" className="fsh-close" aria-label="Cerrar filtros" onClick={() => setFilterPanelOpen(false)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
               </button>
-              <button
-                type="button"
-                className="kitchen-button danger"
-                onClick={confirmDeleteDish}
-                disabled={deleteDishModal.deleting}
-              >
-                {deleteDishModal.deleting ? "Eliminando..." : "Eliminar"}
+            </div>
+
+            {/* body */}
+            <div className="fsh-body">
+              {/* Origen (dishes only) */}
+              {!isIngredientsTab && !isDiodGlobalMode ? (
+                <div>
+                  <p className="fsh-section-label">Origen</p>
+                  <div className="fsh-pill-group">
+                    <button type="button" className={`fsh-pill${!mineOnly && !catalogOnly ? " is-active" : ""}`} onClick={() => { setMineOnly(false); setCatalogOnly(false); }}>Todos</button>
+                    <button type="button" className={`fsh-pill${mineOnly ? " is-active" : ""}`} onClick={() => { setMineOnly(true); setCatalogOnly(false); setSelectedCatalogPackId(""); }}>Mis platos</button>
+                    <button type="button" className={`fsh-pill${catalogOnly ? " is-active" : ""}`} onClick={() => { setCatalogOnly(true); setMineOnly(false); }}>Solo catálogo</button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Catálogo - dishes only */}
+              {!isIngredientsTab && !isDiodGlobalMode ? (
+                <div className="fsh-select-section">
+                  <p className="fsh-section-label">Catálogo</p>
+                  <SearchableSelect
+                    options={catalogOptions}
+                    value={mineOnly ? "" : selectedCatalogPackId}
+                    onChange={setSelectedCatalogPackId}
+                    emptyLabel="Todos los catálogos"
+                    placeholder="Buscar catálogo..."
+                    disabled={mineOnly || catalogsLoading || catalogOptions.length === 0}
+                  />
+                  {mineOnly ? (
+                    <p className="fsh-helper-text">No se aplica a Mis platos.</p>
+                  ) : catalogsLoading ? (
+                    <p className="fsh-helper-text">Cargando catálogos...</p>
+                  ) : catalogOptions.length === 0 ? (
+                    <p className="fsh-helper-text">No hay catálogos instalados.</p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Categoria - dishes */}
+              {!isIngredientsTab && filterChips.length > 0 ? (
+                <div>
+                  <p className="fsh-section-label">Categoría</p>
+                  <div className="fsh-pill-group">
+                    <button type="button" className={`fsh-pill${!selectedDishCategoryId ? " is-active" : ""}`} onClick={() => setSelectedDishCategoryId("")}>Todos</button>
+                    {filterChips.map((cat) => {
+                      const catId = String(cat._id || "");
+                      return (
+                        <button
+                          key={catId}
+                          type="button"
+                          className={`fsh-pill${String(selectedDishCategoryId) === catId ? " is-active" : ""}`}
+                          onClick={() => setSelectedDishCategoryId((p) => String(p || "") === catId ? "" : catId)}
+                        >
+                          {cat.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Categoría — ingredients */}
+              {isIngredientsTab && ingredientCategories.length > 0 ? (
+                <div>
+                  <p className="fsh-section-label">Categoría</p>
+                  <div className="fsh-pill-group">
+                    <button type="button" className={`fsh-pill${!selectedIngredientCategoryId ? " is-active" : ""}`} onClick={() => setSelectedIngredientCategoryId("")}>Todos</button>
+                    {sortedIngredientCategories.map((cat) => {
+                      const catId = String(cat._id || "");
+                      return (
+                        <button
+                          key={catId}
+                          type="button"
+                          className={`fsh-pill${selectedIngredientCategoryId === catId ? " is-active" : ""}`}
+                          onClick={() => setSelectedIngredientCategoryId((p) => p === catId ? "" : catId)}
+                        >
+                          {cat.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Propiedades (dishes only) */}
+              {!isIngredientsTab ? (
+                <div>
+                  <p className="fsh-section-label">Propiedades</p>
+                  <div className="fsh-toggles">
+                    <label className="fsh-toggle-row">
+                      <span className="fsh-toggle-label">Solo platos de cena</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        className="fsh-switch"
+                        aria-checked={dinnerOnly ? "true" : "false"}
+                        aria-label="Solo platos de cena"
+                        onClick={() => {
+                          if (!canUseDinners) { setDinnerGateOpen(true); return; }
+                          setDinnerOnly((v) => !v);
+                        }}
+                      />
+                    </label>
+                    <label className="fsh-toggle-row">
+                      <span className="fsh-toggle-label">Incluidos en sugerencias</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        className="fsh-switch"
+                        aria-checked={randomIncludedOnly ? "true" : "false"}
+                        aria-label="Incluidos en sugerencias"
+                        onClick={() => setRandomIncludedOnly((v) => !v)}
+                      />
+                    </label>
+                    <p className="fsh-helper-text">Muestra solo los platos que pueden salir al randomizar.</p>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* footer */}
+            <div className="fsh-footer">
+              <button type="button" className="fsh-footer-clear" onClick={() => {
+                setMineOnly(false); setCatalogOnly(false); setDinnerOnly(false); setRandomIncludedOnly(false);
+                setSelectedCatalogPackId(""); setSelectedDishCategoryId(""); setSelectedIngredientCategoryId("");
+              }}>
+                Limpiar
+              </button>
+              <button type="button" className="fsh-footer-apply" onClick={() => setFilterPanelOpen(false)}>
+                Ver {isIngredientsTab ? visibleIngredients.length : visibleDishes.length} resultados
               </button>
             </div>
           </div>

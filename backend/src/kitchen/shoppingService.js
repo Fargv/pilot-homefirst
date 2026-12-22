@@ -4,8 +4,12 @@ import { KitchenDish } from "./models/KitchenDish.js";
 import { KitchenIngredient } from "./models/KitchenIngredient.js";
 import { Category } from "./models/Category.js";
 import { buildScopedFilter } from "./householdScope.js";
-import { combineDayIngredients } from "./utils/ingredients.js";
 import { normalizeIngredientName } from "./utils/normalize.js";
+import {
+  consolidateDayIngredients,
+  getQuantityConsolidationKey,
+  mergeCompatibleQuantities
+} from "./utils/ingredientQuantities.js";
 import { CATALOG_SCOPES } from "./utils/catalogScopes.js";
 import { ensureDefaultCategory } from "./utils/categoryMatching.js";
 import { resolveDishCatalogForHousehold } from "./utils/dishCatalog.js";
@@ -47,17 +51,22 @@ function shouldIncludeSideInShopping(day) {
   return day?.mealType === "dinner" ? false : true;
 }
 
-export async function ensureShoppingList(weekStartDate, effectiveHouseholdId) {
+export async function ensureShoppingList(weekStartDate, effectiveHouseholdId, rebuildId = null) {
+  if (!rebuildId) {
+    const existing = await KitchenShoppingList.findOne(buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate }));
+    if (existing) return existing;
+  }
   return KitchenShoppingList.findOneAndUpdate(
     buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate }),
     {
+      ...(rebuildId ? { $set: { pendingRebuild: rebuildId } } : {}),
       $setOnInsert: {
         weekStart: weekStartDate,
         householdId: effectiveHouseholdId,
         items: []
       }
     },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   );
 }
 
@@ -107,6 +116,93 @@ function filterValidShoppingItems(items = [], context = "unknown") {
   });
 
   return { valid, filteredCount };
+}
+
+function isManualShoppingItem(item) {
+  if (item?.source === "manual") return true;
+  if (item?.source === "plan") return false;
+  return !Array.isArray(item?.fromDishes) || item.fromDishes.length === 0;
+}
+
+function isPlanShoppingItem(item) {
+  return !isManualShoppingItem(item);
+}
+
+export function mergeRebuiltShoppingItems(builtItems, previousItems = [], fallbackCategoryId = null) {
+  const previousPlanMap = new Map(
+    previousItems
+      .filter((item) => isPlanShoppingItem(item))
+      .map((item) => [getQuantityConsolidationKey(item), item])
+  );
+  const rebuiltItems = builtItems.map((item, index) => {
+    const shoppingItem = {
+      ...item,
+      quantity: item.quantity?.amount ?? item.quantity ?? null,
+      unit: item.quantity?.unit || item.unit || null,
+      source: "plan"
+    };
+    const normalizedItem = ensureValidShoppingItemShape(shoppingItem, index, fallbackCategoryId);
+    const key = getQuantityConsolidationKey(normalizedItem);
+    const previous = previousPlanMap.get(key);
+    const nextStatus = previous?.status === "purchased" ? "purchased" : "pending";
+    return {
+      ...normalizedItem,
+      itemId: previous?.itemId || normalizedItem.itemId,
+      categoryId: normalizedItem.categoryId || fallbackCategoryId || null,
+      fromDishes: normalizedItem.fromDishes,
+      sources: normalizedItem.sources,
+      status: nextStatus,
+      purchasedBy: nextStatus === "purchased" ? previous?.purchasedBy || null : null,
+      purchasedAt: nextStatus === "purchased" ? previous?.purchasedAt || null : null,
+      storeId: nextStatus === "purchased" ? previous?.storeId || null : null,
+      purchaseSessionId: nextStatus === "purchased" ? previous?.purchaseSessionId || null : null
+    };
+  });
+
+  const preservedManualItems = previousItems
+    .filter((item) => isManualShoppingItem(item))
+    .map((item, index) => ensureValidShoppingItemShape(item, rebuiltItems.length + index, fallbackCategoryId));
+
+  return [...rebuiltItems, ...preservedManualItems];
+}
+
+export function mergeShoppingIngredientContribution(merged, ingredient, protectedNames = null) {
+  const normalizedCanonical = normalizeIngredientName(ingredient.canonicalName || ingredient.displayName);
+  // Only combine planned contributions. Manual lines and stored purchase
+  // identities are reconciled separately by mergeRebuiltShoppingItems.
+  const key = getQuantityConsolidationKey(normalizedCanonical && !protectedNames?.has(normalizedCanonical)
+    ? { ...ingredient, ingredientId: null, canonicalName: normalizedCanonical }
+    : ingredient);
+  if (!key) return merged;
+
+  const current = merged.get(key) || {
+    ingredientId: ingredient.ingredientId || null,
+    categoryId: null,
+    displayName: ingredient.displayName,
+    canonicalName: normalizedCanonical,
+    quantity: null,
+    unit: null,
+    occurrences: 0,
+    fromDishes: [],
+    sources: []
+  };
+
+  if (!current.ingredientId && ingredient.ingredientId) current.ingredientId = ingredient.ingredientId;
+  current.occurrences += Number(ingredient.occurrences) || 1;
+  if (ingredient.quantity && ingredient.unit) {
+    const nextQuantity = { amount: ingredient.quantity.amount, unit: ingredient.unit };
+    current.quantity = current.quantity
+      ? mergeCompatibleQuantities(current.quantity, nextQuantity)
+      : nextQuantity;
+    current.unit = current.quantity?.unit || ingredient.unit;
+  }
+  current.fromDishes = Array.from(new Set([
+    ...current.fromDishes.map(String),
+    ...(ingredient.sources || []).map((source) => source?.dishId).filter(Boolean).map(String)
+  ]));
+  current.sources.push(...(ingredient.sources || []));
+  merged.set(key, current);
+  return merged;
 }
 
 export async function resolveShoppingItemIngredientData(items, effectiveHouseholdId, options = {}) {
@@ -192,11 +288,14 @@ export async function resolveShoppingItemIngredientData(items, effectiveHousehol
   return { changed, resolvedItems };
 }
 
-async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId) {
+import { restoreMissingDiners } from "./weekPlanService.js";
+
+export async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, previousItems = []) {
   const plan = await KitchenWeekPlan.findOne(
     buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate })
   );
   if (!plan) return [];
+  await restoreMissingDiners(plan, effectiveHouseholdId);
 
   const dishIds = plan.days.flatMap((day) => [day.mainDishId, day.sideDishId]).filter(Boolean);
   const dishes = await resolveDishCatalogForHousehold({
@@ -205,21 +304,52 @@ async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId) {
     ids: dishIds
   });
   const dishMap = new Map(dishes.map((dish) => [dish._id.toString(), dish]));
+  for (const dish of dishes) {
+    if (dish.masterId) dishMap.set(String(dish.masterId), dish);
+  }
 
+  // Keep distinct legacy rows when merging them would lose an existing purchase.
+  const identities = new Map();
+  const protectedNames = new Set();
+  for (const item of previousItems.filter(isPlanShoppingItem)) {
+    const name = normalizeIngredientName(item.canonicalName || item.displayName);
+    const group = identities.get(name) || { ids: new Set(), purchased: false };
+    group.ids.add(String(item.ingredientId || ""));
+    group.purchased ||= item.status === "purchased";
+    identities.set(name, group);
+    if (group.purchased && group.ids.size > 1) protectedNames.add(name);
+  }
+  const merged = aggregatePlanIngredients(plan.days, dishMap, protectedNames);
+  const unresolved = await resolveShoppingItemIngredientData(Array.from(merged.values()), effectiveHouseholdId);
+  return unresolved.resolvedItems;
+}
+
+export function aggregatePlanIngredients(days, dishMap, protectedNames = new Set()) {
   const merged = new Map();
-  for (const day of plan.days) {
-    if (day?.isLeftovers) {
+  for (const day of days) {
+    if (day?.isLeftovers || (day.attendanceEdited && !day.attendeeIds?.length && !day.extraGuests)) {
       continue;
     }
     const main = day.mainDishId ? dishMap.get(day.mainDishId.toString()) : null;
     const side = day.sideDishId ? dishMap.get(day.sideDishId.toString()) : null;
-    const ingredients = combineDayIngredients({
+    const ingredients = consolidateDayIngredients({
       mainDish: main,
       sideDish: side,
+      day,
       overrides: day.ingredientOverrides,
       baseExclusions: day.baseIngredientExclusions,
       includeMain: shouldIncludeMainInShopping(day),
-      includeSide: shouldIncludeSideInShopping(day)
+      includeSide: shouldIncludeSideInShopping(day),
+      sourceContext: {
+        date: day?.date || null,
+        day: (() => {
+          const date = day?.date ? new Date(day.date) : null;
+          return date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+        })(),
+        mealType: day?.mealType || null,
+        mainDishId: day?.mainDishId || null,
+        sideDishId: day?.sideDishId || null
+      }
     });
     if (process.env.NODE_ENV !== "production") {
       const baseDishIngredients = [
@@ -245,70 +375,40 @@ async function buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId) {
     }
 
     for (const ingredient of ingredients) {
-      const normalizedCanonical = normalizeIngredientName(ingredient.canonicalName || ingredient.displayName);
-      const key = ingredient.ingredientId ? String(ingredient.ingredientId) : normalizedCanonical;
-      if (!key) continue;
-      const current = merged.get(key) || {
-        ingredientId: ingredient.ingredientId || null,
-        categoryId: null,
-        displayName: ingredient.displayName,
-        canonicalName: normalizedCanonical,
-        quantity: null,
-        unit: null,
-        occurrences: 0,
-        fromDishes: []
-      };
-
-      current.occurrences += 1;
-      const dayDishIds = [day.mainDishId, day.sideDishId].filter(Boolean).map(String);
-      current.fromDishes = Array.from(new Set([...current.fromDishes.map(String), ...dayDishIds]));
-      merged.set(key, current);
+      mergeShoppingIngredientContribution(merged, ingredient, protectedNames);
     }
   }
 
-  const unresolved = await resolveShoppingItemIngredientData(Array.from(merged.values()), effectiveHouseholdId);
-  return unresolved.resolvedItems;
+  return merged;
 }
 
 export async function rebuildShoppingList(weekStartDate, effectiveHouseholdId) {
-  const fallbackCategory = await ensureDefaultCategory({ Category, householdId: effectiveHouseholdId });
-  const list = await ensureShoppingList(weekStartDate, effectiveHouseholdId);
-  const builtItems = await buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId);
-  const resolvedBuiltItems = await resolveShoppingItemIngredientData(builtItems, effectiveHouseholdId, {
-    fallbackCategoryId: fallbackCategory?._id || null
-  });
-
-  const previousMap = new Map(list.items.map((item) => [item.ingredientId ? String(item.ingredientId) : item.canonicalName, item]));
-  const rebuiltItems = resolvedBuiltItems.resolvedItems.map((item, index) => {
-    const normalizedItem = ensureValidShoppingItemShape(item, index, fallbackCategory?._id || null);
-    const previous = previousMap.get(item.ingredientId ? String(item.ingredientId) : item.canonicalName);
-    const nextStatus = previous?.status === "purchased" ? "purchased" : "pending";
-    return {
-      ...normalizedItem,
-      categoryId: normalizedItem.categoryId || fallbackCategory?._id || null,
-      fromDishes: normalizedItem.fromDishes,
-      status: nextStatus,
-      purchasedBy: nextStatus === "purchased" ? previous?.purchasedBy || null : null,
-      purchasedAt: nextStatus === "purchased" ? previous?.purchasedAt || null : null,
-      storeId: nextStatus === "purchased" ? previous?.storeId || null : null,
-      purchaseSessionId: nextStatus === "purchased" ? previous?.purchaseSessionId || null : null
-    };
-  });
-
-  const { valid } = filterValidShoppingItems(rebuiltItems, "rebuildShoppingList");
-  const updatedList = await KitchenShoppingList.findOneAndUpdate(
-    buildScopedFilter(effectiveHouseholdId, { weekStart: weekStartDate }),
-    {
-      $set: { items: valid },
-      $setOnInsert: {
-        weekStart: weekStartDate,
-        householdId: effectiveHouseholdId
-      }
-    },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
-  );
-
-  return updatedList || list;
+  // Claim the rebuild before doing any work. The marker survives process failure.
+  const ticket = new mongoose.Types.ObjectId();
+  let list = await ensureShoppingList(weekStartDate, effectiveHouseholdId, ticket);
+  const fallback = await ensureDefaultCategory({ Category, householdId: effectiveHouseholdId });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const previous = list.items.map(row => row.toObject());
+    const built = await buildAggregatedFromWeek(weekStartDate, effectiveHouseholdId, previous);
+    const resolved = await resolveShoppingItemIngredientData(built, effectiveHouseholdId, {
+      fallbackCategoryId: fallback?._id || null
+    });
+    const merged = mergeRebuiltShoppingItems(resolved.resolvedItems, previous, fallback?._id || null);
+    const { valid } = filterValidShoppingItems(merged, "rebuildShoppingList");
+    const updated = await KitchenShoppingList.findOneAndUpdate(
+      { _id: list._id, householdId: effectiveHouseholdId, pendingRebuild: ticket,
+        __v: list.__v ?? null, updatedAt: list.updatedAt },
+      { $set: { items: valid }, $unset: { pendingRebuild: 1 }, $inc: { __v: 1 } },
+      { returnDocument: "after" }
+    );
+    if (updated) return updated;
+    // Another shopper may have changed quantities or bought something in the meantime.
+    list = await KitchenShoppingList.findOne({ _id: list._id, householdId: effectiveHouseholdId });
+    if (!list) break;
+    if (!list.pendingRebuild) return list;
+    if (!ticket.equals(list.pendingRebuild)) break;
+  }
+  throw new Error("La lista cambió durante la actualización. Vuelve a intentarlo.");
 }
 
 export async function repairShoppingListItems(list, effectiveHouseholdId, options = {}) {
@@ -325,14 +425,20 @@ export async function repairShoppingListItems(list, effectiveHouseholdId, option
   const { valid, filteredCount } = filterValidShoppingItems(normalizedItems, options.context || "repairShoppingListItems");
 
   const changedByCount = valid.length !== (list.items || []).length;
-  const changed = resolved.changed || filteredCount > 0 || changedByCount;
+  const generatedIds = list.items.some(item => item.$isDefault?.("itemId"));
+  const changed = generatedIds || resolved.changed || filteredCount > 0 || changedByCount;
   if (changed) {
-    await KitchenShoppingList.findOneAndUpdate(
-      buildScopedFilter(effectiveHouseholdId, { weekStart: list.weekStart }),
-      { $set: { items: valid } },
-      { new: true }
-    );
+    // Mongoose passes $where directly to MongoDB, without casting string IDs.
+    if (String(list.householdId) !== String(effectiveHouseholdId)) throw new Error("Hogar incorrecto");
+    const previousFilter = list.$where;
+    list.$where = { ...previousFilter, updatedAt: list.updatedAt, householdId: list.householdId };
     list.items = valid;
+    list.increment();
+    try {
+      await list.save();
+    } finally {
+      list.$where = previousFilter;
+    }
   }
 
   return { changed, filteredCount };

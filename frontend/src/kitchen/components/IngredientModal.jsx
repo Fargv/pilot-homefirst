@@ -1,3 +1,4 @@
+import ActionButton from "./ui/Button.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api.js";
 import SearchableSelect from "./ui/SearchableSelect.jsx";
@@ -13,6 +14,7 @@ export default function IngredientModal({
   categories = [],
   onCategoryCreated,
   initialIngredient = null,
+  initialName = "",
   scope = undefined
 }) {
   const [form, setForm] = useState(EMPTY_FORM);
@@ -44,9 +46,14 @@ export default function IngredientModal({
         active: typeof initialIngredient.active === "boolean" ? initialIngredient.active : true
       });
     } else {
-      setForm(EMPTY_FORM);
+      const name = String(initialName || "").trim();
+      setForm({
+        ...EMPTY_FORM,
+        name,
+        canonicalName: name ? normalizeIngredientName(name) : ""
+      });
     }
-  }, [initialIngredient, isOpen]);
+  }, [initialIngredient, initialName, isOpen]);
 
   const categoryOptions = useMemo(
     () => categories.map((c) => {
@@ -224,10 +231,10 @@ export default function IngredientModal({
           {error ? <div className="kitchen-alert error">{error}</div> : null}
 
           <div className="kitchen-modal-actions">
-            <button className="kitchen-button" type="submit" disabled={saving}>
+            <ActionButton keepLayout variant="primary" loading={saving} className="kitchen-button" type="submit" disabled={saving}>
               {saving ? "Guardando..." : "Guardar"}
-            </button>
-            <button className="kitchen-button ghost" type="button" onClick={closeModal}>Cancelar</button>
+            </ActionButton>
+            <ActionButton keepLayout variant="secondary" className="kitchen-button ghost" type="button" onClick={closeModal}>Cancelar</ActionButton>
           </div>
         </form>
 
@@ -287,10 +294,10 @@ export default function IngredientModal({
                 </div>
               </div>
               <div className="kitchen-context-modal-actions">
-                <button className="kitchen-button" type="button" onClick={handleCreateCategory} disabled={creatingCategory}>
+                <ActionButton keepLayout variant="primary" className="kitchen-button" type="button" onClick={handleCreateCategory} disabled={creatingCategory}>
                   {creatingCategory ? "Guardando..." : "Guardar sección"}
-                </button>
-                <button className="kitchen-button secondary" type="button" onClick={() => setShowCategoryModal(false)}>Cancelar</button>
+                </ActionButton>
+                <ActionButton keepLayout variant="secondary" className="kitchen-button secondary" type="button" onClick={() => setShowCategoryModal(false)}>Cancelar</ActionButton>
               </div>
             </div>
           </div>

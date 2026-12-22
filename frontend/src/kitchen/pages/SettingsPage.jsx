@@ -1,6 +1,7 @@
+import ActionButton from "../components/ui/Button.jsx";
+import ConfirmHold from "../components/HoldConfirm.jsx";
 ﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTheme } from "../../context/ThemeContext.jsx";
-import { APP_THEMES, DEFAULT_THEME_ID } from "../../context/appThemes.js";
+import MenuChoices from "../components/MenuChoices.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import KitchenLayout from "../Layout.jsx";
 import { useAuth } from "../auth";
@@ -10,6 +11,7 @@ import { createSyncedApi, fetchCached, membersQuery, userQuery } from "../queryC
 // Settings mutations touch household/user data consumed across the app
 const apiSync = createSyncedApi([["user"], ["planning"], ["shopping"], ["kitchen", "dishes"]]);
 import ModalSheet from "../components/ui/ModalSheet.jsx";
+import { useNarrowHeader } from "../components/PageHeader.jsx";
 import SettingsSharePanel from "../components/SettingsSharePanel.jsx";
 import PushNotificationsPanel from "../components/PushNotificationsPanel.jsx";
 import { PwaInstallSettingsBlock } from "../components/PwaInstallPrompt.jsx";
@@ -21,7 +23,6 @@ import {
   canUseDietRandomization,
   canUseDinnersFeature,
   countLicenseUsage,
-  isProLikeHousehold,
   isNonUserDinerLimitReachedError,
   isUnlimitedLicenseLimit,
   isUserLimitReachedError
@@ -29,8 +30,12 @@ import {
 import { getColorPalette, getUserColorById, getUserColorPreference, setUserColorPreference } from "../utils/userColors.js";
 import { getUserInitialsPreference, setUserInitialsPreference } from "../utils/userInitials.js";
 import { ProBadge } from "../components/ui/ProBadge.jsx";
+import { useSubscriptionsEnabled } from "../monetization.jsx";
 import { useOnboarding } from "../contexts/OnboardingContext.jsx";
+import { emitOnboardingEvent, ONBOARDING_EVENTS } from "../components/tour/guidedOnboardingEvents.js";
 import { useWeeklyChallenge } from "../contexts/WeeklyChallengeContext.jsx";
+import { requestOpenOnboardingPanel } from "../components/tour/guidedOnboardingEvents.js";
+import WeeklyChallengeCard from "../components/weekly/WeeklyChallengeCard.jsx";
 import { IngredientSearchAdd } from "../components/BasicsPopup.jsx";
 import PageHeader from "../components/PageHeader.jsx";
 import { SettingsPageSkeleton } from "../components/ScreenSkeletons.jsx";
@@ -64,32 +69,32 @@ function SaveStatusChip({ status }) {
 }
 
 function roleLabel(user, isOwner, householdName) {
-  const safeHousehold = householdName || "Mi household";
-  if (user?.globalRole === "diod") return `DIOD - ${safeHousehold}`;
-  if (isOwner) return `Household Owner/Admin - ${safeHousehold}`;
-  return `Regular User - ${safeHousehold}`;
+  const safeHousehold = householdName || "Mi hogar";
+  if (user?.globalRole === "diod") return `Administración · ${safeHousehold}`;
+  if (isOwner) return `Responsable · ${safeHousehold}`;
+  return `Miembro · ${safeHousehold}`;
 }
 
 function memberRoleLabel(member) {
   if (member?.isPlaceholder) return "COMENSAL";
   const role = String(member?.role || "").toLowerCase();
-  if (role === "owner" || role === "admin") return "OWNER";
-  return "USER";
+  if (role === "owner" || role === "admin") return "Responsable";
+  return "MIEMBRO";
 }
 
 const CATEGORY_COLORS = [
   { colorBg: "#E8F1FF", colorText: "#1D4ED8" },
-  { colorBg: "#FDECEC", colorText: "#B42318" },
-  { colorBg: "#EAFBF1", colorText: "#067647" },
-  { colorBg: "#FFF4E5", colorText: "#B54708" },
-  { colorBg: "#F2EDFF", colorText: "#5B3CC4" },
-  { colorBg: "#E6FAFA", colorText: "#0E7490" },
-  { colorBg: "#FFF0F7", colorText: "#BE185D" },
   { colorBg: "#EEF2F6", colorText: "#344054" },
-  { colorBg: "#ECFCCB", colorText: "#3F6212" },
-  { colorBg: "#FCE7F3", colorText: "#9D174D" },
-  { colorBg: "#E0F2FE", colorText: "#075985" },
-  { colorBg: "#FFEDD5", colorText: "#9A3412" }
+  { colorBg: "#EAF0FB", colorText: "#2457D6" },
+  { colorBg: "#F4F5F7", colorText: "#5F6470" },
+  { colorBg: "#E3E9F5", colorText: "#1944B5" },
+  { colorBg: "#F0F2F5", colorText: "#20242C" },
+  { colorBg: "#E8EDF7", colorText: "#2457D6" },
+  { colorBg: "#EEF2F6", colorText: "#344054" },
+  { colorBg: "#EAF0FB", colorText: "#1944B5" },
+  { colorBg: "#F4F5F7", colorText: "#5F6470" },
+  { colorBg: "#E8F1FF", colorText: "#1D4ED8" },
+  { colorBg: "#EEF2F6", colorText: "#344054" }
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -190,22 +195,40 @@ function clampAvoidRepeatWeeks(value) {
 
 function formatLicenseLimit(limit, singularLabel, pluralLabel) {
   if (isUnlimitedLicenseLimit(limit)) {
-    return `Unlimited ${pluralLabel}`;
+    return `${pluralLabel} sin límite`;
   }
   const safeLimit = Number(limit || 0);
-  return `Up to ${safeLimit} ${safeLimit === 1 ? singularLabel : pluralLabel}`;
+  return `Hasta ${safeLimit} ${safeLimit === 1 ? singularLabel : pluralLabel}`;
 }
 
 export default function SettingsPage() {
+  const narrowHeader = useNarrowHeader();
   const navigate = useNavigate();
   const { activeWeek } = useActiveWeek();
   const { user, setUser, refreshUser, logout } = useAuth();
-  const { themeId, setTheme, syncThemeFromUser } = useTheme();
-  const { notify: notifyOnboarding } = useOnboarding();
+  const subscriptionsEnabled = useSubscriptionsEnabled();
+  const { state: onboardingState, notify: notifyOnboarding } = useOnboarding();
   const { notify: notifyWeekly } = useWeeklyChallenge();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { notifyOnboarding("visit_settings"); }, []);
+  useEffect(() => {
+    notifyOnboarding("visit_settings");
+    emitOnboardingEvent(ONBOARDING_EVENTS.SETTINGS_OPENED);
+  }, []);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [settingsQuery, setSettingsQuery] = useState("");
+  const settingsHubRef = useRef(null);
+
+  useEffect(() => {
+    const root = settingsHubRef.current;
+    if (!root) return;
+    const query = settingsQuery.trim().toLocaleLowerCase("es");
+    root.querySelectorAll(".settings-nav-row").forEach(row => {
+      row.hidden = Boolean(query) && !row.textContent.toLocaleLowerCase("es").includes(query);
+    });
+    root.querySelectorAll(".settings-section").forEach(section => {
+      section.hidden = Boolean(query) && !section.querySelector(".settings-nav-row:not([hidden])");
+    });
+  }, [settingsQuery]);
 
   const palette = getColorPalette();
   const [members, setMembers] = useState([]);
@@ -216,7 +239,8 @@ export default function SettingsPage() {
   const [householdNameDraft, setHouseholdNameDraft] = useState("");
   const [householdNameEditing, setHouseholdNameEditing] = useState(false);
   const [dinnersEnabled, setDinnersEnabled] = useState(false);
-  const [dinnersIncludeInShopping, setDinnersIncludeInShopping] = useState(false);
+  const [weekendsEnabledByDefault, setWeekendsEnabledByDefault] = useState(false);
+  const [ingredientPolicy, setIngredientPolicy] = useState("ask");
   const [avoidRepeatsEnabled, setAvoidRepeatsEnabled] = useState(false);
   const [avoidRepeatsWeeks, setAvoidRepeatsWeeks] = useState(1);
   const [monthlyBudget, setMonthlyBudget] = useState("");
@@ -246,8 +270,6 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [themeFeedback, setThemeFeedback] = useState("");
-  const [themeSavingId, setThemeSavingId] = useState("");
   const [displayName, setDisplayName] = useState(user?.displayName || "");
   const [profileInitials, setProfileInitials] = useState(user?.initials || getUserInitialsPreference(user?.id) || initialsFromName(user?.displayName || ""));
   const [selectedColorId, setSelectedColorId] = useState(user?.colorId || getUserColorPreference(user?.id) || "lavender");
@@ -350,9 +372,14 @@ export default function SettingsPage() {
   const canAccessShare = isOwner || isDiod;
   const canManageDeleted = isDiod || isOwner;
 
-  const activePanel = ((searchParams.get("section") || "").toLowerCase() === "household-invitations"
+  const activePanel = searchParams.get("seccion")==="miembros" ? "household-members" : ((searchParams.get("section") || "").toLowerCase() === "household-invitations"
     ? "share"
     : (searchParams.get("section") || "").toLowerCase());
+  useEffect(() => {
+    if (subscriptionsEnabled === false && activePanel === "plan") {
+      navigate("/kitchen/configuracion", { replace: true });
+    }
+  }, [activePanel, navigate, subscriptionsEnabled]);
   const isHub = !activePanel;
   const userInitials = (user?.initials || getUserInitialsPreference(user?.id) || initialsFromName(user?.displayName || "")).slice(0, 3);
   const selectedColor = useMemo(
@@ -364,20 +391,20 @@ export default function SettingsPage() {
       subscriptionPlan,
       planSource: householdPlanSource || user?.planSource,
       betaProActive: householdBetaProActive || user?.betaProActive,
-      betaPro: user?.betaPro
+      betaPro: user?.betaPro,
+      subscriptionsEnabled
     }),
-    [subscriptionPlan, householdPlanSource, householdBetaProActive, user?.planSource, user?.betaProActive, user?.betaPro]
+    [subscriptionPlan, householdPlanSource, householdBetaProActive, user?.planSource, user?.betaProActive, user?.betaPro, subscriptionsEnabled]
   );
   const budgetFeatureEnabled = canUseBudgetFeature(subscriptionAccess);
   const basicsFeatureEnabled = canUseBasicsFeature(subscriptionAccess);
   const canUseDinners = canUseDinnersFeature(subscriptionAccess);
-  const canSelectPremiumThemes = isProLikeHousehold(subscriptionAccess);
   const licenseActionLabel = subscriptionPlan === "premium" ? "Change Subscription" : "Upgrade License";
   const isPaidPlan = ["pro", "premium"].includes(String(subscriptionPlan || "").toLowerCase());
   const memberUsage = useMemo(() => countLicenseUsage(members), [members]);
   const licenseState = useMemo(
-    () => buildLicenseState(subscriptionPlan, memberUsage),
-    [memberUsage, subscriptionPlan]
+    () => buildLicenseState(subscriptionPlan, memberUsage, subscriptionsEnabled),
+    [memberUsage, subscriptionPlan, subscriptionsEnabled]
   );
   const canAddMoreUsers = licenseState.capabilities.canAddUser;
   const canAddMoreNonUserDiners = licenseState.capabilities.canAddNonUserDiner;
@@ -464,7 +491,7 @@ export default function SettingsPage() {
       navigate("/kitchen/configuracion");
       return;
     }
-    navigate(`/kitchen/configuracion?section=${panel}`);
+    navigate(panel === "household-members" ? "/kitchen/configuracion?seccion=miembros" : `/kitchen/configuracion?section=${panel}`);
   };
 
   const openBudgetPanel = () => {
@@ -552,7 +579,7 @@ export default function SettingsPage() {
     const preview = deleteProfileModal.preview;
     if (!preview) return false;
     if (preview.mustTransferOwner && !deleteProfileModal.promoteUserId) return false;
-    if (preview.willDeleteHousehold && deleteProfileModal.confirmDeleteHousehold !== true) return false;
+    if (deleteProfileModal.confirmDeleteHousehold !== true) return false;
     return true;
   }, [deleteProfileModal]);
 
@@ -563,11 +590,15 @@ export default function SettingsPage() {
   }, [convertModal]);
 
   const loadData = async () => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
       const householdSummaryRequest = (!isDiod || user?.activeHouseholdId)
-        ? fetchCached(userQuery(user?.id))
+        ? fetchCached(userQuery(user?.id, user))
         : Promise.resolve({ household: { name: "", inviteCode: "" } });
       const requests = [
         apiRequest("/api/categories?includeInactive=true"),
@@ -575,7 +606,7 @@ export default function SettingsPage() {
         householdSummaryRequest
       ];
       if (!isDiod || user?.activeHouseholdId) {
-        requests.push(fetchCached(membersQuery()));
+        requests.push(fetchCached(membersQuery(user)));
       } else {
         requests.push(Promise.resolve({ users: [] }));
       }
@@ -587,13 +618,32 @@ export default function SettingsPage() {
         requests.push(Promise.resolve({ inviteCode: "" }));
       }
 
-      const [categoryData, dishCategoryData, householdData, memberData, invitationData, codeData] = await Promise.all(requests);
+      const results = await Promise.allSettled(requests);
+      const loadWarnings = [];
+      const readResult = (index, fallback, label) => {
+        const result = results[index];
+        if (result?.status === "fulfilled") return result.value || fallback;
+        loadWarnings.push(result?.reason?.message || label);
+        return fallback;
+      };
+      const categoryData = readResult(0, { categories: [] }, "No se pudieron cargar las categorias.");
+      const dishCategoryData = readResult(1, { categories: [] }, "No se pudieron cargar las categorias de platos.");
+      const householdData = readResult(2, { household: null }, "No se pudo cargar el resumen del hogar.");
+      const memberData = readResult(3, { users: [] }, "No se pudieron cargar los miembros.");
+      const invitationData = readResult(4, { invitations: [] }, "No se pudieron cargar las invitaciones.");
+      const codeData = readResult(5, { inviteCode: "" }, "No se pudo cargar el codigo de invitacion.");
+      if (loadWarnings.length > 0 && import.meta.env.DEV) {
+        console.warn("[settings][dev] Settings loaded with partial API data", {
+          warnings: loadWarnings
+        });
+      }
       setCategories(categoryData.categories || []);
       setDishCategories(dishCategoryData.categories || []);
       setHouseholdName(householdData?.household?.name || "");
       setHouseholdNameDraft(householdData?.household?.name || "");
       setDinnersEnabled(Boolean(householdData?.household?.dinnersEnabled));
-      setDinnersIncludeInShopping(Boolean(householdData?.household?.dinnersIncludeInShopping));
+      setWeekendsEnabledByDefault(Boolean(householdData?.household?.weekendsEnabledByDefault));
+      setIngredientPolicy(householdData?.household?.dinnersIncludeInShopping ? "always" : householdData?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setAvoidRepeatsEnabled(Boolean(householdData?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(householdData?.household?.avoidRepeatsWeeks));
       setMonthlyBudget(householdData?.household?.monthlyBudget === null || householdData?.household?.monthlyBudget === undefined ? "" : String(householdData.household.monthlyBudget));
@@ -626,6 +676,9 @@ export default function SettingsPage() {
         dinnerActive: user?.dinnerActive !== false,
         dinnerCanCook: user?.dinnerCanCook !== false
       });
+      if (loadWarnings.length > 0) {
+        setError("Algunos datos de configuración no se pudieron cargar. Puedes seguir usando perfil y cerrar sesión.");
+      }
     } catch (err) {
       setError(err.message || "No se pudo cargar configuracion.");
     } finally {
@@ -635,7 +688,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     void loadData();
-  }, [isDiod, canManageHousehold, user?.activeHouseholdId]);
+  }, [isDiod, canManageHousehold, user?.activeHouseholdId, user?.id]);
 
   useEffect(() => {
     if (!canManageHousehold) return;
@@ -652,12 +705,6 @@ export default function SettingsPage() {
     const timer = setTimeout(() => setCopiedField(""), 700);
     return () => clearTimeout(timer);
   }, [copiedField]);
-
-  useEffect(() => {
-    if (!themeFeedback) return;
-    const timer = setTimeout(() => setThemeFeedback(""), 3000);
-    return () => clearTimeout(timer);
-  }, [themeFeedback]);
 
   const loadDeletedItems = async () => {
     if (!canManageDeleted) return;
@@ -811,48 +858,9 @@ export default function SettingsPage() {
       });
       setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
       setPasswordModalOpen(false);
-      updateSuccess("Contrasena actualizada.");
+      updateSuccess("Contraseña actualizada.");
     } catch (err) {
       setError(err.message || "No se pudo cambiar la contrasena.");
-    }
-  };
-
-  const applyAppTheme = async (nextThemeId) => {
-    if (themeSavingId) return;
-    const selectedTheme = APP_THEMES.find((item) => item.id === nextThemeId) || APP_THEMES[0];
-    const requiresPro = !selectedTheme.availableForPlans.includes("basic");
-    if (requiresPro && !canSelectPremiumThemes) {
-      setThemeFeedback("Disponible en Pro");
-      setError("");
-      return;
-    }
-    if (nextThemeId === themeId) {
-      setThemeFeedback("Tema aplicado");
-      return;
-    }
-
-    const previousThemeId = themeId || DEFAULT_THEME_ID;
-    setThemeSavingId(nextThemeId);
-    setThemeFeedback("");
-    setTheme(nextThemeId);
-    try {
-      const data = await apiSync("/api/kitchen/users/me", {
-        method: "PATCH",
-        body: JSON.stringify({ themeId: nextThemeId })
-      });
-      if (data?.user) {
-        setUser((prev) => ({ ...prev, ...data.user }));
-        syncThemeFromUser(data.user.themeId, { canUsePremiumThemes: canSelectPremiumThemes });
-      }
-      setThemeFeedback("Tema aplicado");
-      await refreshUser();
-    } catch (err) {
-      setTheme(previousThemeId);
-      syncThemeFromUser(previousThemeId, { canUsePremiumThemes: canSelectPremiumThemes });
-      setThemeFeedback("No se pudo guardar el tema");
-      setError(err.message || "No se pudo guardar el tema");
-    } finally {
-      setThemeSavingId("");
     }
   };
 
@@ -879,7 +887,7 @@ export default function SettingsPage() {
       await refreshUser();
     } catch (err) {
       setSaveStatus("household-name", "error");
-      setError(err.message || "No se pudo actualizar el household.");
+      setError(err.message || "No se pudo actualizar el hogar.");
     }
   };
 
@@ -891,9 +899,7 @@ export default function SettingsPage() {
     const nextDinnersEnabled = Object.prototype.hasOwnProperty.call(nextValues, "dinnersEnabled")
       ? Boolean(nextValues.dinnersEnabled)
       : Boolean(dinnersEnabled);
-    const nextDinnersIncludeInShopping = Object.prototype.hasOwnProperty.call(nextValues, "dinnersIncludeInShopping")
-      ? Boolean(nextValues.dinnersIncludeInShopping)
-      : Boolean(dinnersIncludeInShopping);
+
     const nextWeeks = clampAvoidRepeatWeeks(
       Object.prototype.hasOwnProperty.call(nextValues, "avoidRepeatsWeeks")
         ? nextValues.avoidRepeatsWeeks
@@ -924,7 +930,7 @@ export default function SettingsPage() {
     const payloadString = JSON.stringify({
       avoidRepeatsEnabled: nextEnabled,
       dinnersEnabled: nextDinnersEnabled,
-      ...(canUseDinners ? { dinnersIncludeInShopping: nextDinnersIncludeInShopping } : {}),
+      ...(nextValues.ingredientPolicy ? { ingredientPolicy: nextValues.ingredientPolicy } : {}),
       avoidRepeatsWeeks: Number(nextWeeks),
       ...(budgetFeatureEnabled
         ? {
@@ -947,7 +953,7 @@ export default function SettingsPage() {
     // the optimistic toggle/input instead of leaving stale state
     const revertSnapshot = {
       dinnersEnabled,
-      dinnersIncludeInShopping,
+      ingredientPolicy,
       avoidRepeatsEnabled,
       avoidRepeatsWeeks,
       monthlyBudget,
@@ -964,7 +970,8 @@ export default function SettingsPage() {
         body: payloadString
       });
       setDinnersEnabled(Boolean(data?.household?.dinnersEnabled));
-      setDinnersIncludeInShopping(Boolean(data?.household?.dinnersIncludeInShopping));
+      setWeekendsEnabledByDefault(Boolean(data?.household?.weekendsEnabledByDefault));
+      setIngredientPolicy(data?.household?.dinnersIncludeInShopping ? "always" : data?.household?.ingredientPolicy === "never" ? "never" : "ask");
       setAvoidRepeatsEnabled(Boolean(data?.household?.avoidRepeatsEnabled));
       setAvoidRepeatsWeeks(clampAvoidRepeatWeeks(data?.household?.avoidRepeatsWeeks));
       setMonthlyBudget(data?.household?.monthlyBudget === null || data?.household?.monthlyBudget === undefined ? "" : String(data.household.monthlyBudget));
@@ -984,7 +991,7 @@ export default function SettingsPage() {
       setSaveStatus(statusKey, "saved");
     } catch (err) {
       setDinnersEnabled(revertSnapshot.dinnersEnabled);
-      setDinnersIncludeInShopping(revertSnapshot.dinnersIncludeInShopping);
+      setIngredientPolicy(revertSnapshot.ingredientPolicy);
       setAvoidRepeatsEnabled(revertSnapshot.avoidRepeatsEnabled);
       setAvoidRepeatsWeeks(revertSnapshot.avoidRepeatsWeeks);
       setMonthlyBudget(revertSnapshot.monthlyBudget);
@@ -992,7 +999,26 @@ export default function SettingsPage() {
       setDietFilterEnabled(revertSnapshot.dietFilterEnabled);
       setDietDefaultPackIds(revertSnapshot.dietDefaultPackIds);
       setSaveStatus(statusKey, "error");
-      setError(err.message || "No se pudieron guardar las preferencias del household.");
+      setError(err.message || "No se pudieron guardar las preferencias del hogar.");
+    } finally {
+      setHouseholdPrefsSaving(false);
+    }
+  };
+
+  const saveWeekendPreference = async enabled => {
+    if (!canManageHousehold || householdPrefsSaving) return;
+    setHouseholdPrefsSaving(true);
+    setSaveStatus("weekends", "saving");
+    try {
+      const data = await apiSync("/api/kitchen/household/preferences", {
+        method: "PATCH",
+        body: JSON.stringify({ weekendsEnabledByDefault: enabled })
+      });
+      setWeekendsEnabledByDefault(Boolean(data?.household?.weekendsEnabledByDefault));
+      setSaveStatus("weekends", "saved");
+    } catch (error) {
+      setSaveStatus("weekends", "error");
+      setError(error.message || "No se pudo guardar la preferencia del fin de semana.");
     } finally {
       setHouseholdPrefsSaving(false);
     }
@@ -1033,11 +1059,8 @@ export default function SettingsPage() {
         method: "DELETE",
         body: JSON.stringify(body)
       });
-      if (data?.clerkDeletionWarning) {
-        console.warn("[clerk] Profile deleted in Mongo but Clerk cleanup needs attention", data);
-      }
       logout();
-      navigate(data?.clerkDeletionWarning ? `/login?deleted=1&warning=${encodeURIComponent(data.clerkDeletionWarning)}` : "/login?deleted=1", { replace: true });
+      navigate(data?.clerkDeletionWarning ? "/login?deleted=1&warning=1" : "/login?deleted=1", { replace: true });
     } catch (err) {
       setError(err.message || "No se pudo eliminar el perfil.");
     }
@@ -1143,7 +1166,7 @@ export default function SettingsPage() {
     setConfirmModal({
       open: true,
       title: "Eliminar usuario",
-      message: `Seguro que quieres eliminar a ${member.displayName} del household?`,
+      message: `¿Quieres quitar a ${member.displayName} del hogar?`,
       dangerLabel: "Eliminar",
       onConfirm: async () => {
         const data = await apiSync(`/api/kitchen/users/members/${member.id}`, { method: "DELETE" });
@@ -1304,8 +1327,8 @@ export default function SettingsPage() {
   const removeCategory = async (kind, category) => {
     setConfirmModal({
       open: true,
-      title: "Eliminar categoria",
-      message: `Se eliminara la categoria "${category.name}".`,
+      title: "Eliminar categoría",
+      message: `Se eliminará la categoría "${category.name}".`,
       dangerLabel: "Eliminar",
       onConfirm: async () => {
         const endpoint = kind === "dish"
@@ -1352,7 +1375,16 @@ export default function SettingsPage() {
         </button>
         <h2 className="settings-panel-title">Tu perfil</h2>
         <p className="settings-panel-sub">Identidad visual y disponibilidad de cocinero</p>
+        {onboardingState ? (
+          <p className="settings-profile-progress" role="status">
+            Guía de inicio · {onboardingState.status === "completed" || onboardingState.status === "disabled" ? "completada" : "en curso"}
+          </p>
+        ) : null}
+        {onboardingState && !["completed", "disabled"].includes(onboardingState.status) ? (
+          <button type="button" className="shopping-review-link" onClick={requestOpenOnboardingPanel}>Ver retos de inicio</button>
+        ) : null}
       </div>
+      <WeeklyChallengeCard />
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>Información personal</p>
         <div className="settings-inline-heading">
@@ -1439,7 +1471,7 @@ export default function SettingsPage() {
               <span className="kitchen-toggle-track" />
             </label>
           </div>
-          <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al randomizar.</p>
+          <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al sugerir platos.</p>
         </label>
         {/* Dinner preferences — only visible when household plan supports dinners AND dinners are enabled */}
         {canUseDinners && dinnersEnabled ? (
@@ -1482,12 +1514,12 @@ export default function SettingsPage() {
       </div>
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>Seguridad</p>
-        <button type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(true)}>Cambiar contraseña</button>
+        <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(true)}>Cambiar contraseña</ActionButton>
       </div>
       <div className="settings-block danger">
         <p className="settings-section-label" style={{ marginBottom: 8, color: "var(--danger-text)" }}>Zona de peligro</p>
-        <p className="settings-danger-text">Esta accion puede eliminar tu cuenta o todo el household si eres el ultimo owner.</p>
-        <button type="button" className="kitchen-button secondary danger" onClick={openDeleteProfileFlow}>Eliminar mi perfil</button>
+        <p className="settings-danger-text">Si eres la única persona con acceso, se eliminará también el hogar y sus datos.</p>
+        <ActionButton keepLayout variant="destructive" type="button" className="kitchen-button secondary danger" onClick={openDeleteProfileFlow}>Eliminar mi perfil</ActionButton>
       </div>
       {profileEditingMain && profileDirty ? (
         <div className="settings-savebar" role="region" aria-label="Cambios sin guardar">
@@ -1513,63 +1545,10 @@ export default function SettingsPage() {
           Volver
         </button>
         <h2 className="settings-panel-title">Preferencias</h2>
-        <p className="settings-panel-sub">Apariencia, notificaciones y más</p>
+        <p className="settings-panel-sub">Notificaciones, instalación y preferencias del hogar</p>
       </div>
 
-      {/* App */}
-      <div className="settings-block">
-        <p className="settings-section-label" style={{ marginBottom: 12 }}>App</p>
-        <div className="settings-coming-row"><span>Idioma</span><span className="kitchen-pill">Próximamente</span></div>
-        <div className="settings-theme-control">
-          <div className="settings-theme-heading">
-            <span>Apariencia</span>
-            {themeFeedback ? (
-              <span className={`settings-theme-feedback${themeFeedback === "No se pudo guardar el tema" ? " is-error" : ""}`} role="status">
-                {themeFeedback}
-              </span>
-            ) : null}
-          </div>
-          <div className="settings-theme-grid" role="radiogroup" aria-label="Tema de la app">
-            {APP_THEMES.map((appTheme) => {
-              const selected = themeId === appTheme.id;
-              const locked = !appTheme.availableForPlans.includes("basic") && !canSelectPremiumThemes;
-              return (
-                <button
-                  key={appTheme.id}
-                  type="button"
-                  className={`settings-theme-card${selected ? " is-selected" : ""}${locked ? " is-locked" : ""}`}
-                  onClick={() => applyAppTheme(appTheme.id)}
-                  aria-checked={selected}
-                  role="radio"
-                  disabled={Boolean(themeSavingId && themeSavingId !== appTheme.id)}
-                >
-                  <span className="settings-theme-card-top">
-                    <span className="settings-theme-swatches" aria-hidden="true">
-                      <span style={{ background: appTheme.anchors.primary }} />
-                      <span style={{ background: appTheme.anchors.secondary }} />
-                    </span>
-                    <span className="settings-theme-card-status">
-                      {themeSavingId === appTheme.id ? "Guardando" : selected ? "Actual" : locked ? "Pro" : "Elegir"}
-                    </span>
-                  </span>
-                  <span className="settings-theme-card-name">{appTheme.name}</span>
-                  <span className={`settings-theme-mode-pill is-${appTheme.mode}`}>
-                    {appTheme.mode === "dark" ? "Oscuro" : "Claro"}
-                  </span>
-                  <span className="settings-theme-card-label">{appTheme.label}</span>
-                  {locked ? <span className="settings-theme-card-lock">Disponible en Pro</span> : null}
-                </button>
-              );
-            })}
-          </div>
-          {!canSelectPremiumThemes ? (
-            <button type="button" className="settings-theme-upgrade" onClick={() => navigate("/kitchen/upgrade")}>
-              Desbloquear temas Pro
-            </button>
-          ) : null}
-        </div>
-      </div>
-
+      {canViewHousehold && <MenuChoices manage={canManageHousehold} />}
       {/* Notificaciones */}
       <div className="settings-block">
         <p className="settings-section-label" style={{ marginBottom: 12 }}>Notificaciones e instalación</p>
@@ -1636,14 +1615,18 @@ export default function SettingsPage() {
           )}
           <p className="hh-summary-meta">
             {members.length} {members.length === 1 ? "miembro" : "miembros"}
-            {" · "}
-            <span className={subscriptionBadgeClassName(subscriptionPlan)}>{formatSubscriptionPlanLabel(subscriptionPlan)}</span>
+            {subscriptionsEnabled === true ? (
+              <>
+                {" · "}
+                <span className={subscriptionBadgeClassName(subscriptionPlan)}>{formatSubscriptionPlanLabel(subscriptionPlan)}</span>
+              </>
+            ) : null}
           </p>
           {(() => {
             const owner = members.find((m) => !m.isPlaceholder && (m.role === "owner" || m.role === "admin"));
             if (!owner) return null;
             const isSelf = String(owner.id) === String(user?.id);
-            return <p className="hh-summary-owner">Owner: <strong>{isSelf ? "Tú" : owner.displayName}</strong></p>;
+            return <p className="hh-summary-owner">Responsable: <strong>{isSelf ? "Tú" : owner.displayName}</strong></p>;
           })()}
         </div>
       </div>
@@ -1682,14 +1665,14 @@ export default function SettingsPage() {
       ) : null}
 
       {/* 3 · Plan limit notice */}
-      {canManageHousehold && (!canAddMoreUsers || !canAddMoreNonUserDiners) ? (
+      {subscriptionsEnabled === true && canManageHousehold && (!canAddMoreUsers || !canAddMoreNonUserDiners) ? (
         <div className="hh-plan-status">
           <div className="hh-plan-status-head">
             <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
               <path d="M10 2l2.5 5h5l-4 3 1.5 5.5L10 12.5 5 15.5 6.5 10l-4-3h5L10 2z" stroke="#d97706" strokeWidth="1.4" strokeLinejoin="round"/>
             </svg>
             <span className="hh-plan-status-title">Plan {formatSubscriptionPlanLabel(subscriptionPlan)}</span>
-            <button type="button" className="kitchen-button secondary" style={{ marginLeft: "auto", fontSize: "0.79rem", padding: "5px 12px" }} onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</button>
+            <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" style={{ marginLeft: "auto", fontSize: "0.79rem", padding: "5px 12px" }} onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
           </div>
           {!canAddMoreUsers ? <p className="hh-plan-status-msg">Has alcanzado el límite de usuarios de tu plan.</p> : null}
           {!canAddMoreNonUserDiners ? <p className="hh-plan-status-msg">Has alcanzado el límite de comensales de tu plan.</p> : null}
@@ -1734,7 +1717,7 @@ export default function SettingsPage() {
           <>
             {owners.length > 0 ? (
               <div className="settings-block">
-                <p className="settings-section-label" style={{ marginBottom: 10 }}>Owner</p>
+                <p className="settings-section-label" style={{ marginBottom: 10 }}>Responsable</p>
                 {owners.map(renderMember)}
               </div>
             ) : null}
@@ -1786,53 +1769,62 @@ export default function SettingsPage() {
               <span className="kitchen-toggle-track" />
             </label>
           ) : (
-            <button
+            <ActionButton keepLayout variant="secondary"
               type="button"
               className="kitchen-button secondary"
               style={{ fontSize: "0.79rem", padding: "5px 10px", flexShrink: 0 }}
               onClick={() => navigate("/kitchen/upgrade?from=dinner-household")}
             >
               Mejorar plan
-            </button>
+            </ActionButton>
           )}
         </div>
 
-        {/* ── Dinner shopping inclusion toggle ─────────────────────────── */}
-        {canUseDinners && dinnersEnabled ? (
+        {narrowHeader && <div className="settings-household-pref-row">
+          <div className="settings-household-pref-main">
+            <div className="settings-household-pref-title">
+              <span>Planificar fines de semana por defecto</span>
+              <SaveStatusChip status={saveStatuses.weekends} />
+            </div>
+            <p className="kitchen-muted">Sábado y domingo aparecen siempre en tu semana.</p>
+          </div>
+          <label className="kitchen-toggle" aria-label="Planificar fines de semana por defecto">
+            <input type="checkbox" className="kitchen-toggle-input" checked={weekendsEnabledByDefault}
+              disabled={householdPrefsSaving} onChange={event => {
+                void saveWeekendPreference(event.target.checked);
+              }} />
+            <span className="kitchen-toggle-track" />
+          </label>
+        </div>}
+        {canUseDinners && dinnersEnabled && (
           <div className="settings-household-pref-row">
             <div className="settings-household-pref-main">
               <div className="settings-household-pref-title">
-                <span>🛒 Incluir cenas en la lista de la compra</span>
-                <SaveStatusChip status={saveStatuses["dinners-shopping"]} />
+                <span>Las cenas añaden ingredientes a la lista de la compra</span>
+                <SaveStatusChip status={saveStatuses.ingredients} />
               </div>
               <p className="kitchen-muted">
-                {dinnersIncludeInShopping
-                  ? "Los ingredientes de cenas se añaden automáticamente a la lista semanal."
-                  : "Las cenas no generan productos en la lista de la compra."}
+                {ingredientPolicy === "always" ? "Los ingredientes de las cenas se añaden automáticamente."
+                  : ingredientPolicy === "never" ? "No se añaden ni se pregunta. Activa esta opción para volver a añadirlos."
+                  : "Te preguntaremos al planificar una cena."}
               </p>
             </div>
-            <label className="kitchen-toggle" aria-label="Incluir cenas en la lista de la compra">
-              <input
-                type="checkbox"
-                className="kitchen-toggle-input"
-                checked={dinnersIncludeInShopping}
-                disabled={householdPrefsSaving}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setDinnersIncludeInShopping(checked);
-                  void saveHouseholdPreferences({ dinnersIncludeInShopping: checked }, "dinners-shopping");
-                }}
-              />
+            <label className="kitchen-toggle" aria-label="Las cenas añaden ingredientes a la lista de la compra">
+              <input type="checkbox" className="kitchen-toggle-input"
+                checked={ingredientPolicy === "always"} disabled={householdPrefsSaving}
+                onChange={event => {
+                  void saveHouseholdPreferences({ ingredientPolicy: event.target.checked ? "always" : "ask" }, "ingredients");
+                }} />
               <span className="kitchen-toggle-track" />
             </label>
           </div>
-        ) : null}
+        )}
 
         <div className="settings-household-pref-input-row">
           {budgetFeatureEnabled ? (
             <>
               <label className="kitchen-field">
-                <span className="kitchen-label">Budget mensual <SaveStatusChip status={saveStatuses.budget} /></span>
+                <span className="kitchen-label">Presupuesto mensual <SaveStatusChip status={saveStatuses.budget} /></span>
                 <input
                   type="number"
                   min={0}
@@ -1862,9 +1854,9 @@ export default function SettingsPage() {
             </>
           ) : (
             <div className="settings-budget-locked-card">
-              <strong>Budget</strong>
-              <p className="kitchen-muted">Upgrade your license to enable budgets.</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Upgrade your license</button>
+              <strong>Presupuesto</strong>
+              <p className="kitchen-muted">Mejorar plan to enable budgets.</p>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
             </div>
           )}
         </div>
@@ -1882,7 +1874,7 @@ export default function SettingsPage() {
               </button>
               <SaveStatusChip status={saveStatuses.repeats} />
             </div>
-            <p className="kitchen-muted">Regla best-effort para la planificación automática.</p>
+            <p className="kitchen-muted">Daremos prioridad a platos distintos.</p>
           </div>
           <label className="kitchen-toggle" aria-label="Activar no repetir plato por semanas">
             <input
@@ -1928,21 +1920,21 @@ export default function SettingsPage() {
                 <CloseIcon />
               </button>
             </div>
-            <p>Evita, en lo posible, platos usados en las últimas X semanas al randomizar la semana actual.</p>
-            <p>Es una regla best-effort: no bloquea la planificacion y puede relajarse si faltan platos.</p>
+            <p>Evita, en lo posible, platos usados en las últimas X semanas al sugerir el menú semanal.</p>
+            <p>Si faltan platos diferentes, podremos repetir alguno.</p>
             <p>Ejemplo: con X=3 y solo 10 platos, el sistema intentara evitar repetidos y completara la semana igualmente.</p>
           </div>
         ) : null}
 
         <div style={{ marginTop: 8, padding: "14px 0 4px", borderTop: "1px solid var(--border-soft)" }}>
           <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-primary)", marginBottom: 2 }}>Filtro por dieta</div>
-          <p className="kitchen-muted" style={{ marginBottom: 10 }}>Usa por defecto platos de las dietas descargadas al randomizar días o semanas.</p>
+          <p className="kitchen-muted" style={{ marginBottom: 10 }}>Usa por defecto platos de las dietas descargadas al sugerir platos días o semanas.</p>
           {canUseDietRandomization(subscriptionAccess) ? (
             <>
               <div className="settings-household-pref-row">
                 <div className="settings-household-pref-main">
                   <div className="settings-household-pref-title">
-                    <span>Usar dietas por defecto al randomizar</span>
+                    <span>Usar dietas por defecto al sugerir platos</span>
                     <SaveStatusChip status={saveStatuses.diet} />
                   </div>
                 </div>
@@ -2001,9 +1993,9 @@ export default function SettingsPage() {
               <p className="kitchen-muted" style={{ fontSize: 13 }}>
                 Disponible en Pro y Premium. Puedes descargar dietas, pero la selección automática por defecto requiere mejorar el plan.
               </p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>
                 Mejorar plan
-              </button>
+              </ActionButton>
             </div>
           )}
         </div>
@@ -2128,7 +2120,7 @@ export default function SettingsPage() {
                   </div>
                   <div className="settings-row-actions">
                     <button type="button" className="settings-mini-icon" onClick={() => openEditCategoryModal("dish", category)} aria-label="Editar categoria de plato"><PencilIcon /></button>
-                    <button type="button" className="settings-mini-icon danger" onClick={() => removeCategory("dish", category)} aria-label="Eliminar categoria de plato"><TrashIcon /></button>
+                    <button type="button" className="settings-mini-icon danger" onClick={() => removeCategory("dish", category)} aria-label="Eliminar categoría de plato"><TrashIcon /></button>
                   </div>
                 </div>
               ))}
@@ -2159,7 +2151,7 @@ export default function SettingsPage() {
                       <span className="settings-category-dot-solid" style={{ background: category.colorText || "#344054" }} />
                       {category.name}
                     </strong>
-                    <p className="kitchen-muted">{category.scope || "household"} · {category.active === false ? "Inactiva" : "Activa"}</p>
+                    <p className="kitchen-muted">{category.scope === "global" ? "Global" : "Hogar"} · {category.active === false ? "Inactiva" : "Activa"}</p>
                   </div>
                   <div className="settings-row-actions">
                     <button type="button" className="settings-mini-icon" onClick={() => openEditCategoryModal("ingredient", category)} aria-label="Editar categoría de producto"><PencilIcon /></button>
@@ -2244,7 +2236,7 @@ export default function SettingsPage() {
           <p className="basics-locked-desc">
             Guarda los artículos que compras cada semana y añádelos a la lista con un solo toque.
           </p>
-          <button type="button" className="kitchen-button basics-upgrade-btn" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</button>
+          <ActionButton keepLayout variant="primary" type="button" className="kitchen-button basics-upgrade-btn" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</ActionButton>
         </div>
       ) : (
         <>
@@ -2321,11 +2313,18 @@ export default function SettingsPage() {
             {userInitials}
           </div>
         }
-        primaryAction={
+        primaryAction={subscriptionsEnabled === true ? (
           <span className={`settings-header-plan-badge${isPaidPlan ? " is-paid" : ""}`}>
             {formatSubscriptionPlanLabel(subscriptionPlan)}
           </span>
-        }
+        ) : null}
+        footer={isHub ? (
+          <label className="settings-search">
+            <span className="sr-only">Buscar en configuración</span>
+            <input type="search" value={settingsQuery} onChange={event => setSettingsQuery(event.target.value)}
+              placeholder="Buscar ajustes" aria-label="Buscar ajustes" />
+          </label>
+        ) : null}
         className="settings-header settings-header-compact"
       />
       <div className={`kitchen-card kitchen-block-gap${!loading && isHub ? " settings-hub-shell" : ""}`}>
@@ -2334,7 +2333,7 @@ export default function SettingsPage() {
         {success ? <div className="kitchen-alert success">{success}</div> : null}
         {loading ? <SettingsPageSkeleton /> : null}
 
-        {!loading && pendingDowngradeAt && (
+        {!loading && subscriptionsEnabled === true && pendingDowngradeAt && (
           <div className="settings-downgrade-banner">
             <span className="settings-downgrade-banner-icon" aria-hidden="true">
               <svg viewBox="0 0 20 20" width="18" height="18" fill="none">
@@ -2346,17 +2345,17 @@ export default function SettingsPage() {
               <p className="settings-downgrade-banner-title">Tu plan vuelve a Basic el {formatDowngradeDate(pendingDowngradeAt)}</p>
               <p className="settings-downgrade-banner-desc">Hasta entonces sigues disfrutando de todas las funciones.</p>
               <div className="settings-downgrade-banner-actions">
-                <button type="button" className="kitchen-button secondary" onClick={handleUndoCancelFromSettings} disabled={undoCancelLoading}>
+                <ActionButton keepLayout variant="secondary" loading={undoCancelLoading} type="button" className="kitchen-button secondary" onClick={handleUndoCancelFromSettings} disabled={undoCancelLoading}>
                   {undoCancelLoading ? "Reactivando..." : "Reactivar suscripción"}
-                </button>
-                <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</button>
+                </ActionButton>
+                <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Ver planes</ActionButton>
               </div>
             </div>
           </div>
         )}
 
         {!loading && isHub ? (
-          <div className="settings-hub">
+          <div className="settings-hub" ref={settingsHubRef}>
 
             {/* ── Sección 1: Cuenta ────────────────────────────── */}
             <div className="settings-section">
@@ -2394,13 +2393,15 @@ export default function SettingsPage() {
                     <svg className="settings-nav-row-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </span>
                 </button>
+                <button type="button" className="settings-nav-row" onClick={()=>logout()}>Cerrar sesión</button>
+                <button type="button" className="settings-nav-row danger" onClick={openDeleteProfileFlow}>Eliminar mi perfil</button>
               </div>
             </div>
 
             {/* ── Sección 2: Hogar ─────────────────────────────── */}
             {(canViewHousehold || canAccessShare) ? (
               <div className="settings-section">
-                <p className="settings-section-label">Hogar</p>
+                <p className="settings-section-label">Mi hogar</p>
                 <div className="settings-section-group">
                   {canViewHousehold ? (
                     <button type="button" className="settings-nav-row" onClick={() => setPanel("household-members")}>
@@ -2445,7 +2446,7 @@ export default function SettingsPage() {
             {/* ── Sección 3: Lista de la compra ────────────────── */}
             {(canViewHousehold || canManageCategories) ? (
               <div className="settings-section">
-                <p className="settings-section-label">Lista de la compra</p>
+                <p className="settings-section-label">Qué comemos</p>
                 <div className="settings-section-group">
                   {canViewHousehold ? (
                     <button type="button" className={`settings-nav-row${!basicsFeatureEnabled ? " settings-nav-row-locked" : ""}`} onClick={() => setPanel("basicos")}>
@@ -2487,9 +2488,9 @@ export default function SettingsPage() {
               </div>
             ) : null}
 
-            {/* ── Sección 4: Plan ──────────────────────────────── */}
+            {/* ── Sección 4: Finanzas y plan ─────────────────────── */}
             <div className="settings-section">
-              <p className="settings-section-label">Plan</p>
+              <p className="settings-section-label">Cuenta y suscripción</p>
               <div className="settings-section-group">
                 <button type="button" className={`settings-nav-row${!budgetFeatureEnabled ? " settings-nav-row-locked" : ""}`} onClick={openBudgetPanel}>
                   <span className="settings-nav-row-icon settings-nav-icon-budget" aria-hidden="true">
@@ -2522,7 +2523,7 @@ export default function SettingsPage() {
                     <svg className="settings-nav-row-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </span>
                 </button>
-                <button type="button" className="settings-nav-row settings-nav-row-upgrade" onClick={() => navigate("/kitchen/upgrade")}>
+                {subscriptionsEnabled === true ? <button type="button" className="settings-nav-row settings-nav-row-upgrade" onClick={() => navigate("/kitchen/upgrade")}>
                   <span className="settings-nav-row-icon settings-nav-icon-upgrade" aria-hidden="true">
                     <svg viewBox="0 0 20 20" width="18" height="18" fill="none">
                       <path d="M10 3l2.5 5h5l-4 3 1.5 5.5L10 13.5 5 16.5 6.5 11l-4-3h5L10 3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
@@ -2540,14 +2541,14 @@ export default function SettingsPage() {
                     )}
                     <svg className="settings-nav-row-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </span>
-                </button>
+                </button> : null}
               </div>
             </div>
 
             {/* ── Sección 5: Datos ─────────────────────────────── */}
             {canManageDeleted ? (
               <div className="settings-section">
-                <p className="settings-section-label">Datos</p>
+                <p className="settings-section-label">Ayuda y datos</p>
                 <div className="settings-section-group">
                   <button type="button" className="settings-nav-row" onClick={() => setPanel("eliminados")}>
                     <span className="settings-nav-row-icon settings-nav-icon-deleted" aria-hidden="true">
@@ -2570,7 +2571,7 @@ export default function SettingsPage() {
 
             {/* ── Sección 6: Legal ──────────────────────────────── */}
             <div className="settings-section">
-              <p className="settings-section-label">Legal</p>
+              <p className="settings-section-label">Ayuda y legal</p>
               <div className="settings-section-group">
                 <a
                   href="/terminos"
@@ -2635,20 +2636,20 @@ export default function SettingsPage() {
         {!loading && activePanel === "basicos" && canViewHousehold ? BasicsPanel : null}
       </div>
 
-      <ModalSheet open={passwordModalOpen} title="Cambiar contrasena" onClose={() => setPasswordModalOpen(false)} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(false)}>Cancelar</button><button type="button" className="kitchen-button" onClick={savePassword}>Guardar</button></>}>
+      <ModalSheet open={passwordModalOpen} title="Cambiar contrasena" onClose={() => setPasswordModalOpen(false)} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setPasswordModalOpen(false)}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={savePassword}>Guardar</ActionButton></>}>
         <div className="kitchen-actions">
-          <input className="kitchen-input" type="password" placeholder="Contrasena actual" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))} />
+          <input className="kitchen-input" type="password" placeholder="Contraseña actual" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))} />
           <input className="kitchen-input" type="password" placeholder="Nueva contrasena" value={passwordForm.newPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, newPassword: event.target.value }))} />
           <input className="kitchen-input" type="password" placeholder="Repetir contrasena" value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm((prev) => ({ ...prev, confirmPassword: event.target.value }))} />
         </div>
       </ModalSheet>
 
-      <ModalSheet open={memberModal.open} title="Editar usuario" onClose={closeMemberModal} actions={<><button type="button" className="kitchen-button secondary" onClick={closeMemberModal}>Cancelar</button><button type="button" className="kitchen-button" onClick={saveMember}>Guardar</button></>}>
+      <ModalSheet open={memberModal.open} title="Editar usuario" onClose={closeMemberModal} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={closeMemberModal}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={saveMember}>Guardar</ActionButton></>}>
         <div className="kitchen-actions">
           <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={memberModal.form.displayName} disabled={!canManageHousehold} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, displayName: event.target.value } }))} /></label>
           <label className="kitchen-field"><span className="kitchen-label">Iniciales</span><input className="kitchen-input" maxLength={3} disabled={!canManageHousehold} value={memberModal.form.initials} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, initials: event.target.value.toUpperCase() } }))} /></label>
           <div className="settings-color-grid">{palette.map((color) => <button key={color.id} type="button" className={`settings-color-swatch ${memberModal.form.colorId === color.id ? "is-selected" : ""}`} style={{ background: color.background, color: color.text }} disabled={!canManageHousehold} onClick={() => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, colorId: color.id } }))}>{color.label}</button>)}</div>
-          {!memberModal.member?.isPlaceholder && canManageHousehold ? <label className="kitchen-field"><span className="kitchen-label">Rol</span><select className="kitchen-select" value={memberModal.form.role} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, role: event.target.value } }))}><option value="owner">Owner</option><option value="member">User</option></select></label> : null}
+          {!memberModal.member?.isPlaceholder && canManageHousehold ? <label className="kitchen-field"><span className="kitchen-label">Rol</span><select className="kitchen-select" value={memberModal.form.role} onChange={(event) => setMemberModal((prev) => ({ ...prev, form: { ...prev.form, role: event.target.value } }))}><option value="owner">Responsable</option><option value="member">User</option></select></label> : null}
           <label className="kitchen-field kitchen-toggle-field">
             <div className="kitchen-toggle-row">
               <span className="kitchen-label">Incluir como comensal por defecto</span>
@@ -2679,7 +2680,7 @@ export default function SettingsPage() {
                 <span className="kitchen-toggle-track" />
               </label>
             </div>
-            <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al randomizar.</p>
+            <p className="kitchen-muted">Puede asignarse automáticamente como cocinero al sugerir platos.</p>
           </label>
           {/* Dinner fields in member modal — only when dinners enabled */}
           {canUseDinners && dinnersEnabled ? (
@@ -2718,30 +2719,30 @@ export default function SettingsPage() {
               </label>
             </>
           ) : null}
-          {!memberModal.member?.isPlaceholder && canManageHousehold && String(memberModal.member?.id) !== String(user?.id) ? <button type="button" className="kitchen-button secondary" onClick={() => askDeleteMember(memberModal.member)}>Eliminar usuario</button> : null}
+          {!memberModal.member?.isPlaceholder && canManageHousehold && String(memberModal.member?.id) !== String(user?.id) ? <ActionButton keepLayout variant="destructive" type="button" className="kitchen-button secondary" onClick={() => askDeleteMember(memberModal.member)}>Eliminar usuario</ActionButton> : null}
           {memberModal.member?.isPlaceholder ? (
             <div className="settings-block">
               <h4 className="settings-subtitle">Convertir en usuario</h4>
-              <button
+              <ActionButton keepLayout variant="secondary"
                 type="button"
                 className="kitchen-button secondary"
                 onClick={() => setConvertModal({ open: true, memberId: memberModal.member.id, email: "", password: "" })}
                 disabled={!canAddMoreUsers}
               >
                 Convertir en usuario
-              </button>
+              </ActionButton>
               {!canAddMoreUsers ? <p className="kitchen-muted">{userLimitMessage}</p> : null}
             </div>
           ) : null}
         </div>
       </ModalSheet>
 
-      <ModalSheet open={dinerModal.open} title="Crear comensal" onClose={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })}>Cancelar</button><button type="button" className="kitchen-button" onClick={createDiner} disabled={!canAddMoreNonUserDiners}>Guardar</button></>}>
+      <ModalSheet open={dinerModal.open} title="Crear comensal" onClose={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setDinerModal({ open: false, form: { displayName: "", initials: "", colorId: "lavender", active: true, canCook: false, dinnerActive: true, dinnerCanCook: false } })}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={createDiner} disabled={!canAddMoreNonUserDiners}>Guardar</ActionButton></>}>
         <div className="kitchen-actions">
           {!canAddMoreNonUserDiners ? (
             <div className="settings-budget-locked-card">
               <p className="kitchen-muted">{nonUserDinerLimitMessage}</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Upgrade your license</button>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
             </div>
           ) : null}
           <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={dinerModal.form.displayName} onChange={(event) => setDinerModal((prev) => ({ ...prev, form: { ...prev.form, displayName: event.target.value } }))} /></label>
@@ -2821,7 +2822,7 @@ export default function SettingsPage() {
           ? `Editar categoría de ${categoryModal.kind === "dish" ? "plato" : "producto"}`
           : `Nueva categoría de ${categoryModal.kind === "dish" ? "plato" : "producto"}`}
         onClose={() => setCategoryModal(buildClosedCategoryModal())}
-        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setCategoryModal(buildClosedCategoryModal())}>Cancelar</button><button type="button" className="kitchen-button" onClick={() => (categoryModal.mode === "edit" ? editCategory(categoryModal.kind, categoryModal.category, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active) : createCategory(categoryModal.kind, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active))}>Guardar</button></>}
+        actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setCategoryModal(buildClosedCategoryModal())}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={() => (categoryModal.mode === "edit" ? editCategory(categoryModal.kind, categoryModal.category, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active) : createCategory(categoryModal.kind, categoryModal.name, categoryModal.colorBg, categoryModal.colorText, categoryModal.active))}>Guardar</ActionButton></>}
       >
         <label className="kitchen-field"><span className="kitchen-label">Nombre</span><input className="kitchen-input" value={categoryModal.name} onChange={(event) => setCategoryModal((prev) => ({ ...prev, name: event.target.value }))} placeholder={categoryModal.kind === "dish" ? "Carnes" : "Verduras"} /></label>
         <label className="kitchen-field kitchen-toggle-field">
@@ -2856,17 +2857,17 @@ export default function SettingsPage() {
         open={convertModal.open}
         title="Convertir en usuario"
         onClose={() => setConvertModal({ open: false, memberId: "", email: "", password: "" })}
-        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConvertModal({ open: false, memberId: "", email: "", password: "" })}>Cancelar</button><button type="button" className="kitchen-button" onClick={convertPlaceholder} disabled={!convertFormIsValid || !canAddMoreUsers}>Confirmar</button></>}
+        actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setConvertModal({ open: false, memberId: "", email: "", password: "" })}>Cancelar</ActionButton><ActionButton keepLayout variant="primary" type="button" className="kitchen-button" onClick={convertPlaceholder} disabled={!convertFormIsValid || !canAddMoreUsers}>Confirmar</ActionButton></>}
       >
         <div className="kitchen-actions">
           {!canAddMoreUsers ? (
             <div className="settings-budget-locked-card">
               <p className="kitchen-muted">{userLimitMessage}</p>
-              <button type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Upgrade your license</button>
+              <ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => navigate("/kitchen/upgrade")}>Mejorar plan</ActionButton>
             </div>
           ) : null}
-          <label className="kitchen-field"><span className="kitchen-label">Email</span><input className="kitchen-input" type="email" value={convertModal.email} onChange={(event) => setConvertModal((prev) => ({ ...prev, email: event.target.value }))} /></label>
-          <label className="kitchen-field"><span className="kitchen-label">Contrasena</span><input className="kitchen-input" type="password" value={convertModal.password} onChange={(event) => setConvertModal((prev) => ({ ...prev, password: event.target.value }))} /></label>
+          <label className="kitchen-field"><span className="kitchen-label">Correo electrónico</span><input className="kitchen-input" type="email" value={convertModal.email} onChange={(event) => setConvertModal((prev) => ({ ...prev, email: event.target.value }))} /></label>
+          <label className="kitchen-field"><span className="kitchen-label">Contraseña</span><input className="kitchen-input" type="password" value={convertModal.password} onChange={(event) => setConvertModal((prev) => ({ ...prev, password: event.target.value }))} /></label>
         </div>
       </ModalSheet>
 
@@ -2874,15 +2875,15 @@ export default function SettingsPage() {
         open={deleteProfileModal.open}
         title="Eliminar mi perfil"
         onClose={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}
-        actions={<><button type="button" className="kitchen-button secondary" onClick={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}>Cancelar</button><button type="button" className="kitchen-button danger" onClick={confirmDeleteProfile} disabled={!canConfirmDeleteProfile}>Eliminar</button></>}
+        actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setDeleteProfileModal({ open: false, loading: false, preview: null, promoteUserId: "", confirmDeleteHousehold: false })}>Cancelar</ActionButton><ConfirmHold confirm={confirmDeleteProfile} busy={!canConfirmDeleteProfile} /></>}
       >
-        {deleteProfileModal.loading ? <p className="kitchen-muted">Preparando confirmacion...</p> : null}
+        {deleteProfileModal.loading ? <p className="kitchen-muted">Preparando la confirmación…</p> : null}
         {!deleteProfileModal.loading && deleteProfileModal.preview ? (
           <div className="kitchen-actions">
-            <p className="kitchen-muted">Household: <strong>{deleteProfileModal.preview.household?.name || "Mi household"}</strong></p>
+            <p className="kitchen-muted">Hogar: <strong>{deleteProfileModal.preview.household?.name || "Mi hogar"}</strong></p>
             {deleteProfileModal.preview.mustTransferOwner ? (
               <label className="kitchen-field">
-                <span className="kitchen-label">Selecciona el nuevo Owner (con email)</span>
+                <span className="kitchen-label">Elige a la persona que se hará cargo del hogar</span>
                 <select className="kitchen-select" value={deleteProfileModal.promoteUserId} onChange={(event) => setDeleteProfileModal((prev) => ({ ...prev, promoteUserId: event.target.value }))}>
                   <option value="">Seleccionar usuario</option>
                   {(deleteProfileModal.preview.promotableCandidates || []).map((candidate) => (
@@ -2891,15 +2892,16 @@ export default function SettingsPage() {
                 </select>
               </label>
             ) : null}
+            {!deleteProfileModal.preview.willDeleteHousehold && <label><input type="checkbox" checked={deleteProfileModal.confirmDeleteHousehold} onChange={e=>setDeleteProfileModal(prev=>({...prev,confirmDeleteHousehold:e.target.checked}))}/> Entiendo que perderé mi perfil y mi acceso al hogar.</label>}
             {deleteProfileModal.preview.willDeleteHousehold ? (
               <div className="settings-delete-disclaimer">
-                <p>Atencion: no hay otro usuario con email para heredar ownership. Eliminar este perfil borrara todo el entorno del household.</p>
+                <p>Atención. No hay otra persona con correo electrónico que pueda hacerse cargo del hogar. Si eliminas tu perfil, también se borrará el hogar.</p>
                 <ul className="kitchen-list">
                   {(deleteProfileModal.preview.destructiveScope || []).map((item) => <li key={item}>{item}</li>)}
                 </ul>
                 <label>
                   <input type="checkbox" checked={deleteProfileModal.confirmDeleteHousehold} onChange={(event) => setDeleteProfileModal((prev) => ({ ...prev, confirmDeleteHousehold: event.target.checked }))} />
-                  {" "}Confirmo la eliminacion completa del household (solo datos del household, nunca master/global).
+                  {" "}Confirmo que quiero eliminar el hogar y sus datos. Los platos del catálogo general se conservarán.
                 </label>
               </div>
             ) : null}
@@ -2907,7 +2909,7 @@ export default function SettingsPage() {
         ) : null}
       </ModalSheet>
 
-      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><button type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</button><button type="button" className="kitchen-button" onClick={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la accion."); } }}>{confirmModal.dangerLabel}</button></>}>
+      <ModalSheet open={confirmModal.open} title={confirmModal.title} onClose={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })} actions={<><ActionButton keepLayout variant="secondary" type="button" className="kitchen-button secondary" onClick={() => setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" })}>Cancelar</ActionButton><ConfirmHold confirm={async () => { try { if (typeof confirmModal.onConfirm === "function") await confirmModal.onConfirm(); setConfirmModal({ open: false, title: "", message: "", onConfirm: null, dangerLabel: "Confirmar" }); } catch (err) { setError(err.message || "No se pudo completar la acción."); } }} /></>}>
         <p className="kitchen-muted">{confirmModal.message}</p>
       </ModalSheet>
     </KitchenLayout>

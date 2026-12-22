@@ -293,7 +293,7 @@ router.post("/admin/grant", requireAuth, requireDiod, async (req, res) => {
       amount,
       bucket || "free",
       String(reason).trim(),
-      req.kitchenUser._id
+      req.kitchenUser._id, req.body.requestId
     );
     return res.json({ ok: true, ...result });
   } catch (error) {

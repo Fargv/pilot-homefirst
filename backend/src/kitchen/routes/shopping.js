@@ -1,3 +1,5 @@
+import {preferences,reviewedReceipt} from "../receipt.js";
+import { findShoppingItem } from "../shoppingItemSelection.js";
 import express from "express";
 import { Category } from "../models/Category.js";
 import { Store } from "../models/Store.js";
@@ -24,17 +26,15 @@ import {
 } from "../utils/categoryMatching.js";
 import {
   attachItemsToPurchaseSession,
-  closeStaleDraftSessions,
   completePurchaseSession,
   detachItemsFromPurchaseSession,
-  getLatestOpenPurchaseSession,
   getPendingPurchaseSessions,
   markPurchaseSessionPendingConfirmation,
   updatePurchaseSessionStore
 } from "../purchaseSessionService.js";
 import { PurchaseSession } from "../models/PurchaseSession.js";
 import { KitchenShoppingList } from "../models/KitchenShoppingList.js";
-import { canUseBudgetFeature } from "../subscriptionService.js";
+import { resolveHouseholdCapabilities } from "../capabilityResolver.js";
 
 const router = express.Router();
 
@@ -128,7 +128,7 @@ function buildBudgetFeatureUnavailablePayload() {
   return {
     ok: false,
     code: "BUDGET_FEATURE_NOT_AVAILABLE",
-    message: "Budget feature is available only for Pro and Premium households."
+    message: "El presupuesto está disponible en los planes Pro y Premium."
   };
 }
 
@@ -136,10 +136,11 @@ async function resolveHouseholdBudgetAccess(effectiveHouseholdId) {
   const household = await Household.findById(effectiveHouseholdId)
     .select("_id subscriptionPlan planSource betaPro monthlyBudget cycleStartDay")
     .lean();
+  const access = await resolveHouseholdCapabilities(household);
 
   return {
     household,
-    budgetFeatureEnabled: canUseBudgetFeature(household)
+    budgetFeatureEnabled: access.functional.budget
   };
 }
 
@@ -220,31 +221,27 @@ async function buildWeeklyBudgetDetails(weekStartDate, effectiveHouseholdId, hou
   };
 }
 
-async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
-  // Expire draft/pending_confirmation sessions from past weeks so they don't
-  // pollute the "pending gasto" banner and are excluded from spent totals.
-  await closeStaleDraftSessions(effectiveHouseholdId, weekStartDate);
+async function getShoppingPayload(weekStartDate, effectiveHouseholdId, retries = 2) {
+  // Opening a different week must never expire a household's unfinished trip.
+  const [list, fallbackCategory] = await Promise.all([
+    ensureShoppingList(weekStartDate, effectiveHouseholdId),
+    ensureDefaultCategory({ Category, householdId: effectiveHouseholdId })
+  ]);
+  try {
+    await repairShoppingListItems(list, effectiveHouseholdId, { fallbackCategory, context: "getShoppingPayload" });
+  } catch (error) {
+    if (error.name !== "VersionError" || retries <= 0) throw error;
+    return getShoppingPayload(weekStartDate, effectiveHouseholdId, retries - 1);
+  }
 
-  const list = await ensureShoppingList(weekStartDate, effectiveHouseholdId);
-
-  const fallbackCategory = await ensureDefaultCategory({
-    Category,
-    householdId: effectiveHouseholdId
-  });
-  await repairShoppingListItems(list, effectiveHouseholdId, {
-    fallbackCategory,
-    context: "getShoppingPayload"
-  });
-
-  const categories = await Category.find(buildCategoryVisibilityFilter(effectiveHouseholdId, { isArchived: { $ne: true } })).select(
-    "_id name slug colorBg colorText order"
-  );
-  const stores = sortStores(
-    await Store.find(buildStoreVisibilityFilter(effectiveHouseholdId, { active: true }))
-      .select("_id name order scope householdId")
-      .lean()
-  );
-
+  const [categories, visibleStores, { household, budgetFeatureEnabled }] = await Promise.all([
+    Category.find(buildCategoryVisibilityFilter(effectiveHouseholdId, { isArchived: { $ne: true } }))
+      .select("_id name slug colorBg colorText order"),
+    Store.find(buildStoreVisibilityFilter(effectiveHouseholdId, { active: true }))
+      .select("_id name order scope householdId").lean(),
+    resolveHouseholdBudgetAccess(effectiveHouseholdId)
+  ]);
+  const stores = sortStores(visibleStores);
   const storeById = new Map(stores.map((store) => [String(store._id), store.name]));
   const categoryById = new Map(categories.map((category) => [String(category._id), category]));
   const purchaserIds = Array.from(new Set(
@@ -288,7 +285,7 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
     .reduce((acc, item) => {
       const dateKey = toDateGroup(item.purchasedAt);
       const storeKey = item.storeId ? String(item.storeId) : "no-store";
-      const key = `${dateKey}::${storeKey}`;
+      const key = `${dateKey}::${storeKey}::${item.purchaseSessionId || ""}`;
       if (!acc.has(key)) {
         const purchasedByName = item.purchasedBy && isValidObjectId(item.purchasedBy)
           ? purchaserById.get(String(item.purchasedBy)) || "Usuario"
@@ -307,26 +304,30 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
       return acc;
     }, new Map());
 
-  const { household, budgetFeatureEnabled } = await resolveHouseholdBudgetAccess(effectiveHouseholdId);
-  const pendingPurchaseSessions = budgetFeatureEnabled ? await getPendingPurchaseSessions(effectiveHouseholdId, weekStartDate) : [];
-  const latestOpenPurchaseSession = budgetFeatureEnabled ? await getLatestOpenPurchaseSession(effectiveHouseholdId, weekStartDate) : null;
-  const budget = budgetFeatureEnabled ? await buildBudgetSummary(weekStartDate, household, effectiveHouseholdId) : null;
-
   const groupSessionIds = budgetFeatureEnabled
     ? Array.from(purchasedByStoreDay.values())
         .map((g) => g.purchaseSessionId)
         .filter((id) => id && isValidObjectId(String(id)))
     : [];
-  const completedGroupSessions = groupSessionIds.length
-    ? await PurchaseSession.find({ _id: { $in: groupSessionIds }, status: "completed" })
-        .select("_id amount")
-        .lean()
-    : [];
+  const [pendingPurchaseSessions, budget, completedGroupSessions, history] = budgetFeatureEnabled
+    ? await Promise.all([
+        getPendingPurchaseSessions(effectiveHouseholdId, weekStartDate),
+        buildBudgetSummary(weekStartDate, household, effectiveHouseholdId),
+        groupSessionIds.length
+          ? PurchaseSession.find({ householdId: effectiveHouseholdId, _id: { $in: groupSessionIds }, status: "completed" })
+              .select("_id amount receiptDate").lean()
+          : [],
+        PurchaseSession.find({ householdId: effectiveHouseholdId, status: "completed" })
+          .sort({ completedAt: -1 }).limit(30).select("issuer aliases storeId amount").lean()
+      ])
+    : [[], null, [], []];
+  const latestOpenPurchaseSession = pendingPurchaseSessions[0] || null;
   const completedGroupSessionById = new Map(completedGroupSessions.map((s) => [String(s._id), s]));
-
   return {
     list,
     stores,
+    needsRebuild: Boolean(list.pendingRebuild),
+    receiptPreferences: preferences(history,storeById),
     budget,
     featureAvailability: {
       budget: budgetFeatureEnabled
@@ -343,7 +344,9 @@ async function getShoppingPayload(weekStartDate, effectiveHouseholdId) {
       return {
         ...groupRest,
         purchaseSessionId: budgetFeatureEnabled && purchaseSessionId ? String(purchaseSessionId) : null,
-        sessionAmount: completedSession ? normalizeBudgetNumber(completedSession.amount) : null
+        completed: Boolean(completedSession),
+        receiptDate: completedSession?.receiptDate || null,
+        sessionAmount: completedSession?.amount != null ? normalizeBudgetNumber(completedSession.amount) : null
       };
     }),
     pendingPurchaseSessions: await Promise.all(pendingPurchaseSessions.map((session) => buildPurchaseSessionSummary(session, storeById))),
@@ -458,7 +461,8 @@ async function addShoppingItem(req, res) {
 
     const normalizedCanonicalName = normalizeIngredientName(ingredient.canonicalName || ingredient.name);
     const existingItem = list.items.find((current) =>
-      current.status === "pending" && current.ingredientId && String(current.ingredientId) === String(ingredient._id)
+      current.status === "pending" && current.source !== "plan" && !current.fromDishes?.length &&
+      current.ingredientId && String(current.ingredientId) === String(ingredient._id)
     );
 
     if (existingItem) {
@@ -472,6 +476,7 @@ async function addShoppingItem(req, res) {
         displayName: ingredient.name,
         canonicalName: normalizedCanonicalName,
         occurrences: Number.isFinite(Number(occurrences)) && Number(occurrences) > 0 ? Number(occurrences) : 1,
+        source: "manual",
         status: "pending",
         storeId: await validateStoreSelection(storeId, effectiveHouseholdId),
         fromDishes: []
@@ -503,8 +508,12 @@ router.delete("/:weekStart/items/:itemId", requireAuth, async (req, res) => {
 
     const previousLength = list.items.length;
     const itemToRemove = list.items.find((item) => String(item.itemId || item._id || "") === String(req.params.itemId));
+    const undoSnapshot = itemToRemove && !itemToRemove.purchaseSessionId
+      ? (itemToRemove.toObject ? itemToRemove.toObject() : { ...itemToRemove })
+      : null;
     if (itemToRemove?.purchaseSessionId) {
       await detachItemsFromPurchaseSession({
+        householdId: effectiveHouseholdId,
         userId: req.kitchenUser._id,
         items: [itemToRemove]
       });
@@ -517,13 +526,56 @@ router.delete("/:weekStart/items/:itemId", requireAuth, async (req, res) => {
 
     await list.save();
     const payload = await getShoppingPayload(monday, effectiveHouseholdId);
-    return res.json({ ok: true, ...payload });
+    return res.json({ ok: true, ...payload, ...(undoSnapshot ? { undoSnapshot, undoVersion: list.__v } : {}) });
   } catch (error) {
     const handled = handleHouseholdError(res, error);
     if (handled) return handled;
     return res.status(500).json({ ok: false, error: "No se pudo eliminar el item." });
   }
 });
+
+router.post("/:weekStart/items/:itemId/undo-delete", requireAuth, async (req, res) => {
+  try {
+    const weekStart = parseISODate(req.params.weekStart);
+    if (!weekStart) return res.status(400).json({ ok: false, error: "Fecha inválida." });
+    const snapshot = req.body?.snapshot;
+    const expectedVersion = Number(req.body?.expectedVersion);
+    if (!snapshot || String(snapshot.itemId) !== String(req.params.itemId) || !snapshot.displayName || !snapshot.canonicalName || !Number.isInteger(expectedVersion)) {
+      return res.status(400).json({ ok: false, error: "No se pudo validar la restauración del producto." });
+    }
+    if (snapshot.purchaseSessionId) return res.status(409).json({ ok: false, error: "Este producto está vinculado a una compra y no se puede restaurar desde aquí." });
+    const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
+    const monday = getWeekStart(weekStart);
+    const list = await ensureShoppingList(monday, effectiveHouseholdId);
+    if (list.__v !== expectedVersion) return res.status(409).json({ ok: false, error: "La lista ha cambiado desde que eliminaste el producto. Recarga para ver los cambios actuales." });
+    if (list.items.some((item) => String(item.itemId) === String(snapshot.itemId))) {
+      return res.status(409).json({ ok: false, error: "El producto ya está en la lista." });
+    }
+    list.items.push(snapshot);
+    await list.save();
+    const payload = await getShoppingPayload(monday, effectiveHouseholdId);
+    return res.json({ ok: true, ...payload });
+  } catch (error) {
+    const handled = handleHouseholdError(res, error);
+    if (handled) return handled;
+    return res.status(500).json({ ok: false, error: "No se pudo restaurar el producto." });
+  }
+});
+
+// Counts only. Physical quantities come from recipes and are never multiplied here.
+export async function changeOccurrences(householdId, weekStart, id, delta) {
+  const itemId = new KitchenShoppingList.base.Types.ObjectId(id);
+  const items = { $map: { input: "$items", as: "row", in: {
+    $cond: [{ $eq: ["$$row.itemId", itemId] },
+      { $mergeObjects: ["$$row", { occurrences: { $add: [{ $ifNull: ["$$row.occurrences", 1] }, delta] } }] },
+      "$$row"]
+  } } };
+  const result = await KitchenShoppingList.updateOne({ householdId, weekStart, "items.itemId": itemId },
+    [{ $set: { items: { $filter: { input: items, as: "row", cond: { $or: [
+      { $ne: ["$$row.itemId", itemId] }, { $gt: ["$$row.occurrences", 0] }
+    ] } } }, __v: { $add: [{ $ifNull: ["$__v", 0] }, 1] } } }], { updatePipeline: true });
+  return result.matchedCount;
+}
 
 router.put("/:weekStart/items/:itemId/occurrences", requireAuth, async (req, res) => {
   try {
@@ -537,26 +589,11 @@ router.put("/:weekStart/items/:itemId/occurrences", requireAuth, async (req, res
 
     const effectiveHouseholdId = getEffectiveHouseholdId(req.user);
     const monday = getWeekStart(weekStart);
-    const list = await ensureShoppingList(monday, effectiveHouseholdId);
-    await repairShoppingListItems(list, effectiveHouseholdId, {
-      context: "update-item-occurrences"
-    });
-
-    const index = list.items.findIndex((item) => String(item.itemId || item._id || "") === String(req.params.itemId));
-    if (index === -1) {
-      return res.status(404).json({ ok: false, error: "Item no encontrado en la lista." });
+    if (!/^[a-f0-9]{24}$/i.test(req.params.itemId) || !Number.isSafeInteger(delta)) {
+      return res.status(400).json({ ok: false, error: "Cantidad o producto no válido." });
     }
-
-    const item = list.items[index];
-    const nextOccurrences = Number(item.occurrences || 1) + delta;
-
-    if (nextOccurrences <= 0) {
-      list.items.splice(index, 1);
-    } else {
-      item.occurrences = Math.max(1, Math.trunc(nextOccurrences));
-    }
-
-    await list.save();
+    const updated = await changeOccurrences(effectiveHouseholdId, monday, req.params.itemId, delta);
+    if (!updated) return res.status(404).json({ ok: false, error: "El producto ya no está en la lista." });
     const payload = await getShoppingPayload(monday, effectiveHouseholdId);
     return res.json({ ok: true, ...payload });
   } catch (error) {
@@ -608,14 +645,22 @@ router.put("/:weekStart/item", requireAuth, async (req, res) => {
       context: "update-item"
     });
 
-    const item = list.items.find((current) => {
-      if (ingredientId && current.ingredientId) return String(current.ingredientId) === String(ingredientId);
-      return current.canonicalName === canonicalName;
-    });
+    const item = findShoppingItem(list.items, req.body);
 
     if (!item) return res.status(404).json({ ok: false, error: "Ingrediente no encontrado en la lista." });
 
     const normalizedStatus = status === "purchased" ? "purchased" : "pending";
+    if (req.body.offlineScope) {
+      if (req.body.offlineScope !== String(req.kitchenUser._id) + "/" + String(effectiveHouseholdId))
+        return res.status(403).json({ ok: false, error: "El hogar activo ha cambiado." });
+      if (item.status === normalizedStatus) return res.json({ ok: true, unchanged: true });
+      if (item.status !== req.body.expectedStatus || item.purchaseSessionId)
+        return res.status(409).json({ ok: false, error: "Compra modificada. Revisa la lista antes de cambiarla." });
+      list.$where = { updatedAt: list.updatedAt };
+    }
+    if (item.status === normalizedStatus) {
+      return res.json({ ok: true, ...await getShoppingPayload(monday, effectiveHouseholdId) });
+    }
     item.status = normalizedStatus;
     if (normalizedStatus === "purchased") {
       const validatedStoreId = await validateStoreSelection(storeId, effectiveHouseholdId);
@@ -635,6 +680,7 @@ router.put("/:weekStart/item", requireAuth, async (req, res) => {
       }
     } else {
       await detachItemsFromPurchaseSession({
+        householdId: effectiveHouseholdId,
         userId: req.kitchenUser._id,
         items: [item]
       });
@@ -670,10 +716,7 @@ router.put("/:weekStart/item/store", requireAuth, async (req, res) => {
       context: "update-item-store"
     });
 
-    const item = list.items.find((current) => {
-      if (ingredientId && current.ingredientId) return String(current.ingredientId) === String(ingredientId);
-      return current.canonicalName === canonicalName;
-    });
+    const item = findShoppingItem(list.items, req.body);
 
     if (!item || item.status !== "purchased") {
       return res.status(404).json({ ok: false, error: "Ingrediente comprado no encontrado." });
@@ -760,6 +803,7 @@ router.put("/:weekStart/items/status", requireAuth, async (req, res) => {
       }
       if (changedItems.length) {
         await detachItemsFromPurchaseSession({
+        householdId: effectiveHouseholdId,
           userId: req.kitchenUser._id,
           items: changedItems
         });
@@ -861,12 +905,16 @@ router.post("/purchase-sessions/:sessionId/complete", requireAuth, async (req, r
     if (!budgetFeatureEnabled) {
       return res.status(403).json(buildBudgetFeatureUnavailablePayload());
     }
-    const amount = parseAmount(req.body?.amount);
-    if (amount === null) {
+    const amount = req.body?.amount === null ? null : parseAmount(req.body?.amount);
+    if (amount === null && req.body?.amount !== null) {
       return res.status(400).json({ ok: false, error: "Debes indicar un importe válido." });
     }
     const validatedStoreId = await validateStoreSelection(req.body?.storeId, effectiveHouseholdId);
+    let receipt;
+    try { receipt=reviewedReceipt(req.body); }
+    catch (err) { return res.status(400).json({ok:false,error:err.message}); }
     const session = await completePurchaseSession({
+      receipt,
       householdId: effectiveHouseholdId,
       sessionId: req.params.sessionId,
       userId: req.kitchenUser._id,
@@ -966,10 +1014,15 @@ router.put("/:weekStart/purchased/group-store", requireAuth, async (req, res) =>
     for (const item of list.items) {
       if (item.status !== "purchased") continue;
       if (toDateGroup(item.purchasedAt) !== purchasedDate) continue;
+      if (req.body.sessionId && String(item.purchaseSessionId) !== req.body.sessionId) continue;
+      if ("previousStoreId" in req.body && String(item.storeId || "") !== String(req.body.previousStoreId || "")) continue;
       item.storeId = validatedStoreId;
       changed = true;
     }
 
+    if (changed && isValidObjectId(req.body.sessionId)) {
+      await PurchaseSession.updateOne({_id:req.body.sessionId,householdId:effectiveHouseholdId,weekStart:monday},{$set:{storeId:validatedStoreId}});
+    }
     if (changed) await list.save();
     const payload = await getShoppingPayload(monday, effectiveHouseholdId);
     return res.json({ ok: true, updated: changed, ...payload });
@@ -990,7 +1043,7 @@ router.post("/stores", requireAuth, async (req, res) => {
     const store = await Store.findOneAndUpdate(
       { scope: "household", householdId: effectiveHouseholdId, canonicalName },
       { $setOnInsert: { scope: "household", householdId: effectiveHouseholdId, name, canonicalName } },
-      { new: true, upsert: true }
+      { returnDocument: "after", upsert: true }
     );
 
     return res.status(201).json({ ok: true, store });
@@ -1026,7 +1079,7 @@ router.post("/stores/master", requireAuth, requireDiod, async (req, res) => {
         householdId: null
       }
     },
-    { new: true, upsert: true }
+    { returnDocument: "after", upsert: true }
   );
   return res.status(201).json({ ok: true, store });
 });

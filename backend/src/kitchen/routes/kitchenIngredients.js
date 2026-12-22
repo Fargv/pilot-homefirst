@@ -15,7 +15,7 @@ import { ensureDefaultCategory } from "../utils/categoryMatching.js";
 import { KitchenDish } from "../models/KitchenDish.js";
 import { KitchenWeekPlan } from "../models/KitchenWeekPlan.js";
 import { HouseholdBasic } from "../models/HouseholdBasic.js";
-import { getWeekStart } from "../utils/dates.js";
+import { currentMadridWeek } from "../utils/dates.js";
 
 const router = express.Router();
 const MAX_RESULTS = 15;
@@ -95,7 +95,7 @@ async function syncIngredientReferences({ ingredientId, name, canonicalName, hou
     }
   );
 
-  const todayWeekStart = getWeekStart(new Date());
+  const todayWeekStart = currentMadridWeek();
   const weekFilter = {
     weekStart: { $gte: todayWeekStart },
     "days.ingredientOverrides.ingredientId": ingredientId
@@ -310,7 +310,7 @@ router.put("/:id", requireAuth, async (req, res) => {
           masterId: target._id,
           isArchived: false
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       ).populate("categoryId", "name slug colorBg colorText");
 
       await syncIngredientReferences({ ingredientId: ingredient._id, name: trimmedName, canonicalName, householdId: requiredHouseholdId });
