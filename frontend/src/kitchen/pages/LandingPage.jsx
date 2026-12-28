@@ -110,15 +110,39 @@ export default function LandingPage() {
   const signupLabel = beta ? "Tengo invitación" : beta === false ? "Crear cuenta" : "Cómo empezar";
   return (
     <div className="lf" id="top">
-      <header className="lf-wrap lf-head">
-        <Brand />
-        <nav aria-label="Secciones">
-          <a href="#about">Cómo funciona</a>
-          {subscriptionsEnabled === true && <a href="#precios">Precios</a>}
-          <a href="#faq">Preguntas frecuentes</a>
-        </nav>
-        <Link to="/login" className="lf-login">Iniciar sesión</Link>
-      </header>
+      <div className="lf-hero-shell">
+        <header className="lf-wrap lf-head lf-hero-head">
+          <a className="lf-hero-brand" href="#top"><span aria-hidden="true">L</span>Lunchfy</a>
+          <nav aria-label="Secciones">
+            <a href="#about">Cómo funciona</a>
+            <a href="#faq">Preguntas frecuentes</a>
+          </nav>
+          <Link to="/login" className="lf-login">Iniciar sesión</Link>
+        </header>
+        <section className="lf-wrap lf-prototype-hero" aria-labelledby="lf-hero-title">
+          <div className="lf-hero-copy">
+            <h1 id="lf-hero-title">¿Qué comemos esta semana? <span>Resuelto el domingo.</span></h1>
+            <p className="lf-hero-lead">Elegid los platos, repartid quién cocina cada día y llevad al súper la lista que Lunchfy prepara con las recetas de vuestro hogar.</p>
+            <p className="lf-hero-start">Al crear el hogar ya tendréis platos con sus recetas e ingredientes, listos para planificar la primera semana.</p>
+            <p className="lf-hero-beta">Lunchfy está en beta privada. Para crear un hogar hace falta invitación.</p>
+            <div className="lf-hero-actions">
+              <Link className="lf-hero-invite" to="/signup">Tengo invitación</Link>
+              <a className="lf-hero-secondary" href="#about">Ver cómo funciona</a>
+            </div>
+          </div>
+          <div className="lf-hero-composition">
+            <img className="lf-hero-food" src="/media/pollo-al-horno.webp" width="1536" height="1024" alt="Pollo asado con verduras" fetchPriority="high" />
+            <figure className="lf-hero-pasta">
+              <img src="/media/landing-pasta.webp" width="1536" height="1024" alt="Pasta con tomate y albahaca" />
+              <figcaption><strong>Lunes · Pasta con tomate</strong><span>Cocina Ana para cuatro</span></figcaption>
+            </figure>
+            <div className="lf-hero-phone" aria-label="Vista de Planificación en Lunchfy">
+              <img src="/media/landing-menu.webp" width="390" height="844" alt="Semana planificada con el plato del viernes y quién cocina" />
+              <div className="lf-hero-phone-top" aria-hidden="true"><span className="lf-hero-phone-mark">L</span><strong>Planificación</strong><span className="lf-hero-phone-more">···</span><span className="lf-hero-phone-avatar">AN</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
       <main>
         <section className="lf-tour lf-wrap" ref={tour}>
           <div className="lf-intro">

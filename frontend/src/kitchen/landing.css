@@ -153,3 +153,69 @@ html:has(.lf-film[open]) { overflow: hidden; }
 .lf-walk {margin-top:24px}
 }
 @media(prefers-reduced-motion:reduce){.lf .lf-phone,.lf a.lf-cta:active {transform:none}.lf-phone img,.lf a.lf-cta {transition:none}}
+
+/* Approved landing prototype: first gate, header and hero only. */
+.lf-hero-shell {background:#2e3d55;color:#fff;overflow:hidden}
+.lf-hero-shell .lf-wrap {width:min(1360px,calc(100% - 48px))}
+.lf .lf-hero-head {height:72px;padding:0;max-width:none;justify-content:space-between;border-bottom:1px solid #ffffff24}
+.lf-hero-head nav {margin-left:auto;gap:32px}
+.lf-hero-shell .lf-hero-head a {color:#e4e9f1;font-weight:600}
+.lf-hero-shell .lf-hero-head a:hover {color:#fff}
+.lf .lf-hero-brand {gap:10px;font-size:23px;font-weight:790;color:#fff;letter-spacing:normal}
+.lf-hero-brand span,.lf-hero-phone-mark {display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:linear-gradient(#6588ba,#3f639f);box-shadow:inset 0 1px #ffffff57,0 2px 6px #0e1c3299;color:#fff;font-size:18px;font-weight:750}
+.lf-hero-shell .lf-hero-head .lf-login {border:1px solid #ffffff5a;border-radius:11px;padding:0 18px;font-size:14px}
+.lf .lf-prototype-hero {display:grid;grid-template-columns: minmax(0, 1.05fr) minmax(0,.95fr);gap:3%;align-items:center;min-height:760px;padding-top:45px;padding-bottom:60px}
+.lf-hero-copy {position:relative;z-index:2;max-width:660px}
+.lf-hero-copy h1 {font-family:var(--display);font-size:clamp(54px,5.25vw,82px);font-weight:800;line-height:1.04;letter-spacing:normal;max-width:none;text-wrap:pretty}
+.lf-hero-copy h1 span {color:#dcbc7d;display:block}
+.lf-hero-shell .lf-hero-copy p {color:#d6dfeb;max-width:47ch}
+.lf-hero-shell .lf-hero-lead {font-size:clamp(18px,1.4vw,21px);line-height:1.55;margin-top:27px}
+.lf-hero-shell .lf-hero-start {font-size:15px;line-height:1.55;margin-top:15px}
+.lf-hero-shell .lf-hero-beta {font-size:14px;line-height:1.5;margin-top:20px;color:#c5d0df}
+.lf-hero-actions {display:flex;flex-wrap:wrap;gap:14px;margin-top:27px}
+.lf .lf-hero-actions a {min-height:56px;padding:0 24px;border-radius:13px;font-size:16px;font-weight:750;transition:transform .12s,box-shadow .12s,background .12s}
+.lf .lf-hero-actions .lf-hero-invite {color:#342b1a;background:linear-gradient(#dfbf80,#c9a054);box-shadow:inset 0 1px #ffffff82,inset 0 -1px #7253235c,0 2px 3px #111c2c75,0 5px 16px #c9a05427}
+.lf .lf-hero-actions .lf-hero-secondary {color:#fff;background:#ffffff13;border:1px solid #ffffff70;box-shadow:inset 0 1px #ffffff20,0 2px 3px #111c2c36}
+.lf .lf-hero-actions a:active {transform:translateY(1px);box-shadow:inset 0 2px 4px #18243a6b}
+.lf-hero-composition {position:relative;height:min(670px,49vw);min-height:560px;align-self:center;isolation:isolate}
+.lf-hero-food {position:absolute;right:-11%;top:3%;width:82%;height:90%;object-fit:cover;object-position:58% center;border-radius:26px 0 0 26px}
+.lf .lf-hero-pasta {position:absolute;z-index:3;top:6%;left:-1%;width:39%;padding:6px 6px 0;background:#fff;border-radius:19px;box-shadow:0 18px 30px #13203366;transform:rotate(-4deg)}
+.lf-hero-pasta img {display:block;width:100%;height:auto;aspect-ratio:1.18;object-fit:cover;border-radius:13px 13px 0 0}
+.lf-hero-pasta figcaption {display:grid;padding:9px 11px 12px;color:#263245;font-size:12px;line-height:1.35}
+.lf-hero-pasta figcaption span {color:#657084;font-size:11px}
+.lf-hero-phone {position:absolute;z-index:2;left:39%;bottom:-1%;width:47%;aspect-ratio:390/844;max-height:96%;overflow:hidden;border:7px solid #fff;border-radius:36px;background:#fff;box-shadow:0 25px 45px #0a16267a;transform:rotate(-4deg)}
+.lf-hero-phone>img {display:block;width:100%;height:100%;object-fit:fill}
+.lf-hero-phone-top {position:absolute;inset:0 0 auto;height:6.4%;background:#fff;display:flex;align-items:center;gap:5px;padding:0 5%;font-size:clamp(8px,.85vw,13px);color:#18263c}
+.lf-hero-phone-mark {width:17px;height:17px;font-size:12px;border-radius:4px}
+.lf-hero-phone-more {margin-left:auto;color:#6b7890;font-size:18px}
+.lf-hero-phone-avatar {display:grid;place-items:center;background:#e9eef8;color:#3f639f;border-radius:50%;width:20px;height:20px;font-size:9px}
+@media(min-width:781px) and (prefers-reduced-motion:no-preference){
+  .lf-hero-copy h1,.lf-hero-lead,.lf-hero-start,.lf-hero-beta,.lf-hero-actions,.lf-hero-phone {animation:lf-hero-rise .42s both ease-out}
+  .lf-hero-lead {animation-delay:.06s}.lf-hero-start {animation-delay:.11s}.lf-hero-beta {animation-delay:.16s}.lf-hero-actions {animation-delay:.2s}.lf-hero-phone {animation-delay:.24s}
+}
+@keyframes lf-hero-rise {from{opacity:0;translate:0 9px}to{opacity:1;translate:0 0}}
+@media(max-width:980px){.lf-hero-head nav {display:flex}}
+@media(max-width:780px){
+ .lf-hero-shell .lf-wrap {width:calc(100% - 32px)}
+ .lf .lf-hero-head {height:62px}
+ .lf-hero-head nav {display:none}
+ .lf .lf-hero-brand {font-size:20px}
+ .lf-hero-brand span {width:27px;height:27px;font-size:16px}
+ .lf .lf-hero-head .lf-login {font-size:12px;padding:0 11px;min-height:38px}
+ .lf .lf-prototype-hero {display:block;min-height:0;padding:37px 0 25px}
+ .lf-hero-copy h1 {font-size:clamp(43px,10.8vw,60px);max-width:11ch}
+ .lf-hero-shell .lf-hero-lead {font-size:17px;margin-top:19px}
+ .lf-hero-shell .lf-hero-start {font-size:14px;margin-top:12px}
+ .lf-hero-shell .lf-hero-beta {font-size:13px;margin-top:14px}
+ .lf-hero-actions {margin-top:19px;gap:9px}
+ .lf .lf-hero-actions a {min-height:49px;padding:0 15px;font-size:13px}
+ .lf-hero-composition {margin-top:25px;height:440px;min-height:0}
+ .lf-hero-food {right:-5%;top:3%;height:88%;width:80%;border-radius:18px 0 0 18px}
+ .lf .lf-hero-pasta {left:0;top:3%;width:40%;border-radius:12px;padding:4px 4px 0}
+ .lf-hero-pasta img {border-radius:8px 8px 0 0}
+ .lf-hero-pasta figcaption {font-size:9px;padding:5px 5px 7px}.lf-hero-pasta figcaption span {font-size:8px}
+ .lf-hero-phone {left:40%;width:53%;border-width:5px;border-radius:22px;max-height:94%}
+ .lf-hero-phone-top {font-size:9px}.lf-hero-phone-mark {width:14px;height:14px;font-size:10px}.lf-hero-phone-avatar {width:17px;height:17px;font-size:7px}
+}
+@media(max-width:375px){.lf-hero-actions a {flex:1}}
+@media(prefers-reduced-motion:reduce){.lf-hero-copy h1,.lf-hero-lead,.lf-hero-start,.lf-hero-beta,.lf-hero-actions,.lf-hero-phone {animation:none!important;transition:none!important}}
