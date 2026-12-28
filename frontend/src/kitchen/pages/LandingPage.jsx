@@ -7,9 +7,17 @@ import "../landing.css";
 import { apiRequest } from "../api.js";
 
 const steps = [
-  ["Menú", "Decidid quién cocina cada día", "El viernes hay pollo con verduras y cocina Ana. En el menú podéis ver de un vistazo qué día os toca y para cuántas personas.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
-  ["Cambio de plato", "Si el plan cambia, elegid otro plato", "Tocad «Cambiar plato» en el viernes y buscad una receta de vuestro hogar. El resto de la semana sigue como lo habíais planeado.", "landing-cambio", "Selector de platos abierto desde la tarjeta del viernes."],
-  ["Compra", "Llevad los ingredientes al súper", "Lunchfy reúne en la lista los ingredientes de los platos planificados. Podéis añadir lo que falte y marcar lo que ya está en el carro.", "guia-compra", "Lista de la compra de Lunchfy con los ingredientes agrupados."]
+  ["El menú", "Decidid quién cocina cada día", "El viernes hay pollo con verduras y cocina Ana. De un vistazo veis qué día os toca y para cuántos hay que cocinar.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
+  ["El cambio", "Si el plan cambia, otro plato y a seguir", "Tocad «Cambiar plato» y buscad una receta de vuestro hogar. También podéis pedir una sugerencia. El resto de la semana se queda como estaba.", "landing-cambio", "Selector de platos abierto desde la tarjeta del viernes."],
+  ["La compra", "Al súper con la lista ya hecha", "Lunchfy reúne los ingredientes de los platos planificados con sus cantidades. Añadid lo que falte y marcad lo que ya está en el carro.", "guia-compra", "Lista de la compra de Lunchfy con ingredientes y cantidades."]
+];
+
+const exampleMeals = [
+  ["Lunes", "Pasta con tomate", "Ana", "landing-pasta"],
+  ["Martes", "Sopa de verduras", "Luis", "landing-sopa"],
+  ["Miércoles", "Tortilla de patatas", "Ana", "landing-tortilla"],
+  ["Jueves", "Verduras al horno", "Luis", "landing-verduras"],
+  ["Viernes", "Pollo al horno", "Ana", "pollo-al-horno"]
 ];
 
 const questions = [
@@ -34,6 +42,13 @@ function FamilyStory({ story }) {
 
 function Brand() {
   return <a className="lf-brand" href="#top"><img alt="" src={icon} width="35" height="40" />Lunchfy</a>;
+}
+
+function DemoScreen({ file, alt, mobile = false }) {
+  return <div className={mobile ? "lf-step-mobile-frame" : "lf-demo-frame"}>
+    <img src={`/media/${file}.webp`} alt={alt} width="390" height="844" loading="lazy" />
+    {file === "landing-menu" && <div className="lf-demo-screen-top" aria-hidden="true"><span className="lf-hero-phone-mark">L</span><strong>Planificación</strong><span>···</span><span className="lf-hero-phone-avatar">AN</span></div>}
+  </div>;
 }
 
 function Tutorial() {
@@ -70,7 +85,6 @@ export default function LandingPage() {
   const tour = useRef(null);
   React.useEffect(() => {
     const wide = matchMedia("(min-width: 781px)");
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const root = tour.current;
     const rows = [...root.querySelectorAll(".lf-step")];
     let frame = 0;
@@ -80,7 +94,6 @@ export default function LandingPage() {
       const line = innerHeight * .58;
       const current = rows.filter(row => row.getBoundingClientRect().top <= line).length;
       setStep(Math.max(0, current - 1));
-      root.style.setProperty("--drift", reduced.matches ? "0px" : Math.max(-4, Math.min(4, -root.getBoundingClientRect().top / 140)) + "px");
     }
     const queue = () => { if (!frame) frame = requestAnimationFrame(sync); };
     sync();
@@ -96,7 +109,7 @@ export default function LandingPage() {
       if (boundingClientRect.top < innerHeight * .35) return;
       [...target.children].slice(0, 2).forEach((el,i) => el.animate([{opacity:.76, transform:"translateY(5px)"},{opacity:1,transform:"none"}], { duration:190,delay:i*30,easing:"ease-out" }));
     }));
-    document.querySelectorAll(".lf-faq,.lf-end").forEach(el => observer.observe(el));
+    document.querySelectorAll(".lf-problem,.lf-tour-head,.lf-faq,.lf-end").forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, []);
   const [beta, setBeta] = useState(null);
@@ -144,22 +157,49 @@ export default function LandingPage() {
         </section>
       </div>
       <main>
-        <section className="lf-tour lf-wrap" ref={tour}>
-          <div className="lf-intro">
-            <h1>El menú semanal de tu familia</h1>
-            <p>Elegid qué vais a comer, repartid los turnos de cocina y llevad al súper la lista que Lunchfy prepara con vuestras recetas.</p>
-            {beta && <p className="lf-access">Lunchfy está en beta privada. Para crear un hogar necesitas una invitación.</p>}
-            <div className="lf-actions"><Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={17}/></Link><Tutorial /></div>
+        <section className="lf-meal-strip" aria-label="Platos de una semana de ejemplo">
+          <div className="lf-meal-track">
+            {[0, 1].map(repeat => <div className="lf-meal-set" key={repeat} aria-hidden={repeat === 1}>
+              {exampleMeals.map(([day, meal, cook, image]) => <div className="lf-meal" key={day}>
+                <img src={`/media/${image}.webp`} width="1536" height="1024" alt="" loading="lazy" />
+                <span><small>{day}</small><strong>{meal}</strong><span>Cocina {cook}</span></span>
+              </div>)}
+            </div>)}
           </div>
-          <div className="lf-demo">
-            <figure className="lf-phone">
-              {steps.map(([key,,,file,alt], i) => <img key={key} src={"/media/"+file+".webp"} alt={alt} aria-hidden={i !== step}
-                className={i === step ? "current" : ""} width="390" height="844" />)}
-            </figure>
-            <div className="lf-demo-tabs" aria-label="Pantalla de la demostración">{steps.map(([key],i) =>
-              <button key={key} type="button" aria-pressed={i===step} onClick={() => setStep(i)}>{key}</button>)}</div>
+        </section>
+
+        <section className="lf-problem" aria-labelledby="lf-problem-title">
+          <div className="lf-wrap lf-problem-grid">
+            <div className="lf-problem-copy">
+              <h2 id="lf-problem-title">La pregunta que arruina la tarde, <span>cada tarde</span></h2>
+              <p>No es cocinar. Es decidir, comprar y acordarse de quién le tocaba, todos los días, con hambre. <strong>Lunchfy mueve esa decisión a un solo momento de la semana.</strong></p>
+              <ul>
+                <li><strong>Menú decidido</strong><span>Comidas y cenas de lunes a viernes, y el fin de semana si queréis.</span></li>
+                <li><strong>Turnos claros</strong><span>Cada día dice quién cocina y para cuántos.</span></li>
+                <li><strong>Lista hecha</strong><span>Los ingredientes de vuestros platos, con cantidades, en el móvil.</span></li>
+              </ul>
+            </div>
+            <div className="lf-problem-moments" aria-label="Situaciones cotidianas">
+              <div><small>Martes, 20:47 · En casa</small><strong>«¿Qué cenamos?»</strong><p>Nadie ha comprado nada. La nevera tiene huevos, un yogur y buenas intenciones.</p></div>
+              <div><small>Miércoles · En el súper</small><strong>«La lista estaba en un papel…»</strong><p>En la encimera. Y el pollo del viernes, sin comprar.</p></div>
+              <div><small>Jueves · Otra vez</small><strong>«Pollo. Tercer día.»</strong><p>Cuando no se decide, se repite. Y cocina siempre la misma persona.</p></div>
+            </div>
           </div>
-          <div className="lf-walk" id="about">{steps.map(([key,title,copy]) => <section key={key} className="lf-step"><h2>{title}</h2><p>{copy}</p></section>)}</div>
+        </section>
+
+        <section className="lf-tour-band" id="about">
+          <div className="lf-tour lf-wrap" ref={tour}>
+            <div className="lf-walk">
+              <div className="lf-tour-head"><h2>Así se entra. <span>Así se come.</span></h2><p>Tres pantallas y la semana queda cerrada. Así se ve dentro de la app.</p></div>
+              {steps.map(([key,title,copy,file,alt]) => <section key={key} className="lf-step">
+                <div><small>{key}</small><h3>{title}</h3><p>{copy}</p></div>
+                <DemoScreen file={file} alt={alt} mobile />
+              </section>)}
+            </div>
+            <div className="lf-demo" aria-live="polite">
+              <figure className="lf-phone"><DemoScreen key={step} file={steps[step][3]} alt={steps[step][4]} /></figure>
+            </div>
+          </div>
         </section>
 
         {subscriptionsEnabled === true && (
