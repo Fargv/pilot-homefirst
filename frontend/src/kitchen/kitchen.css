@@ -29441,6 +29441,34 @@ body,
   padding: 14px 24px;
   display: flex;
   align-items: center;
+  gap: 16px;
+}
+
+.legal-page-back {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--hf-brand, #6260ff);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 8px 4px 0;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.legal-page-back span {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.legal-page-back:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 .legal-page-logo-link {

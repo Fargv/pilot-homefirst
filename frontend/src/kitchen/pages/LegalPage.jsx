@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import termsRaw from "../../legal/terminos-y-condiciones.md?raw";
 import privacyRaw from "../../legal/politica-de-privacidad.md?raw";
 
@@ -84,9 +84,22 @@ function renderMarkdown(md) {
 }
 
 function LegalPageLayout({ html }) {
+  const navigate = useNavigate();
+  const goBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
+    navigate("/");
+  };
+
   return (
     <div className="legal-page">
       <header className="legal-page-header">
+        <button type="button" className="legal-page-back" onClick={goBack} aria-label="Volver">
+          <span aria-hidden="true">‹</span>
+          Volver
+        </button>
         <Link to="/" className="legal-page-logo-link">
           <span className="legal-page-logo-text">Lunchfy</span>
         </Link>
