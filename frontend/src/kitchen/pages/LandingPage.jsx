@@ -7,9 +7,9 @@ import "../landing.css";
 import { apiRequest } from "../api.js";
 
 const steps = [
-  ["menu", "Elige qué vais a comer", "Busca el pollo al horno en Mi Cocina, pulsa «Programar» y elige el viernes. En Planificación verás el plato y a quién le toca cocinar.", "Pollo al horno programado para el viernes, con Ana como cocinera."],
-  ["receta", "Ajusta las raciones", "¿Hoy solo coméis dos? Abre «Ver receta» y ajusta las raciones. Las cantidades cambian contigo. Si la receta tiene pasos guiados, puedes seguirlos mientras cocinas.", "Receta para dos personas con ingredientes y pasos de elaboración."],
-  ["compra", "Lleva la lista al súper", "Abre «Lista» para ver los ingredientes de la semana. Comprueba qué tienes en casa, añade lo que falte y ve marcando lo que compras.", "Lista de la compra con los ingredientes del pollo al horno."],
+  ["Menú", "Decidid quién cocina cada día", "El viernes hay pollo con verduras y cocina Ana. En el menú podéis ver de un vistazo qué día os toca y para cuántas personas.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
+  ["Cambio de plato", "Si el plan cambia, elegid otro plato", "Tocad «Cambiar plato» en el viernes y buscad una receta de vuestro hogar. El resto de la semana sigue como lo habíais planeado.", "landing-cambio", "Selector de platos abierto desde la tarjeta del viernes."],
+  ["Compra", "Llevad los ingredientes al súper", "Lunchfy reúne en la lista los ingredientes de los platos planificados. Podéis añadir lo que falte y marcar lo que ya está en el carro.", "guia-compra", "Lista de la compra de Lunchfy con los ingredientes agrupados."]
 ];
 
 const questions = [
@@ -49,7 +49,7 @@ function Tutorial() {
           else player.current?.focus();
         });
       }}>
-        <Play size={16} fill="currentColor" aria-hidden="true" /> Ver tutorial · 28 s
+        <Play size={16} fill="currentColor" aria-hidden="true" /> Ver el tutorial
       </button>
       <dialog className="lf-film" ref={dialog} aria-label="Del menú a la compra" onClose={() => player.current?.pause()}
         onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
@@ -67,6 +67,38 @@ function Tutorial() {
 export default function LandingPage() {
   const { subscriptionsEnabled } = useMonetization();
   const [step, setStep] = useState(0);
+  const tour = useRef(null);
+  React.useEffect(() => {
+    const wide = matchMedia("(min-width: 781px)");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const root = tour.current;
+    const rows = [...root.querySelectorAll(".lf-step")];
+    let frame = 0;
+    function sync() {
+      frame = 0;
+      if (!wide.matches) return;
+      const line = innerHeight * .58;
+      const current = rows.filter(row => row.getBoundingClientRect().top <= line).length;
+      setStep(Math.max(0, current - 1));
+      root.style.setProperty("--drift", reduced.matches ? "0px" : Math.max(-4, Math.min(4, -root.getBoundingClientRect().top / 140)) + "px");
+    }
+    const queue = () => { if (!frame) frame = requestAnimationFrame(sync); };
+    sync();
+    window.addEventListener("scroll", queue, { passive:true });
+    window.addEventListener("resize", queue);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
+  }, []);
+  React.useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const observer = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting, boundingClientRect }) => {
+      if (!isIntersecting) return;
+      observer.unobserve(target);
+      if (boundingClientRect.top < innerHeight * .35) return;
+      [...target.children].slice(0, 2).forEach((el,i) => el.animate([{opacity:.76, transform:"translateY(5px)"},{opacity:1,transform:"none"}], { duration:190,delay:i*30,easing:"ease-out" }));
+    }));
+    document.querySelectorAll(".lf-faq,.lf-end").forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
   const [beta, setBeta] = useState(null);
   React.useEffect(() => {
     const controller = new AbortController();
@@ -85,44 +117,25 @@ export default function LandingPage() {
           {subscriptionsEnabled === true && <a href="#precios">Precios</a>}
           <a href="#faq">Preguntas frecuentes</a>
         </nav>
-        <Link to="/login" className="lf-login">Iniciar sesión <ArrowRight size={17} /></Link>
+        <Link to="/login" className="lf-login">Iniciar sesión</Link>
       </header>
       <main>
-        <section className="lf-wrap lf-hero">
-          <div>
-            <h1>¿Qué comemos<br /><em>esta semana?</em></h1>
-            <p>Elige los platos, reparte los turnos de cocina y lleva al súper la lista que Lunchfy prepara con tus recetas.</p>
-            <p>El plan básico es gratuito. {subscriptionsEnabled === true ? <a href="#precios">Consulta los planes de pago</a> : subscriptionsEnabled === false ? "Ahora mismo no necesitas una suscripción." : null}</p>
-            {beta && <p><strong>Beta privada.</strong> Para crear un hogar necesitas una invitación. Si ya hay uno en casa, pide el código a tu familia.</p>}
-            <div className="lf-actions">
-              <Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
-              <Tutorial />
-            </div>
+        <section className="lf-tour lf-wrap" ref={tour}>
+          <div className="lf-intro">
+            <h1>El menú semanal de tu familia</h1>
+            <p>Elegid qué vais a comer, repartid los turnos de cocina y llevad al súper la lista que Lunchfy prepara con vuestras recetas.</p>
+            {beta && <p className="lf-access">Lunchfy está en beta privada. Para crear un hogar necesitas una invitación.</p>}
+            <div className="lf-actions"><Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={17}/></Link><Tutorial /></div>
           </div>
-          <figure>
-            <img src="/media/pollo-al-horno.webp" width="1536" height="1024" alt="Pollo al horno con patatas, limón y romero" fetchpriority="high" />
-            <figcaption><span>Viernes · Comida</span>Pollo al horno</figcaption>
-          </figure>
-        </section>
-
-        <section id="about" className="lf-guide">
-          <div className="lf-wrap" id="features">
-            <div>
-              <h2>Del menú a la compra</h2>
-              <p>Vamos a preparar pollo al horno para dos.</p>
-              {steps.map(([key, title, copy], i) => (
-                <div className="lf-step" key={key}>
-                  <button aria-pressed={i === step} aria-controls="lf-screen" onClick={() => setStep(i)}>
-                    <span>0{i + 1}</span>{title}<ArrowRight size={20} aria-hidden="true" />
-                  </button>
-                  {step === i && <p>{copy}</p>}
-                </div>
-              ))}
-            </div>
-            <div id="lf-screen" aria-live="polite">
-              <img src={"/media/guia-" + steps[step][0] + ".webp"} alt={steps[step][3]} width="448" height="840" loading="lazy" />
-            </div>
+          <div className="lf-demo">
+            <figure className="lf-phone">
+              {steps.map(([key,,,file,alt], i) => <img key={key} src={"/media/"+file+".webp"} alt={alt} aria-hidden={i !== step}
+                className={i === step ? "current" : ""} width="390" height="844" />)}
+            </figure>
+            <div className="lf-demo-tabs" aria-label="Pantalla de la demostración">{steps.map(([key],i) =>
+              <button key={key} type="button" aria-pressed={i===step} onClick={() => setStep(i)}>{key}</button>)}</div>
           </div>
+          <div className="lf-walk" id="about">{steps.map(([key,title,copy]) => <section key={key} className="lf-step"><h2>{title}</h2><p>{copy}</p></section>)}</div>
         </section>
 
         {subscriptionsEnabled === true && (
@@ -131,18 +144,18 @@ export default function LandingPage() {
             {plans.map(([name, price, copy]) => (
               <div key={name}><h3>{name}</h3><p>{copy}</p><strong>{price}</strong></div>
             ))}
-            <Link to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
+            <Link to="/signup">{signupLabel}</Link>
           </section>
         )}
 
         <FamilyStory />
         <section className="lf-wrap lf-faq" id="faq">
           <div><h2>Preguntas frecuentes</h2>
-            <a href="/media/lunchfy-tutorial-9x16/index.html" target="_blank" rel="noopener noreferrer">Ver la presentación animada (54 s) ↗</a>
+            <a href="/media/lunchfy-tutorial-9x16/index.html" target="_blank" rel="noopener noreferrer">Ver la presentación animada</a>
           </div>
           <div><details><summary>¿Cuánto cuesta Lunchfy?<Plus size={19} aria-hidden="true" /></summary>
               <p>El plan básico es gratuito. {subscriptionsEnabled === true ? "Consulta los precios de Pro y Premium en el apartado de planes." : "Las tarifas futuras de la beta aún no están publicadas."} Algunas colecciones se desbloquean por separado.</p></details>
-            <details><summary>¿Puedo planificar el fin de semana?<Plus size={19} aria-hidden="true" /></summary><p>En Planificación, pulsa «+S» para añadir el sábado o «+D» para el domingo si aún no aparecen en tu agenda.</p></details>
+            <details><summary>¿Puedo planificar el fin de semana?<Plus size={19} aria-hidden="true" /></summary><p>En Planificación, toca el sábado o el domingo con el signo «+» y elige qué días añadir.</p></details>
             {questions.map(([question, answer]) => (
             <details key={question}>
               <summary>{question}<Plus size={19} aria-hidden="true" /></summary>
@@ -150,8 +163,8 @@ export default function LandingPage() {
             </details>
           ))}</div>
         </section>
-        <section className="lf-end"><h2>¿Qué ponemos el lunes?</h2>
-          <Link className="lf-cta" to="/signup">{signupLabel} <ArrowRight size={18} /></Link>
+        <section className="lf-end"><h2>Organiza el menú con tu familia</h2>
+          <Link className="lf-cta" to="/signup">{signupLabel}</Link>
         </section>
       </main>
       <footer className="lf-wrap"><Brand />
