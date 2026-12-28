@@ -1,10 +1,8 @@
 import React, { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Play, Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import icon from "../../assets/brand/Lunchfy_icon.png";
-import { useMonetization } from "../monetization.jsx";
 import "../landing.css";
-import { apiRequest } from "../api.js";
 
 const steps = [
   ["El menú", "Decidid quién cocina cada día", "El viernes hay pollo con verduras y cocina Ana. De un vistazo veis qué día os toca y para cuántos hay que cocinar.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
@@ -20,25 +18,24 @@ const exampleMeals = [
   ["Viernes", "Pollo al horno", "Ana", "pollo-al-horno"]
 ];
 
+// Titles and dishes are from the catalog data kept in this repository. Availability and
+// unlock conditions are intentionally left to the authenticated Catalog page.
+const exampleCollections = [
+  ["8 platos mediterráneos", "Pasta al pesto, pollo al limón y más platos para variar la semana.", "landing-pasta"],
+  ["10 platos mexicanos", "Tacos de pollo, enchiladas verdes y sopa de tortilla.", "landing-tacos"],
+  ["6 tapas españolas de siempre", "Tortilla española, patatas bravas y pan con tomate.", "landing-tortilla"]
+];
+
 const questions = [
-  ["¿Cómo empiezo si aún no tengo recetas?", "Al crear tu hogar se añaden platos automáticamente. La selección puede cambiar. En Mi Cocina también puedes guardar los tuyos. Puedes añadir colecciones desde Catálogo y elegir un plato de ahí para estrenar la semana."],
-  ["¿Podemos repartirnos los turnos?", "Sí. Si el jueves le toca cocinar a Luis y le viene mal, puede abrir Cambios, elegir su turno de comida y proponer otro. Cuando la otra persona acepta, el menú se actualiza."],
-  ["¿Puedo organizar también las cenas?", "Sí, si tu plan incluye cenas. En Planificación puedes alternar entre Comidas y Cenas para organizar cada una por separado."],
-  ["¿Qué son los Bites?", "Son puntos que consigues al completar retos. En la sección de recompensas puedes consultar tu saldo y ver qué tienes disponible."],
-  ["¿Necesito una invitación?", "Si alguien de casa ya usa Lunchfy, pídele su enlace para unirte al mismo hogar. Durante la beta también puede hacer falta una invitación para crear un hogar nuevo."],
+  ["¿Cuánto cuesta Lunchfy?", "El plan básico es gratuito. Las tarifas futuras de la beta aún no están publicadas. Algunas colecciones del Catálogo se desbloquean por separado; verás sus condiciones antes de elegirlas."],
+  ["¿Puedo planificar el fin de semana?", "Sí. En Planificación puedes añadir el sábado, el domingo o ambos. También puedes dejar activada la preferencia para que aparezcan por defecto."],
+  ["¿Cómo empiezo si aún no tengo recetas?", "Al crear el hogar se añaden platos con sus recetas e ingredientes, listos para planificar desde el primer día. En Mi Cocina podéis guardar también los vuestros."],
+  ["¿Podemos repartirnos los turnos?", "Sí. En cada día del menú podéis indicar quién cocina y para cuántas personas, y cambiarlo si el plan cambia."],
+  ["¿Puedo organizar también las cenas?", "Sí, si vuestro plan incluye cenas. En Planificación podéis alternar entre Comidas y Cenas."],
+  ["¿Qué son los Bites?", "Son puntos que podéis conseguir dentro de Lunchfy. Si una colección permite desbloquearse con Bites, veréis el coste en el Catálogo."],
+  ["¿Necesito una invitación?", "Durante la beta privada hace falta invitación para crear un hogar. Si alguien de casa ya usa Lunchfy, pídele su enlace para unirte al mismo hogar."],
   ["¿Cómo la instalo en el móvil?", "Abre Lunchfy en el navegador. En Safari para iPhone, toca Compartir y «Añadir a pantalla de inicio». En Chrome para Android, busca «Instalar aplicación» o «Añadir a pantalla de inicio» en el menú."],
 ];
-
-const plans = [
-  ["Básico", "Gratis", "Menú semanal de comidas, sugerencias por día y lista de la compra."],
-  ["Pro", "4,99 €/mes", "Todo lo del plan básico, más propuestas para la semana completa, cenas y control del presupuesto."],
-  ["Premium", "8,99 €/mes", "Todo lo de Pro con usuarios y comensales ilimitados."],
-];
-
-function FamilyStory({ story }) {
-  if (!story?.quote || !story.author || !story.approved) return null;
-  return <figure className="lf-wrap"><blockquote>{story.quote}</blockquote><figcaption>{story.author}</figcaption></figure>;
-}
 
 function Brand() {
   return <a className="lf-brand" href="#top"><img alt="" src={icon} width="35" height="40" />Lunchfy</a>;
@@ -51,36 +48,7 @@ function DemoScreen({ file, alt, mobile = false }) {
   </div>;
 }
 
-function Tutorial() {
-  const dialog = useRef(null);
-  const player = useRef(null);
-  const [failed, setFailed] = useState(false);
-  return (
-    <>
-      <button className="lf-watch" onClick={() => {
-        dialog.current.showModal();
-        player.current?.play().catch(error => {
-          if (error.name === "NotSupportedError") setFailed(true);
-          else player.current?.focus();
-        });
-      }}>
-        <Play size={16} fill="currentColor" aria-hidden="true" /> Ver el tutorial
-      </button>
-      <dialog className="lf-film" ref={dialog} aria-label="Del menú a la compra" onClose={() => player.current?.pause()}
-        onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
-        <div>
-          <button autoFocus aria-label="Cerrar tutorial" onClick={() => dialog.current.close()}><X /></button>
-          {failed ? <p>El vídeo no se ha podido cargar. <a href="#about" onClick={() => dialog.current.close()}>Ver los pasos con imágenes</a></p> :
-            <video ref={player} controls playsInline preload="none" onError={() => setFailed(true)}
-              aria-label="Tutorial sin sonido con instrucciones en pantalla" src="/media/lunchfy-guia.mp4" />}
-        </div>
-      </dialog>
-    </>
-  );
-}
-
 export default function LandingPage() {
-  const { subscriptionsEnabled } = useMonetization();
   const [step, setStep] = useState(0);
   const tour = useRef(null);
   React.useEffect(() => {
@@ -109,18 +77,9 @@ export default function LandingPage() {
       if (boundingClientRect.top < innerHeight * .35) return;
       [...target.children].slice(0, 2).forEach((el,i) => el.animate([{opacity:.76, transform:"translateY(5px)"},{opacity:1,transform:"none"}], { duration:190,delay:i*30,easing:"ease-out" }));
     }));
-    document.querySelectorAll(".lf-problem,.lf-tour-head,.lf-faq,.lf-end").forEach(el => observer.observe(el));
+    document.querySelectorAll(".lf-problem,.lf-tour-head,.lf-week-heading,.lf-collections-heading,.lf-faq,.lf-end").forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, []);
-  const [beta, setBeta] = useState(null);
-  React.useEffect(() => {
-    const controller = new AbortController();
-    apiRequest("/api/kitchen/beta/status", { authMode: "none", signal: controller.signal })
-      .then(data => setBeta(data.betaEnabled))
-      .catch(() => setBeta(null));
-    return () => controller.abort();
-  }, []);
-  const signupLabel = beta ? "Tengo invitación" : beta === false ? "Crear cuenta" : "Cómo empezar";
   return (
     <div className="lf" id="top">
       <div className="lf-hero-shell">
@@ -202,33 +161,38 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {subscriptionsEnabled === true && (
-          <section className="lf-wrap lf-plans" id="precios">
-            <h2>Planes para tu hogar</h2>
-            {plans.map(([name, price, copy]) => (
-              <div key={name}><h3>{name}</h3><p>{copy}</p><strong>{price}</strong></div>
-            ))}
-            <Link to="/signup">{signupLabel}</Link>
-          </section>
-        )}
-
-        <FamilyStory />
-        <section className="lf-wrap lf-faq" id="faq">
-          <div><h2>Preguntas frecuentes</h2>
-            <a href="/media/lunchfy-tutorial-9x16/index.html" target="_blank" rel="noopener noreferrer">Ver la presentación animada</a>
+        <section className="lf-week-example" id="semana" aria-labelledby="lf-week-title">
+          <div className="lf-wrap lf-week-inner">
+            <div className="lf-week-heading"><h2 id="lf-week-title">Una semana decidida se ve así</h2><p>Un ejemplo con cinco comidas y turnos de cocina. En vuestro hogar pondréis vuestros platos.</p></div>
+            <div className="lf-week-grid">{exampleMeals.map(([day,meal,cook,image]) => <figure key={day}>
+              <img src={`/media/${image}.webp`} width="1536" height="1024" alt={meal} loading="lazy" />
+              <figcaption><small>{day}</small><strong>{meal}</strong><span>Cocina {cook}</span></figcaption>
+            </figure>)}</div>
           </div>
-          <div><details><summary>¿Cuánto cuesta Lunchfy?<Plus size={19} aria-hidden="true" /></summary>
-              <p>El plan básico es gratuito. {subscriptionsEnabled === true ? "Consulta los precios de Pro y Premium en el apartado de planes." : "Las tarifas futuras de la beta aún no están publicadas."} Algunas colecciones se desbloquean por separado.</p></details>
-            <details><summary>¿Puedo planificar el fin de semana?<Plus size={19} aria-hidden="true" /></summary><p>En Planificación, toca el sábado o el domingo con el signo «+» y elige qué días añadir.</p></details>
-            {questions.map(([question, answer]) => (
-            <details key={question}>
-              <summary>{question}<Plus size={19} aria-hidden="true" /></summary>
-              <p>{answer}</p>
-            </details>
-          ))}</div>
         </section>
-        <section className="lf-end"><h2>Organiza el menú con tu familia</h2>
-          <Link className="lf-cta" to="/signup">{signupLabel}</Link>
+
+        <section className="lf-collections" aria-labelledby="lf-collections-title">
+          <div className="lf-wrap lf-collections-inner">
+            <div className="lf-collections-heading"><h2 id="lf-collections-title">Colecciones para variar el menú</h2><p>Platos agrupados por cocina. Estos son ejemplos del Catálogo; consulta allí su disponibilidad y las condiciones para añadirlos.</p></div>
+            <div className="lf-collections-grid">{exampleCollections.map(([title,copy,image]) => <article key={title}>
+              <img src={`/media/${image}.webp`} width="1536" height="1024" alt="" loading="lazy" />
+              <div><h3>{title}</h3><p>{copy}</p></div>
+            </article>)}</div>
+            <Link to="/signup" className="lf-collections-link">Ver Catálogo</Link>
+          </div>
+        </section>
+
+        <section className="lf-faq" id="faq">
+          <div className="lf-wrap lf-faq-inner">
+            <div><h2>Antes de entrar, lo que pregunta todo el mundo</h2><p>Si tu pregunta no está aquí, entra con tu invitación y pregúntanos dentro.</p><Link className="lf-faq-cta" to="/signup">Tengo invitación</Link></div>
+            <div>{questions.map(([question, answer]) => <details key={question}>
+              <summary>{question}<Plus size={18} aria-hidden="true" /></summary><p>{answer}</p>
+            </details>)}</div>
+          </div>
+        </section>
+        <section className="lf-end"><div className="lf-wrap"><h2>Organiza el menú con tu familia</h2>
+          <p>Estamos en beta privada y entramos por invitación. Si ya tienes la tuya, puedes empezar a preparar la próxima semana.</p>
+          <Link className="lf-hero-invite" to="/signup">Tengo invitación</Link></div>
         </section>
       </main>
       <footer className="lf-wrap"><Brand />
