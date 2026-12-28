@@ -224,6 +224,9 @@ html:has(.lf-film[open]) { overflow: hidden; }
 .lf-meal-strip {overflow:hidden;background:#e8eef5;padding:20px 0}
 .lf-meal-track {display:flex;width:max-content;animation:lf-meal-loop 42s linear infinite}
 .lf-meal-strip:hover .lf-meal-track,.lf-meal-strip:active .lf-meal-track {animation-play-state:paused}
+.lf-meal-strip:focus {overflow-x:auto}
+.lf-meal-strip:focus .lf-meal-track {animation:none}
+.lf-meal-strip:focus .lf-meal-set[aria-hidden="true"] {display:none}
 .lf-meal-set {display:flex;gap:16px;padding-right:16px}
 .lf-meal {display:flex;align-items:center;gap:11px;width:272px;min-height:77px;padding:8px 11px;background:#fff;border-radius:16px;color:#283242;box-shadow:0 2px 6px #2e3d550c}
 .lf-meal>img {width:60px;height:60px;border-radius:11px;object-fit:cover;flex:none}
@@ -264,8 +267,7 @@ html:has(.lf-film[open]) { overflow: hidden; }
 .lf-tour .lf-step p {max-width:45ch;color:#d5deeb;font-size:18px;line-height:1.6;margin-top:20px}
 .lf-tour .lf-demo {grid-column:2;grid-row:1;align-self:start;position:sticky;top:8vh;min-height:0;display:grid;place-items:center;transform:none}
 .lf .lf-tour .lf-phone {display:block;width:min(350px,40vh,100%);aspect-ratio:390/844;position:relative;overflow:hidden;border:5px solid #fff;border-radius:36px;background:#f4f5f7;box-shadow:0 18px 38px #09152880;transform:none}
-.lf-tour .lf-phone img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;opacity:1;animation:lf-screen-in .25s ease-out both}
-@keyframes lf-screen-in {from {opacity:.55}to {opacity:1}}
+.lf-tour .lf-phone img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;opacity:1}
 .lf-demo-frame {position:absolute;inset:0;container-type:inline-size}
 .lf-demo-screen-top {position:absolute;inset:0 0 auto;height:6.4%;display:flex;align-items:center;gap:6px;padding:0 4%;background:#fff;color:#1c2a3c;font-size:clamp(9px,3.8cqw,14px)}
 .lf-demo-screen-top>span:nth-last-child(2) {margin-left:auto;color:#7a8799;font-size:18px}
@@ -285,7 +287,7 @@ html:has(.lf-film[open]) { overflow: hidden; }
  .lf-step-mobile-frame {display:block;position:relative;container-type:inline-size;width:min(100%,320px);aspect-ratio:390/844;margin:32px auto 0;border:5px solid #fff;border-radius:29px;overflow:hidden;box-shadow:0 14px 28px #0e1b30a8;background:#f4f5f7}
  .lf-step-mobile-frame>img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill}
 }
-@media(prefers-reduced-motion:reduce){.lf-meal-track {animation:none}.lf-tour .lf-phone img {animation:none}}
+@media(prefers-reduced-motion:reduce){.lf-meal-strip {overflow-x:auto}.lf-meal-track {animation:none}.lf-meal-set[aria-hidden="true"] {display:none}}
 
 /* Approved landing prototype: third gate, example week, catalog, FAQ and close. */
 .lf-week-example {background:#fff;color:#27303e}

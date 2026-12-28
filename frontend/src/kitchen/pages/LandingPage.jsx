@@ -41,9 +41,9 @@ function Brand() {
   return <a className="lf-brand" href="#top"><img alt="" src={icon} width="35" height="40" />Lunchfy</a>;
 }
 
-function DemoScreen({ file, alt, mobile = false }) {
+function DemoScreen({ file, alt, mobile = false, imageRef }) {
   return <div className={mobile ? "lf-step-mobile-frame" : "lf-demo-frame"}>
-    <img src={`/media/${file}.webp`} alt={alt} width="390" height="844" loading="lazy" />
+    <img ref={imageRef} src={`/media/${file}.webp`} alt={alt} width="390" height="844" loading={mobile ? "lazy" : "eager"} />
     {file === "landing-menu" && <div className="lf-demo-screen-top" aria-hidden="true"><span className="lf-hero-phone-mark">L</span><strong>Planificación</strong><span>···</span><span className="lf-hero-phone-avatar">AN</span></div>}
   </div>;
 }
@@ -51,6 +51,20 @@ function DemoScreen({ file, alt, mobile = false }) {
 export default function LandingPage() {
   const [step, setStep] = useState(0);
   const tour = useRef(null);
+  const demoImage = useRef(null);
+  React.useEffect(() => {
+    steps.forEach(([, , , file]) => { const image = new Image(); image.src = `/media/${file}.webp`; });
+  }, []);
+  React.useLayoutEffect(() => {
+    const image = demoImage.current;
+    if (!image || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const currentOpacity = Number.parseFloat(getComputedStyle(image).opacity) || 1;
+    image.getAnimations().forEach(animation => animation.cancel());
+    image.animate(
+      [{ opacity: Math.min(currentOpacity, .9), transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
+      { duration: 200, easing: "ease-out" }
+    );
+  }, [step]);
   React.useEffect(() => {
     const wide = matchMedia("(min-width: 781px)");
     const root = tour.current;
@@ -116,7 +130,7 @@ export default function LandingPage() {
         </section>
       </div>
       <main>
-        <section className="lf-meal-strip" aria-label="Platos de una semana de ejemplo">
+        <section className="lf-meal-strip" aria-label="Platos de una semana de ejemplo; desplaza horizontalmente para verlos todos" tabIndex="0">
           <div className="lf-meal-track">
             {[0, 1].map(repeat => <div className="lf-meal-set" key={repeat} aria-hidden={repeat === 1}>
               {exampleMeals.map(([day, meal, cook, image]) => <div className="lf-meal" key={day}>
@@ -156,7 +170,7 @@ export default function LandingPage() {
               </section>)}
             </div>
             <div className="lf-demo" aria-live="polite">
-              <figure className="lf-phone"><DemoScreen key={step} file={steps[step][3]} alt={steps[step][4]} /></figure>
+              <figure className="lf-phone"><DemoScreen file={steps[step][3]} alt={steps[step][4]} imageRef={demoImage} /></figure>
             </div>
           </div>
         </section>
@@ -178,7 +192,7 @@ export default function LandingPage() {
               <img src={`/media/${image}.webp`} width="1536" height="1024" alt="" loading="lazy" />
               <div><h3>{title}</h3><p>{copy}</p></div>
             </article>)}</div>
-            <Link to="/signup" className="lf-collections-link">Ver Catálogo</Link>
+            <Link to="/signup" className="lf-collections-link">Entrar para ver el Catálogo</Link>
           </div>
         </section>
 
