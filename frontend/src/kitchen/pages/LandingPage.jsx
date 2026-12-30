@@ -5,9 +5,10 @@ import icon from "../../assets/brand/Lunchfy_icon.png";
 import "../landing.css";
 
 const steps = [
-  ["El menú", "Decidid quién cocina cada día", "El viernes hay pollo con verduras y cocina Ana. De un vistazo veis qué día os toca y para cuántos hay que cocinar.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
-  ["El cambio", "Si el plan cambia, otro plato y a seguir", "Tocad «Cambiar plato» y buscad una receta de vuestro hogar. También podéis pedir una sugerencia. El resto de la semana se queda como estaba.", "landing-cambio", "Selector de platos abierto desde la tarjeta del viernes."],
-  ["La compra", "Al súper con la lista ya hecha", "Lunchfy reúne los ingredientes de los platos planificados con sus cantidades. Añadid lo que falte y marcad lo que ya está en el carro.", "guia-compra", "Lista de la compra de Lunchfy con ingredientes y cantidades."]
+  ["El menú", "Decidido cuando te venga bien", "La semana entera, unos días o día a día. No hay un día obligatorio para planificar ni una forma correcta de hacerlo. Lo dejas pensado cuando puedes y dejas de improvisar a la hora de comer.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
+  ["Los turnos", "Que no lo lleve siempre la misma cabeza", "Cada día se ve qué hay y a quién le toca cocinar. Si el plan cambia, se cambia el plato o el turno sin rehacerlo todo y sin discusiones de última hora.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
+  ["El cambio", "Si hoy no apetece, se cambia", "Eliges otro plato de tu recetario o de los precargados y la lista se actualiza sola. Cambiar de idea deja de ser otro problema.", "landing-cambio", "Selector de platos abierto desde la tarjeta del viernes."],
+  ["La compra", "La lista se hace sola", "Lunchfy junta los ingredientes de los platos elegidos, con cantidades según las personas que comen cada día. En el súper ya no tienes que acordarte de qué faltaba para esos platos.", "guia-compra", "Lista de la compra de Lunchfy con ingredientes y cantidades."]
 ];
 
 const exampleMeals = [
@@ -18,27 +19,20 @@ const exampleMeals = [
   ["Viernes", "Pollo al horno", "Ana", "pollo-al-horno"]
 ];
 
-// Titles and dishes are from the catalog data kept in this repository. Availability and
-// unlock conditions are intentionally left to the authenticated Catalog page.
-const exampleCollections = [
-  ["8 platos mediterráneos", "Pasta al pesto, pollo al limón y más platos para variar la semana.", "landing-pasta"],
-  ["10 platos mexicanos", "Tacos de pollo, enchiladas verdes y sopa de tortilla.", "landing-tacos"],
-  ["6 tapas españolas de siempre", "Tortilla española, patatas bravas y pan con tomate.", "landing-tortilla"]
-];
-
 const questions = [
-  ["¿Cuánto cuesta Lunchfy?", "El plan básico es gratuito. Las tarifas futuras de la beta aún no están publicadas. Algunas colecciones del Catálogo se desbloquean por separado; verás sus condiciones antes de elegirlas."],
-  ["¿Puedo planificar el fin de semana?", "Sí. En Planificación puedes añadir el sábado, el domingo o ambos. También puedes dejar activada la preferencia para que aparezcan por defecto."],
-  ["¿Cómo empiezo si aún no tengo recetas?", "Al crear el hogar se añaden platos con sus recetas e ingredientes, listos para planificar desde el primer día. En Mi Cocina podéis guardar también los vuestros."],
-  ["¿Podemos repartirnos los turnos?", "Sí. En cada día del menú podéis indicar quién cocina y para cuántas personas, y cambiarlo si el plan cambia."],
-  ["¿Puedo organizar también las cenas?", "Sí, si vuestro plan incluye cenas. En Planificación podéis alternar entre Comidas y Cenas."],
-  ["¿Qué son los Bites?", "Son puntos que podéis conseguir dentro de Lunchfy. Si una colección permite desbloquearse con Bites, veréis el coste en el Catálogo."],
-  ["¿Necesito una invitación?", "Durante la beta privada hace falta invitación para crear un hogar. Si alguien de casa ya usa Lunchfy, pídele su enlace para unirte al mismo hogar."],
-  ["¿Cómo la instalo en el móvil?", "Abre Lunchfy en el navegador. En Safari para iPhone, toca Compartir y «Añadir a pantalla de inicio». En Chrome para Android, busca «Instalar aplicación» o «Añadir a pantalla de inicio» en el menú."],
+  ["¿Tengo que planificar la semana entera?", "No. Puedes decidir la semana, unos días o solo la comida de hoy, cuando te venga bien."],
+  ["¿Sirve si vivo solo o no tengo niños?", "Sí. La organización de las comidas ocupa tiempo y cabeza vivas como vivas. Puedes usar Lunchfy tú solo o compartir el plan con otras personas de casa."],
+  ["¿Tengo que meter mis recetas para empezar?", "No. Al crear el hogar ya hay platos precargados con receta e ingredientes. Después puedes añadir los tuyos."],
+  ["¿Cómo se reparte quién cocina?", "Cada día muestra el plato y quién cocina. El turno se puede cambiar si cambia el plan."],
+  ["¿Y las cenas?", "Puedes activar las cenas y planificarlas igual que las comidas. También puedes marcar una cena como sobras."],
+  ["¿Cuánto cuesta?", "El plan básico es gratuito. Las tarifas futuras de la beta aún no están publicadas. Algunos packs del Catálogo se desbloquean por separado y muestran su precio antes de elegirlos."],
+  ["¿Qué son los Bites?", "Son puntos de Lunchfy que puedes recibir o comprar para desbloquear algunos packs. El coste en Bites aparece en cada pack antes de confirmar."],
+  ["¿Cómo entro?", "Ahora estamos en beta privada. Necesitas una invitación para crear un hogar; si alguien de casa ya usa Lunchfy, puede invitarte al suyo."],
+  ["¿Se instala en el móvil?", "Sí, es una PWA. Abre Lunchfy en el navegador y añádela a la pantalla de inicio desde Compartir en Safari o desde el menú de Chrome en Android."],
 ];
 
 function Brand() {
-  return <a className="lf-brand" href="#top"><img alt="" src={icon} width="35" height="40" />Lunchfy</a>;
+  return <a className="lf-brand" href="#top"><img alt="" src={icon} width="30" height="30" />Lunchfy</a>;
 }
 
 function DemoScreen({ file, alt, mobile = false, imageRef }) {
@@ -91,14 +85,14 @@ export default function LandingPage() {
       if (boundingClientRect.top < innerHeight * .35) return;
       [...target.children].slice(0, 2).forEach((el,i) => el.animate([{opacity:.76, transform:"translateY(5px)"},{opacity:1,transform:"none"}], { duration:190,delay:i*30,easing:"ease-out" }));
     }));
-    document.querySelectorAll(".lf-problem,.lf-tour-head,.lf-week-heading,.lf-collections-heading,.lf-faq,.lf-end").forEach(el => observer.observe(el));
+    document.querySelectorAll(".lf-problem,.lf-tour-head,.lf-cook,.lf-recetario,.lf-week-heading,.lf-collections-heading,.lf-faq,.lf-end").forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, []);
   return (
     <div className="lf" id="top">
       <div className="lf-hero-shell">
         <header className="lf-wrap lf-head lf-hero-head">
-          <a className="lf-hero-brand" href="#top"><span aria-hidden="true">L</span>Lunchfy</a>
+          <a className="lf-hero-brand" href="#top"><img src={icon} width="30" height="30" alt="" />Lunchfy</a>
           <nav aria-label="Secciones">
             <a href="#about">Cómo funciona</a>
             <a href="#faq">Preguntas frecuentes</a>
@@ -107,14 +101,13 @@ export default function LandingPage() {
         </header>
         <section className="lf-wrap lf-prototype-hero" aria-labelledby="lf-hero-title">
           <div className="lf-hero-copy">
-            <h1 id="lf-hero-title">¿Qué comemos esta semana? <span>Resuelto el domingo.</span></h1>
-            <p className="lf-hero-lead">Elegid los platos, repartid quién cocina cada día y llevad al súper la lista que Lunchfy prepara con las recetas de vuestro hogar.</p>
-            <p className="lf-hero-start">Al crear el hogar ya tendréis platos con sus recetas e ingredientes, listos para planificar la primera semana.</p>
-            <p className="lf-hero-beta">Lunchfy está en beta privada. Para crear un hogar hace falta invitación.</p>
+            <h1 id="lf-hero-title">La carga mental de comer, <span>fuera de tu cabeza.</span></h1>
+            <p className="lf-hero-lead">Decidir qué se come, qué falta y quién cocina no debería vivir en la cabeza de nadie. Lunchfy lo saca de ahí y lo reparte en casa, planifiques la semana entera, unos días o día a día.</p>
             <div className="lf-hero-actions">
               <Link className="lf-hero-invite" to="/signup">Tengo invitación</Link>
               <a className="lf-hero-secondary" href="#about">Ver cómo funciona</a>
             </div>
+            <p className="lf-hero-start">Al crear tu hogar ya tienes platos precargados con receta e ingredientes, listos para empezar sin meter nada a mano.</p>
           </div>
           <div className="lf-hero-composition">
             <img className="lf-hero-food" src="/media/pollo-al-horno.webp" width="1536" height="1024" alt="Pollo asado con verduras" fetchPriority="high" />
@@ -144,26 +137,30 @@ export default function LandingPage() {
         <section className="lf-problem" aria-labelledby="lf-problem-title">
           <div className="lf-wrap lf-problem-grid">
             <div className="lf-problem-copy">
-              <h2 id="lf-problem-title">La pregunta que arruina la tarde, <span>cada tarde</span></h2>
-              <p>No es cocinar. Es decidir, comprar y acordarse de quién le tocaba, todos los días, con hambre. <strong>Lunchfy mueve esa decisión a un solo momento de la semana.</strong></p>
-              <ul>
-                <li><strong>Menú decidido</strong><span>Comidas y cenas de lunes a viernes, y el fin de semana si queréis.</span></li>
-                <li><strong>Turnos claros</strong><span>Cada día dice quién cocina y para cuántos.</span></li>
-                <li><strong>Lista hecha</strong><span>Los ingredientes de vuestros platos, con cantidades, en el móvil.</span></li>
-              </ul>
+              <h2 id="lf-problem-title">No es cocinar. <span>Es tenerlo todo en la cabeza.</span></h2>
+              <p>Entre el trabajo, la casa, los recados y las mil cosas del día, alguien acaba llevando en la cabeza qué hay para comer, qué falta en la nevera y a quién le toca cocinar. Con niños o sin ellos. En pareja, en familia, en piso compartido o viviendo solo. Es frustrante, se repite cada día y casi nunca se ve.</p>
             </div>
             <div className="lf-problem-moments" aria-label="Situaciones cotidianas">
-              <div><small>Martes, 20:47 · En casa</small><strong>«¿Qué cenamos?»</strong><p>Nadie ha comprado nada. La nevera tiene huevos, un yogur y buenas intenciones.</p></div>
-              <div><small>Miércoles · En el súper</small><strong>«La lista estaba en un papel…»</strong><p>En la encimera. Y el pollo del viernes, sin comprar.</p></div>
-              <div><small>Jueves · Otra vez</small><strong>«Pollo. Tercer día.»</strong><p>Cuando no se decide, se repite. Y cocina siempre la misma persona.</p></div>
+              <div><p>Llegar tarde, abrir la nevera y no tener ni idea de qué cenar.</p></div>
+              <div><p>Estar en el súper pensando si quedaba pollo en casa.</p></div>
+              <div><p>Acordarte en mitad del trabajo de que hoy no hay nada pensado.</p></div>
+              <div><p>Repetir lo mismo de siempre por no pensar otra vez.</p></div>
+              <div><p>La pregunta de las 20:47: «¿qué cenamos?»</p></div>
             </div>
+          </div>
+        </section>
+
+        <section className="lf-origin" aria-labelledby="lf-origin-title">
+          <div className="lf-wrap lf-origin-inner">
+            <h2 id="lf-origin-title">Nació en casa, porque nos pasaba a nosotros</h2>
+            <p>Lunchfy surgió como una necesidad personal en nuestra familia: aligerar esa carga mental de las comidas. Muy pronto vimos que no era solo cosa nuestra. Era el problema de mucha más gente, y nos pedían que compartiéramos nuestra herramienta personal. Por eso la estamos abriendo, poco a poco.</p>
           </div>
         </section>
 
         <section className="lf-tour-band" id="about">
           <div className="lf-tour lf-wrap" ref={tour}>
             <div className="lf-walk">
-              <div className="lf-tour-head"><h2>Así se entra. <span>Así se come.</span></h2><p>Tres pantallas y la semana queda cerrada. Así se ve dentro de la app.</p></div>
+              <div className="lf-tour-head"><h2>Una parte menos <span>en la cabeza.</span></h2><p>Planificáis cuando os venga bien; el menú, los turnos y la compra quedan a la vista de todos en casa.</p></div>
               {steps.map(([key,title,copy,file,alt]) => <section key={key} className="lf-step">
                 <div><small>{key}</small><h3>{title}</h3><p>{copy}</p></div>
                 <DemoScreen file={file} alt={alt} mobile />
@@ -175,9 +172,60 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <section className="lf-cook" aria-labelledby="lf-cook-title">
+          <div className="lf-wrap lf-cook-inner">
+            <div className="lf-cook-copy">
+              <h2 id="lf-cook-title">Y al cocinar, no haces cuentas</h2>
+              <p>Cada paso lleva sus ingredientes con las cantidades ya ajustadas a las personas que comen ese día y su temporizador.</p>
+              <div className="lf-cook-points">
+                <p>Cambias el número de personas y todo se recalcula en cantidades de cocina legibles.</p>
+                <p>Puedes minimizar la receta y sigue visible con el paso y el próximo temporizador mientras usas el resto de la app.</p>
+              </div>
+            </div>
+            <figure className="lf-cook-phone" aria-label="Ejemplo del modo cocina de Pollo al horno, basado en la receta incluida en Lunchfy">
+              <div className="lf-cook-screen">
+                <div className="lf-cook-screen-head"><strong>Pollo al horno</strong><span>Paso 3 de 4</span><div className="lf-cook-progress"><span /></div></div>
+                <div className="lf-cook-screen-body">
+                  <small>Para 2 personas</small>
+                  <h3>Hornea</h3>
+                  <p>Hornea a 200 ºC hasta que el pollo esté dorado y las patatas tiernas.</p>
+                  <div className="lf-cook-timer"><span>Temporizador del paso · Horneado</span><strong>45:00</strong><small>En marcha</small></div>
+                  <div className="lf-cook-ingredients"><strong>Ingredientes para este paso</strong><span>Muslos de pollo <b>2 unidades</b></span></div>
+                </div>
+                <div className="lf-cook-screen-foot">Anterior <strong>Completar paso</strong></div>
+              </div>
+            </figure>
+          </div>
+        </section>
+
+        <section className="lf-recetario" aria-labelledby="lf-recetario-title">
+          <div className="lf-wrap lf-recetario-inner">
+            <div className="lf-recetario-copy">
+              <h2 id="lf-recetario-title">Vuestras recetas, en un solo sitio</h2>
+              <p>Empiezas con platos precargados con receta e ingredientes, sin meter nada a mano.</p>
+              <p>Después guardas los tuyos, marcas favoritos y cambias cualquier día por otro plato sin rehacer la semana.</p>
+            </div>
+            <div className="lf-recetario-screen" aria-label="Ejemplo de platos del Recetario de Lunchfy">
+              <div className="lf-recetario-head"><strong>Mi Cocina</strong><span>Recetario</span></div>
+              <div className="lf-recetario-grid">{exampleMeals.map(([,meal,,image],index) => <article key={meal}>
+                <img src={`/media/${image}.webp`} width="1536" height="1024" alt="" loading="lazy" />
+                <div><strong>{meal}</strong><span>{index === 4 ? "65 min" : "Tiempo sin indicar"}</span></div>
+                <span className="lf-recetario-heart" aria-label="Favorito del hogar">♡</span>
+              </article>)}</div>
+            </div>
+          </div>
+        </section>
+
+        <section className="lf-collections" aria-labelledby="lf-collections-title">
+          <div className="lf-wrap lf-collections-inner">
+            <div className="lf-collections-heading"><h2 id="lf-collections-title">Platos nuevos cuando te apetezcan</h2><p>Añades colecciones al recetario y colocas sus platos por separado, cuando quieras: un día o varios, mezclados con los tuyos. No tienes que seguir un menú cerrado.</p></div>
+            <Link to="/signup" className="lf-collections-link">Entrar para ver el Catálogo</Link>
+          </div>
+        </section>
+
         <section className="lf-week-example" id="semana" aria-labelledby="lf-week-title">
           <div className="lf-wrap lf-week-inner">
-            <div className="lf-week-heading"><h2 id="lf-week-title">Una semana decidida se ve así</h2><p>Un ejemplo con cinco comidas y turnos de cocina. En vuestro hogar pondréis vuestros platos.</p></div>
+            <div className="lf-week-heading"><h2 id="lf-week-title">Una semana decidida se ve así</h2><p>Un ejemplo con cinco comidas y turnos de cocina. Podéis planificar la semana, unos días o día a día, cuando os venga bien.</p></div>
             <div className="lf-week-grid">{exampleMeals.map(([day,meal,cook,image]) => <figure key={day}>
               <img src={`/media/${image}.webp`} width="1536" height="1024" alt={meal} loading="lazy" />
               <figcaption><small>{day}</small><strong>{meal}</strong><span>Cocina {cook}</span></figcaption>
@@ -185,27 +233,16 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="lf-collections" aria-labelledby="lf-collections-title">
-          <div className="lf-wrap lf-collections-inner">
-            <div className="lf-collections-heading"><h2 id="lf-collections-title">Colecciones para variar el menú</h2><p>Platos agrupados por cocina. Estos son ejemplos del Catálogo; consulta allí su disponibilidad y las condiciones para añadirlos.</p></div>
-            <div className="lf-collections-grid">{exampleCollections.map(([title,copy,image]) => <article key={title}>
-              <img src={`/media/${image}.webp`} width="1536" height="1024" alt="" loading="lazy" />
-              <div><h3>{title}</h3><p>{copy}</p></div>
-            </article>)}</div>
-            <Link to="/signup" className="lf-collections-link">Entrar para ver el Catálogo</Link>
-          </div>
-        </section>
-
         <section className="lf-faq" id="faq">
           <div className="lf-wrap lf-faq-inner">
-            <div><h2>Antes de entrar, lo que pregunta todo el mundo</h2><p>Si tu pregunta no está aquí, entra con tu invitación y pregúntanos dentro.</p><Link className="lf-faq-cta" to="/signup">Tengo invitación</Link></div>
+            <div><h2>Antes de entrar, lo que pregunta todo el mundo</h2><p>Si te queda alguna duda, puedes preguntarnos dentro.</p><Link className="lf-faq-cta" to="/signup">Tengo invitación</Link></div>
             <div>{questions.map(([question, answer]) => <details key={question}>
               <summary>{question}<Plus size={18} aria-hidden="true" /></summary><p>{answer}</p>
             </details>)}</div>
           </div>
         </section>
-        <section className="lf-end"><div className="lf-wrap"><h2>Organiza el menú con tu familia</h2>
-          <p>Estamos en beta privada y entramos por invitación. Si ya tienes la tuya, puedes empezar a preparar la próxima semana.</p>
+        <section className="lf-end"><div className="lf-wrap"><h2>Saca las comidas de tu cabeza</h2>
+          <p>Estamos abriendo Lunchfy poco a poco, con invitación, para cuidar la beta y escuchar a las primeras casas que lo usan. Si tienes invitación, entra y deja la próxima comida pensada.</p>
           <Link className="lf-hero-invite" to="/signup">Tengo invitación</Link></div>
         </section>
       </main>
