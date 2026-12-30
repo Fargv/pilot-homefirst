@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import GlassSurface from "./GlassSurface.jsx";
 
-export default function BottomNav({ links = [], onNavigate, onPrefetch }) {
+export default function BottomNav({ links = [], onNavigate, onPrefetch, glass = false }) {
   const location = useLocation();
   const itemRefs = useRef([]);
   const labelRefs = useRef([]);
@@ -27,8 +28,8 @@ export default function BottomNav({ links = [], onNavigate, onPrefetch }) {
   }, [activeIndex, links]);
 
   return (
-    <nav className="kitchen-ui-bottom-nav" aria-label="Navegacion inferior">
-      <div className="kitchen-ui-bottom-nav-inner">
+    <GlassSurface as="nav" enabled={glass} className="kitchen-ui-bottom-nav" aria-label="Navegación inferior">
+      <div className="kitchen-ui-bottom-nav-inner" style={glass ? { "--selected-tab": activeIndex } : undefined}>
         {links.map((link, index) => {
           const Icon = link.icon;
           return (
@@ -58,6 +59,6 @@ export default function BottomNav({ links = [], onNavigate, onPrefetch }) {
           );
         })}
       </div>
-    </nav>
+    </GlassSurface>
   );
 }

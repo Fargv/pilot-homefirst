@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Header from "./components/ui/Header";
 import BottomNav from "./components/ui/BottomNav";
+import GlassSurface from "./components/ui/GlassSurface";
 import { useAuth } from "./auth";
 import { apiRequest } from "./api.js";
 import { getUserColorById } from "./utils/userColors.js";
@@ -452,7 +453,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
           </div>
         )}
         center={(
-          <nav className="kitchen-nav-desktop">
+          <GlassSurface as="nav" enabled={sectionFrame} className="kitchen-nav-desktop">
             {navLinks.map((link) => (
               <NavLink
                 key={link.to}
@@ -464,7 +465,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
                 {link.label}
               </NavLink>
             ))}
-          </nav>
+          </GlassSurface>
         )}
         right={user ? (
           <div className="kitchen-user" ref={userMenuRef}>
@@ -607,7 +608,7 @@ export default function KitchenLayout({ children, containerClassName = "" }) {
       <div className={`kitchen-container ${sectionFrame ? "lf-section-frame" : "hf-page-enter"} ${containerClassName}`.trim()}>
         {children}
       </div>
-      <BottomNav links={bottomNavLinks} onNavigate={onNavigate} onPrefetch={prefetchRoute} />
+      <BottomNav glass={sectionFrame} links={bottomNavLinks} onNavigate={onNavigate} onPrefetch={prefetchRoute} />
       {/* Milestone reward toast — portal into body, above everything */}
       <MilestoneToast />
       <OnboardingBanner panelOnly />

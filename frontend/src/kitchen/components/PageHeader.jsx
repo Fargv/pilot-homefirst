@@ -59,12 +59,28 @@ export default function PageHeader({
   children,
 }) {
   const hasControls = secondaryLeft != null || secondaryRight != null;
+  const surfaceRef = useRef(null);
+  const compact = useNarrowHeader();
+  useLayoutEffect(() => {
+    const node = surfaceRef.current;
+    if (!node.matches(".kitchen-week-page-header,.shopping-header-card,.dishes-explorer-panel,.catalog-header")) return;
+    const surface = node.closest(".kitchen-week-header") || node;
+    const parents = [];
+    for (let parent = surface.parentElement; parent; parent = parent.parentElement) parents.push(parent);
+    const update = () => surface.classList.toggle("lf-glass", parents.some(parent => parent.scrollTop > 1));
+    update();
+    window.addEventListener("scroll", update, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      surface.classList.remove("lf-glass");
+    };
+  }, [compact, className]);
   const outerClass = noCard
     ? className || ""
     : `page-header${className ? ` ${className}` : ""}`;
 
   const header = (
-    <div className={outerClass}>
+    <div ref={surfaceRef} className={outerClass}>
       <div className="page-header-top" ref={topRef}>
         {leading ? <div className="page-header-leading">{leading}</div> : null}
         <div className="page-header-text">

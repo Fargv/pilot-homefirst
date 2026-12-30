@@ -1,3 +1,4 @@
+import GlassSurface from "../components/ui/GlassSurface.jsx";
 import ActionButton from "../components/ui/Button.jsx";
 import DayCardHeader from "../components/DayCardHeader.jsx";
 import FocusLayer from "../components/FocusLayer.jsx";
@@ -7,7 +8,6 @@ import { useRememberedView } from "../weekContext.jsx";
 import HoldToConfirm from "../components/ui/HoldToConfirm.jsx";
 import Delayed from "../components/Delayed.jsx";
 import { getRecipeBaseServings, displayIngredientQuantity } from "../utils/recipeScaling.js";
-import { usePillGlide } from "../hooks/usePillGlide.js";
 import { useDaySwapDrag } from "../hooks/useDaySwapDrag.js";
 import OriginMenu from "../components/ui/OriginMenu.jsx";
 import OriginSelect from "../components/ui/OriginSelect.jsx";
@@ -553,7 +553,6 @@ export default function WeekPage() {
   const pastLocked = key => key < localDay() && !pastEdits.includes(key);
   const isDiodGlobalMode = user?.globalRole === "diod" && !user?.activeHouseholdId;
   const hasIncompleteVisibleDays = visibleDays.some((day) => !day?.mainDishId && !day?.isLeftovers);
-  const mealGlide = usePillGlide(selectedMealType);
   const canShowWeekRandomize = Boolean(plan && visibleDays.length && hasIncompleteVisibleDays);
   const canUseFullWeekRandomization = canRandomizeFullWeek(subscriptionAccess);
   const currentHouseholdId = user?.activeHouseholdId || user?.householdId || null;
@@ -2902,7 +2901,7 @@ export default function WeekPage() {
               title="Planificación"
               primaryAction={
                 <div className="planning-title-actions">
-                  {canUseDinners ? <div ref={mealGlide} className="phdr-seg-group lf-glide" role="group" aria-label="Tipo de comida">
+                  {canUseDinners ? <GlassSurface className="phdr-seg-group glass-segment" role="group" aria-label="Tipo de comida">
                     <button
                       type="button"
                       className={`phdr-seg${selectedMealType === "lunch" ? " is-active" : ""}`}
@@ -2930,7 +2929,7 @@ export default function WeekPage() {
                         <Moon size={16} aria-hidden="true" /> Cenas
                       </button>
                     )}
-                  </div> : null}
+                  </GlassSurface> : null}
                   <details className="week-more" hidden>
                     <summary aria-label="Más opciones de la semana"><MoreHorizontal size={20} /></summary>
                   </details>
@@ -3086,9 +3085,9 @@ export default function WeekPage() {
             </ModalSheet>}</FocusLayer>
           <div className="kitchen-week-carousel" data-swipe-zone="carousel">
             {narrowHeader && weekMotion?.week === weekStart && (
-              <span key={`week-notice-${weekMotion.week}`} className="week-crossing-pill" aria-hidden="true">
+              <GlassSurface as="span" key={`week-notice-${weekMotion.week}`} className="week-crossing-pill glass-pill" aria-hidden="true">
                 {weekMotion.forward ? "Semana siguiente" : "Semana anterior"} · {formatWeekRange(weekStart)}
-              </span>
+              </GlassSurface>
             )}
             {showCarouselControls ? (
               <button

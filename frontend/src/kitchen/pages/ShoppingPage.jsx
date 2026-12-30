@@ -1,3 +1,4 @@
+import GlassSurface from "../components/ui/GlassSurface.jsx";
 import ActionButton from "../components/ui/Button.jsx";
 import { useRememberedView } from "../weekContext.jsx";
 import { learnReceipt } from "../receiptLearning.js";
@@ -1288,7 +1289,7 @@ function HouseholdShopping({ user }) {
           </HeaderMore>
         }
         secondaryLeft={
-          <div className="phdr-seg-group shopping-tabs-compact" role="tablist" aria-label="Estado de la compra">
+          <GlassSurface className="phdr-seg-group shopping-tabs-compact glass-segment" role="tablist" aria-label="Estado de la compra">
             <button
               className={`phdr-seg${tab === "pending" ? " is-active" : ""}`}
               role="tab"
@@ -1311,7 +1312,7 @@ function HouseholdShopping({ user }) {
                 <span className="phdr-seg-badge">{purchasedCount}</span>
               ) : null}
             </button>
-          </div>
+          </GlassSurface>
         }
         className="shopping-header-card"
       />

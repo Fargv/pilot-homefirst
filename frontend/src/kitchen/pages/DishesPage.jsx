@@ -1,3 +1,4 @@
+import GlassSurface from "../components/ui/GlassSurface.jsx";
 import ActionButton from "../components/ui/Button.jsx";
 import { useDetailMotion } from "../hooks/useDetailMotion.js";
 import { useRememberedView } from "../weekContext.jsx";
@@ -1139,7 +1140,7 @@ export default function DishesPage() {
               : null
           }
           primaryAction={
-            <div className="phdr-seg-group" role="tablist" aria-label="Secciones de cocina">
+            <GlassSurface className="phdr-seg-group glass-segment" role="tablist" aria-label="Secciones de cocina">
               <button
                 className={`phdr-seg${activeTab === "main" ? " is-active" : ""}`}
                 type="button"
@@ -1158,7 +1159,7 @@ export default function DishesPage() {
               >
                 {narrowHeader && <ShoppingBasket size={16} />} Productos
               </button>
-            </div>
+            </GlassSurface>
           }
           className="dishes-explorer-panel"
         >

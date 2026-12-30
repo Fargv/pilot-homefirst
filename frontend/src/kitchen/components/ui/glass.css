@@ -1,0 +1,124 @@
+:root {
+  --glass-intensity: 1; /* Marcado: 1. Suave: 0. */
+  --glass-blur: calc(12px + 10px * var(--glass-intensity));
+  --glass-saturation: calc(120% + 40% * var(--glass-intensity));
+  --glass-surface: rgb(255 255 255 / 62%);
+  --glass-edge: rgb(255 255 255 / 65%);
+  --glass-light: rgb(255 255 255 / 78%);
+  --glass-sheen: rgb(255 255 255 / 10%);
+}
+[data-theme="dark"] {
+  --glass-surface: rgb(23 29 40 / 63%);
+  --glass-edge: rgb(218 230 249 / 22%);
+  --glass-light: rgb(230 239 255 / 28%);
+  --glass-sheen: rgb(204 220 245 / 5%);
+}
+.kitchen-app .lf-section-frame :is(.page-header,.kitchen-week-header,.glass-segment).lf-glass,
+.kitchen-app .lf-glass.lf-glass,
+body .lf-glass.glass-pill {
+  background: linear-gradient(135deg,var(--glass-sheen),transparent 55%),var(--glass-surface) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) !important;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--glass-radius, 30px);
+  box-shadow: inset 0 1px var(--glass-light), inset 0 -1px rgb(19 30 49 / 12%), 0 3px 12px rgb(13 22 38 / 14%);
+}
+.lf-glass.glass-pill {
+  --glass-radius: 999px;
+}
+.cm-banner.rc-banner.glass-pill {
+  padding-inline: 20px;
+  border-color: var(--glass-edge) !important;
+}
+.rc-banner.glass-pill .rc-banner-actions { display: flex; }
+.rc-banner.glass-pill .cm-banner-flame {
+  background: transparent !important;
+  width: 26px;
+  color: var(--hf-brand);
+}
+.rc-banner.glass-pill .rc-state { font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .cm-banner.rc-banner.glass-pill:is(.bottom-left,.bottom-right) {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 900px) {
+  .kitchen-app .kitchen-ui-bottom-nav.lf-glass {
+    inset: auto 16px calc(8px + env(safe-area-inset-bottom)) 16px;
+    padding: 5px;
+  }
+  .kitchen-ui-bottom-nav.lf-glass .kitchen-ui-bottom-nav-inner {
+    position: relative;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+  .lf-glass .kitchen-ui-bottom-nav-inner::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 25%;
+    border-radius: 24px;
+    background: color-mix(in srgb,var(--hf-brand) 15%,transparent);
+    box-shadow: inset 0 1px var(--glass-light);
+    transform: translateX(calc(100% * var(--selected-tab)));
+    transition: transform 280ms cubic-bezier(.22,1.25,.4,1);
+    pointer-events: none;
+  }
+  .kitchen-app nav.lf-glass .kitchen-ui-bottom-nav-item {
+    justify-content: center;
+    height: 48px;
+    padding: 2px 0;
+    color: var(--text-secondary);
+  }
+  .kitchen-app nav.lf-glass .kitchen-ui-bottom-nav-item.active {
+    background: transparent;
+    color: var(--nav-active-text,var(--hf-brand-strong));
+  }
+  .lf-glass .kitchen-ui-bottom-nav-item::after { display: none; }
+  .kitchen-container:has(+ .kitchen-ui-bottom-nav.lf-glass) {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-glass .kitchen-ui-bottom-nav-inner::before { transition: none; }
+}
+.kitchen-app .fixed-mobile-header-space > .lf-glass {
+  border-radius: var(--header-radius, 0);
+  border-width: 0;
+  box-shadow: inset 0 -1px var(--glass-edge);
+}
+.kitchen-app .kitchen-week-header.lf-glass .kitchen-week-page-header {
+  background: transparent !important;
+}
+.kitchen-app .page-header .glass-segment.lf-glass {
+  position: relative;
+  isolation: isolate;
+  border-radius: 13px;
+  border-width: 0;
+  padding: 3px;
+  gap: 0;
+  --glass-blur: 10px;
+  box-shadow: inset 0 1px var(--glass-light), inset 0 -1px var(--glass-edge);
+}
+.glass-segment::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  border-radius: 10px;
+  background: color-mix(in srgb,var(--surface) 72%,var(--hf-brand) 12%);
+  box-shadow: inset 0 1px var(--glass-light), 0 1px 3px #16233425;
+  pointer-events: none;
+  transition: transform 260ms cubic-bezier(.22,1.25,.4,1);
+}
+.glass-segment:has(> button:nth-child(2).is-active)::before { transform: translateX(100%); }
+.kitchen-app .page-header .glass-segment.lf-glass > button.phdr-seg {
+  position: relative;
+  flex: 1 1 0;
+  justify-content: center;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-segment::before { transition: none; }
+}

@@ -1,3 +1,4 @@
+import GlassSurface from "../ui/GlassSurface.jsx";
 import ActionButton from "../ui/Button.jsx";
 import React,{useEffect,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
@@ -55,11 +56,11 @@ export default function CookingSessionBanner(){
   }
   const reopen=()=>{if(suppress.current){suppress.current=false;return;}openStepper();};
   return createPortal(<>
-    <div ref={ref} className={`cm-banner rc-banner ${corner}`} style={{"--rc-banner-top":`${top}px`,...(delta?{transform:`translate(${delta.x}px,${delta.y}px)`,transition:"none"}:{})}} onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={()=>{drag.current=null;setDelta(null);}} onClick={e=>{if(!e.target.closest("button"))reopen();}} >
+    <GlassSurface ref={ref} className={`cm-banner rc-banner glass-pill ${corner}`} style={{"--rc-banner-top":`${top}px`,...(delta?{transform:`translate(${delta.x}px,${delta.y}px)`,transition:"none"}:{})}} onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={()=>{drag.current=null;setDelta(null);}} onClick={e=>{if(!e.target.closest("button"))reopen();}} >
       <div className="cm-banner-flame"><Flame size={23}/></div>
       <button className="rc-banner-content" onClick={reopen} aria-label="Reabrir modo cocina"><strong>{session.recipeName}</strong><small>Paso {session.currentStepIndex+1} de {session.steps.length}{current?.title?` · ${current.title}`:""}</small>{next&&<span className="rc-state"><Clock size={14}/>{normalizeTimerStatus(next.status)==="finished"?"Terminado":`Próximo: ${next.timerLabel} · ${formatRemaining(getRemainingMs(next))}`}</span>}</button>
       <div className="rc-banner-actions"><button className="rc-icon rc-banner-expand" aria-label="Abrir receta" onClick={openStepper}><ChevronUp/></button><button className="rc-icon rc-banner-close" aria-label="Cerrar cocina" onClick={()=>hasRunning?setConfirm(true):closeWithUndo()}><X/></button></div>
-    </div>
+    </GlassSurface>
     {confirm&&<div className="kitchen-modal-backdrop rc-shade rc-confirm" onClick={()=>setConfirm(false)}><section ref={dialogRef} role="alertdialog" aria-modal="true" aria-label="¿Cerrar la cocina?" className="rc-dialog rc-confirm-card" onClick={e=>e.stopPropagation()}><header className="rc-header"><h2>¿Cerrar la cocina?</h2></header><div className="rc-scroll">Hay temporizadores en marcha. Si cierras la receta, se detendrán y perderás el progreso.</div><footer className="rc-footer"><button className="rc-secondary" onClick={()=>setConfirm(false)}>Seguir cocinando</button><ActionButton keepLayout variant="primary" type="submit" className="rc-primary" onClick={()=>{setConfirm(false);endSession();}}>Cerrar receta</ActionButton></footer></section></div>}
   </>,document.body);
 }
