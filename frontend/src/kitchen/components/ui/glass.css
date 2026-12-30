@@ -17,7 +17,7 @@
 .kitchen-app .lf-section-frame :is(.page-header,.kitchen-week-header,.glass-segment).lf-glass,
 .kitchen-app .lf-glass.lf-glass,
 body .lf-glass.glass-pill {
-  background: linear-gradient(135deg,var(--glass-sheen),transparent 55%),var(--glass-surface) !important;
+  background: linear-gradient(135deg,var(--glass-sheen),transparent 55%),var(--glass-fill,var(--glass-surface)) !important;
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) !important;
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) !important;
   border: 1px solid var(--glass-edge);
@@ -48,6 +48,7 @@ body .lf-glass.glass-pill {
     inset: auto 16px var(--glass-island-bottom) 16px;
     padding: 5px;
     --glass-radius: 24px;
+    --glass-fill: color-mix(in srgb, var(--glass-surface) 90%, transparent);
     box-shadow: inset 0 1px var(--glass-light), inset 0 -1px var(--glass-edge), 0 5px 15px -3px rgb(13 22 38 / 30%);
   }
   .kitchen-ui-bottom-nav.lf-glass .kitchen-ui-bottom-nav-inner {
