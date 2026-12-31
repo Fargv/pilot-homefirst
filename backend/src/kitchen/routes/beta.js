@@ -21,6 +21,7 @@
  */
 
 import express from "express";
+import betaRequests from "./betaRequests.js";
 import { requireAuth, requireDiod } from "../middleware.js";
 import { BetaInvite } from "../models/BetaInvite.js";
 import { isBetaModeEnabled, createBetaInvite, buildBetaInviteLink, getBetaInviteStatus } from "../betaService.js";
@@ -29,6 +30,7 @@ import { config } from "../../config.js";
 import { isValidEmail, normalizeEmail } from "../../users/utils.js";
 
 const router = express.Router();
+router.use("/requests", betaRequests);
 
 // ── Simple in-process rate limiter (resets on server restart) ─────────────────
 const _rlStore = new Map();

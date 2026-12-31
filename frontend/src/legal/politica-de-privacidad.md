@@ -1,7 +1,7 @@
 # Política de Privacidad — Lunchfy
 
-**Última actualización:** 18 de diciembre de 2026
-**Versión:** 1.1
+**Última actualización:** 31 de diciembre de 2026
+**Versión:** 1.2
 
 ---
 
@@ -17,6 +17,8 @@
 ## 2. DATOS QUE RECOGEMOS Y POR QUÉ
 
 ### 2.1 Datos que nos proporcionas directamente
+
+**Solicitudes de invitación a la beta.** Con tu consentimiento usamos tu nombre, correo, tipo de hogar, número de comensales, forma de organizar las comidas y comentario opcional solo para evaluar tu solicitud, gestionarla y escribirte sobre ella. Registramos la fecha de solicitud, el consentimiento, las decisiones y el estado de los envíos. El equipo administrador recibe un aviso por correo con los datos de la solicitud. Este consentimiento no incluye publicidad.
 
 | Dato | Finalidad | Base jurídica |
 |------|-----------|---------------|
@@ -70,6 +72,7 @@ Todos los proveedores con sede en EEUU disponen de mecanismos de transferencia i
 | Dato | Plazo |
 |------|-------|
 | Datos de cuenta activa | Mientras la cuenta esté activa |
+| Solicitudes de invitación e historial | 180 días desde la solicitud, salvo supresión anterior |
 | Datos de cuenta eliminada | 30 días (período de gracia) + eliminación definitiva |
 | Logs de acceso | 12 meses |
 | Datos de facturación | 5 años (obligación fiscal, art. 30 Código de Comercio) |
@@ -78,6 +81,8 @@ Todos los proveedores con sede en EEUU disponen de mecanismos de transferencia i
 ---
 
 ## 5. DERECHOS DEL USUARIO
+
+Aunque aún no tengas cuenta, puedes ejercer estos derechos, retirar tu consentimiento y pedir que eliminemos tu solicitud escribiendo a privacidad@lunchfyapp.com.
 
 Conforme al RGPD (arts. 15-22) y la LOPDGDD, tienes derecho a:
 

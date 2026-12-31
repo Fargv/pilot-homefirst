@@ -1,3 +1,34 @@
+.lf .lf-request-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 24px; }
+.lf button.lf-request-link { color:inherit; text-decoration:underline; text-underline-offset:4px; }
+.lf .lf-faq button.lf-request-link { margin:-12px 0 12px; color:#385989; }
+html:has(.lf-request[open]) { overflow:hidden; }
+.lf .lf-request {
+  width:min(620px, calc(100% - 24px)); max-width:none; max-height:92dvh;
+  margin:auto; padding:clamp(18px,4vw,32px); border:1px solid #fff;
+  border-radius:24px; background:#f6f9fd; color:#263348; box-shadow:0 20px 70px #111c2c50;
+  text-align:left; font:500 15px/1.45 var(--display); overscroll-behavior:contain;
+}
+.lf-request::backdrop { background:#111c2c85; backdrop-filter:blur(10px); }
+.lf .lf-request h2 { font-size:clamp(23px,5vw,32px); padding-right:34px; line-height:1.16; }
+.lf .lf-request p { margin:12px 0; color:#495971; }
+.lf .lf-dismiss { position:absolute; right:8px; top:8px; width:44px; }
+.lf-request form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:20px; }
+.lf-request form > * { grid-column:1/-1; min-width:0; }
+.lf-request form > label:nth-of-type(-n+4) { grid-column:auto; }
+.lf-request label { display:flex; flex-direction:column; font-size:14px; font-weight:650; gap:6px; }
+.lf-request :is(input:not([type=checkbox],[hidden]),select,textarea) {
+  width:100%; min-width:0; min-height:46px; margin-top:auto; padding:10px;
+  color:#263348; font:400 16px/1.35 var(--display); border:1px solid #8898af;
+  border-radius:11px; background:white; resize:vertical;
+}
+.lf-request small { text-align:right; font-weight:500; color:#52617a; }
+.lf-request .lf-consent { flex-direction:row; gap:10px; font-weight:500; }
+.lf-request input[type=checkbox] { flex:none; width:22px; height:22px; accent-color:#3f639f; margin:0; }
+.lf .lf-consent a { display:inline; text-decoration:underline; color:#385989; }
+.lf .lf-request button[type=submit] { width:100%; color:white; background:linear-gradient(#496da4,#385989); }
+.lf-request .lf-error { color:#9b2630; font-size:14px; }
+@media(max-width:560px) { .lf-request form { grid-template-columns:minmax(0,1fr); } }
+
 .lf {
   --ink: #15171c;
   --leaf: #2457d6;

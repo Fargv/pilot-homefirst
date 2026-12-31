@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import icon from "../../assets/brand/Lunchfy_icon.png";
 import "../landing.css";
+import BetaRequestDialog from "./BetaRequestDialog.jsx";
 
 const steps = [
   ["El menú", "Decidido cuando te venga bien", "La semana entera, unos días o día a día. No hay un día obligatorio para planificar ni una forma correcta de hacerlo. Lo dejas pensado cuando puedes y dejas de improvisar a la hora de comer.", "landing-menu", "Planificación del viernes con el plato y el turno de Ana."],
@@ -45,6 +46,9 @@ function DemoScreen({ file, alt, mobile = false, imageRef }) {
 export default function LandingPage() {
   const [step, setStep] = useState(0);
   const tour = useRef(null);
+  const requestDialog = useRef(null);
+  const requestButton = <button type="button" className="lf-request-link" aria-haspopup="dialog"
+    onClick={() => requestDialog.current.showModal()}>Solicitar invitación</button>;
   const demoImage = useRef(null);
   React.useEffect(() => {
     steps.forEach(([, , , file]) => { const image = new Image(); image.src = `/media/${file}.webp`; });
@@ -238,14 +242,17 @@ export default function LandingPage() {
             <div><h2>Antes de entrar, lo que pregunta todo el mundo</h2><p>Si te queda alguna duda, puedes preguntarnos dentro.</p><Link className="lf-faq-cta" to="/signup">Tengo invitación</Link></div>
             <div>{questions.map(([question, answer]) => <details key={question}>
               <summary>{question}<Plus size={18} aria-hidden="true" /></summary><p>{answer}</p>
+              {question === "¿Cómo entro?" && requestButton}
             </details>)}</div>
           </div>
         </section>
         <section className="lf-end"><div className="lf-wrap"><h2>Saca las comidas de tu cabeza</h2>
           <p>Estamos abriendo Lunchfy poco a poco, con invitación, para cuidar la beta y escuchar a las primeras casas que lo usan. Si tienes invitación, entra y deja la próxima comida pensada.</p>
-          <Link className="lf-hero-invite" to="/signup">Tengo invitación</Link></div>
+          <div className="lf-request-actions"><Link className="lf-hero-invite" to="/signup">Tengo invitación</Link>
+            {requestButton}</div></div>
         </section>
       </main>
+      <BetaRequestDialog dialogRef={requestDialog} />
       <footer className="lf-wrap"><Brand />
         <Link to="/login">Iniciar sesión</Link><Link to="/privacidad">Privacidad</Link><Link to="/terminos">Términos</Link>
       </footer>
